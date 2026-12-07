@@ -152,6 +152,8 @@ holds the decay function and exactly the one parameter that belongs to it:
 | `"gaussian"` | `WithScaleDays(v)`, greater than 0 | Days at which the weight is about 0.37; bigger is slower decay |
 
 ```csharp
+using Smritea.Sdk;
+
 var standing = new RelativeStanding()
     .WithImportance(0.9f)
     .WithDecay(new Decay().WithFunction("exponential").WithRatePerDay(0.05f));

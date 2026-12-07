@@ -405,13 +405,29 @@ for example `2026-06-01T00:00:00Z`.
   Validity window is still open.
 
 ```go
-opts := smritea.NewAddOptions().WithEventOccurredAt("2026-06-01T00:00:00Z")
-_, err := client.Add(ctx, "Alice started at Acme", opts)
+import (
+    "context"
+    "fmt"
+    "log"
 
-search := smritea.NewSearchOptions().
-    WithFromTime("2026-06-01T00:00:00Z").
-    WithToTime("2026-12-31T23:59:59Z")
-results, err := client.Search(ctx, "where did Alice work", search)
+    smritea "github.com/SmrutAI/smritea-sdk/go"
+)
+
+func timeFilters(ctx context.Context, client *smritea.SmriteaClient) {
+    opts := smritea.NewAddOptions().WithEventOccurredAt("2026-06-01T00:00:00Z")
+    if _, err := client.Add(ctx, "Alice started at Acme", opts); err != nil {
+        log.Fatal(err)
+    }
+
+    search := smritea.NewSearchOptions().
+        WithFromTime("2026-06-01T00:00:00Z").
+        WithToTime("2026-12-31T23:59:59Z")
+    results, err := client.Search(ctx, "where did Alice work", search)
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(len(results))
+}
 ```
 
 ---
@@ -422,12 +438,23 @@ results, err := client.Search(ctx, "where did Alice work", search)
 constructors below. Each function takes exactly one parameter, and the constructor sets only that one.
 
 ```go
-rs := smritea.NewRelativeStanding().
-    WithImportance(0.8).
-    WithDecay(smritea.NewExponentialDecay(0.05))
+import (
+    "context"
+    "log"
 
-_, err := client.Add(ctx, "Alice moved to Pune",
-    smritea.NewAddOptions().WithRelativeStanding(rs))
+    smritea "github.com/SmrutAI/smritea-sdk/go"
+)
+
+func relativeStanding(ctx context.Context, client *smritea.SmriteaClient) {
+    rs := smritea.NewRelativeStanding().
+        WithImportance(0.8).
+        WithDecay(smritea.NewExponentialDecay(0.05))
+
+    if _, err := client.Add(ctx, "Alice moved to Pune",
+        smritea.NewAddOptions().WithRelativeStanding(rs)); err != nil {
+        log.Fatal(err)
+    }
+}
 ```
 
 | Constructor | `decay.function` | Parameter set | Must be | Weight of a memory of age `age_days` |
