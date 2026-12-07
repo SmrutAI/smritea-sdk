@@ -82,16 +82,59 @@ func (s *MemoryScope) WithSourceType(t string) *MemoryScope { s.SourceType = &t;
 // combined with ConversationID.
 func (s *MemoryScope) WithParticipantIDs(ids []string) *MemoryScope { s.ParticipantIDs = ids; return s }
 
+// Decay function names accepted by Decay.Function. Each function takes exactly one parameter.
+const (
+	// DecayNone turns temporal decay off. It takes no parameter.
+	DecayNone = "none"
+	// DecayExponential decays the weight as e^(-RatePerDay * age_days). It takes RatePerDay, which must be > 0.
+	DecayExponential = "exponential"
+	// DecayLinear decays the weight as max(0, 1 - age_days/ZeroAfterDays). It takes ZeroAfterDays, which must be > 0.
+	DecayLinear = "linear"
+	// DecayGaussian decays the weight as e^(-(age_days/ScaleDays)^2). It takes ScaleDays, which must be > 0.
+	DecayGaussian = "gaussian"
+)
+
+// Decay is the temporal decay of a memory. Function selects the shape. Set exactly the
+// parameter that belongs to Function and leave the other two nil. The NewNoDecay,
+// NewExponentialDecay, NewLinearDecay and NewGaussianDecay constructors build a matching value.
+type Decay struct {
+	// Function is one of DecayNone, DecayExponential, DecayLinear or DecayGaussian. Required.
+	Function string
+	// RatePerDay is the exponential decay rate per day. Set it only when Function is
+	// DecayExponential. Must be > 0.
+	RatePerDay *float32
+	// ZeroAfterDays is the age in days at which a linear weight reaches zero. Set it only when
+	// Function is DecayLinear. Must be > 0.
+	ZeroAfterDays *float32
+	// ScaleDays is the gaussian scale in days; the weight is about 0.37 at ScaleDays. Set it only
+	// when Function is DecayGaussian. Must be > 0.
+	ScaleDays *float32
+}
+
+// NewNoDecay returns a Decay that turns temporal decay off.
+func NewNoDecay() *Decay { return &Decay{Function: DecayNone} }
+
+// NewExponentialDecay returns an exponential Decay with the given rate per day. ratePerDay must be > 0.
+func NewExponentialDecay(ratePerDay float32) *Decay {
+	return &Decay{Function: DecayExponential, RatePerDay: &ratePerDay}
+}
+
+// NewLinearDecay returns a linear Decay that reaches zero after zeroAfterDays. zeroAfterDays must be > 0.
+func NewLinearDecay(zeroAfterDays float32) *Decay {
+	return &Decay{Function: DecayLinear, ZeroAfterDays: &zeroAfterDays}
+}
+
+// NewGaussianDecay returns a gaussian Decay with the given scale in days. scaleDays must be > 0.
+func NewGaussianDecay(scaleDays float32) *Decay {
+	return &Decay{Function: DecayGaussian, ScaleDays: &scaleDays}
+}
+
 // RelativeStanding groups per-memory importance and temporal decay parameters.
 type RelativeStanding struct {
-	// Importance is the memory importance score (0-1). Higher = ranks higher in search.
+	// Importance is the memory importance score (0-1). Higher ranks higher in search.
 	Importance *float32
-	// DecayFactor modulates the temporal decay rate. 0 = no decay (memory score is pinned
-	// permanently). 0.2 = light decay (default). 1.0 = standard. 3.0+ = aggressive.
-	DecayFactor *float32
-	// DecayFunction selects the temporal decay algorithm.
-	// Accepted values: "exponential", "gaussian", "linear".
-	DecayFunction *string
+	// Decay is the temporal decay of the memory. nil: the app decay applies, else the system decay.
+	Decay *Decay
 }
 
 // NewRelativeStanding returns a new empty RelativeStanding ready for fluent configuration.
@@ -100,14 +143,9 @@ func NewRelativeStanding() *RelativeStanding { return &RelativeStanding{} }
 // WithImportance sets the importance score.
 func (r *RelativeStanding) WithImportance(v float32) *RelativeStanding { r.Importance = &v; return r }
 
-// WithDecayFactor sets the decay factor.
-func (r *RelativeStanding) WithDecayFactor(v float32) *RelativeStanding { r.DecayFactor = &v; return r }
-
-// WithDecayFunction sets the decay function.
-func (r *RelativeStanding) WithDecayFunction(v string) *RelativeStanding {
-	r.DecayFunction = &v
-	return r
-}
+// WithDecay sets the temporal decay. Build d with NewNoDecay, NewExponentialDecay,
+// NewLinearDecay or NewGaussianDecay.
+func (r *RelativeStanding) WithDecay(d *Decay) *RelativeStanding { r.Decay = d; return r }
 
 // AddOptions are the optional parameters for Client.Add.
 //
@@ -118,9 +156,11 @@ func (r *RelativeStanding) WithDecayFunction(v string) *RelativeStanding {
 type AddOptions struct {
 	Scope    *MemoryScope
 	Metadata map[string]any
-	// EventOccurredAt is an RFC 3339 datetime string — when this content was created or occurred.
-	// Used by the extraction LLM to resolve relative temporal expressions like "last year".
-	// Defaults to current time if nil.
+	// EventOccurredAt is the Reference time of the content: the Instant when it was created or
+	// occurred. Instant form: RFC 3339, UTC, suffix Z, whole seconds, for example
+	// 2026-06-01T00:00:00Z. A fraction of a second is truncated. Any other form is rejected
+	// with ErrCodeInvalidInstant. The extraction LLM uses it to resolve relative expressions
+	// like "last year". nil: the current time is used.
 	EventOccurredAt *string
 	// RelativeStanding sets importance and temporal decay configuration for this memory.
 	RelativeStanding *RelativeStanding
@@ -161,16 +201,18 @@ type SearchOptions struct {
 	Scope          *MemoryScope
 	Limit          *int32
 	GraphDepth     *int32
-	// FromTime is an RFC 3339 datetime string — the start of a time range. Returns memories whose
-	// validity period overlaps [FromTime, infinity). Can be used alone (open-ended). With ToTime the
-	// range is [FromTime, ToTime]. Cannot be combined with ValidAt.
+	// FromTime is the start of a Time filter, an Instant in RFC 3339 form (UTC, suffix Z, whole
+	// seconds; a fraction is truncated; any other form is rejected with ErrCodeInvalidInstant).
+	// Returns memories whose Validity window overlaps [FromTime, infinity). Can be used alone
+	// (open-ended). With ToTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt.
 	FromTime *string
-	// ToTime is an RFC 3339 datetime string — the end of a time range (inclusive). Returns memories
-	// whose validity period overlaps (-infinity, ToTime]. Can be used alone (open-ended). With FromTime
-	// the range is [FromTime, ToTime]. Cannot be combined with ValidAt.
+	// ToTime is the end of a Time filter, an Instant in the same form as FromTime. The end is
+	// inclusive. Returns memories whose Validity window overlaps (-infinity, ToTime]. Can be used
+	// alone (open-ended). With FromTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt.
 	ToTime *string
-	// ValidAt is an RFC 3339 datetime string — return memories valid at exactly this moment. Cannot be
-	// combined with FromTime or ToTime.
+	// ValidAt is the Reference time of a Time filter, an Instant in the same form as FromTime.
+	// Returns memories whose Validity window covers this Instant. Cannot be combined with
+	// FromTime or ToTime.
 	ValidAt *string
 	// Method overrides the search method. Accepted values: "quick_search", "deep_search",
 	// "context_aware_search". Defaults to app config if nil.
@@ -221,7 +263,8 @@ func (o *SearchOptions) WithToTime(t string) *SearchOptions {
 	return o
 }
 
-// WithValidAt sets the point-in-time filter: memories valid at exactly this moment.
+// WithValidAt sets the Reference time of the Time filter: memories whose Validity window covers
+// this Instant. t must be in the Instant form described on SearchOptions.ValidAt.
 func (o *SearchOptions) WithValidAt(t string) *SearchOptions {
 	o.ValidAt = &t
 	return o

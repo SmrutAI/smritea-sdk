@@ -32,6 +32,7 @@ __all__ = [
     "APIError",
     "CreateMemoryRequest",
     "CreateMemoryResponse",
+    "DecayConfig",
     "EntityExtractionOverrides",
     "FactExtractionOverrides",
     "MemoryResponse",
@@ -68,6 +69,7 @@ from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException 
 from smritea._internal.autogen.smritea_cloud_sdk.models.api_error import APIError as APIError
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_request import CreateMemoryRequest as CreateMemoryRequest
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_response import CreateMemoryResponse as CreateMemoryResponse
+from smritea._internal.autogen.smritea_cloud_sdk.models.decay_config import DecayConfig as DecayConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.entity_extraction_overrides import EntityExtractionOverrides as EntityExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.fact_extraction_overrides import FactExtractionOverrides as FactExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response import MemoryResponse as MemoryResponse

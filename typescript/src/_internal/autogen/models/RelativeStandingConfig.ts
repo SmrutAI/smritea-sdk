@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { DecayConfig } from './DecayConfig';
+import {
+    DecayConfigFromJSON,
+    DecayConfigFromJSONTyped,
+    DecayConfigToJSON,
+    DecayConfigToJSONTyped,
+} from './DecayConfig';
+
 /**
  * 
  * @export
@@ -20,19 +28,11 @@ import { mapValues } from '../runtime';
  */
 export interface RelativeStandingConfig {
     /**
-     * DecayFactor modulates the temporal decay rate: effectiveRate = baseRate × decay_factor.
-     * 0 = no decay (pinned), 0.2 = light, 1.0 = standard, 3.0+ = aggressive.
-     * @type {number}
+     * Decay is the temporal decay of the memory. Its Function is required.
+     * @type {DecayConfig}
      * @memberof RelativeStandingConfig
      */
-    decayFactor?: number;
-    /**
-     * DecayFunction selects the temporal decay algorithm.
-     * Defaults to "exponential". Options: exponential, gaussian, linear.
-     * @type {RelativeStandingConfigDecayFunctionEnum}
-     * @memberof RelativeStandingConfig
-     */
-    decayFunction?: RelativeStandingConfigDecayFunctionEnum;
+    decay?: DecayConfig;
     /**
      * Importance is the memory importance score (0-1, default 1.0).
      * Used as a ranking signal in RRF reranking — higher importance = better rank.
@@ -41,18 +41,6 @@ export interface RelativeStandingConfig {
      */
     importance?: number;
 }
-
-
-/**
- * @export
- */
-export const RelativeStandingConfigDecayFunctionEnum = {
-    Exponential: 'exponential',
-    Gaussian: 'gaussian',
-    Linear: 'linear'
-} as const;
-export type RelativeStandingConfigDecayFunctionEnum = typeof RelativeStandingConfigDecayFunctionEnum[keyof typeof RelativeStandingConfigDecayFunctionEnum];
-
 
 /**
  * Check if a given object implements the RelativeStandingConfig interface.
@@ -71,8 +59,7 @@ export function RelativeStandingConfigFromJSONTyped(json: any, ignoreDiscriminat
     }
     return {
         
-        'decayFactor': json['decay_factor'] == null ? undefined : json['decay_factor'],
-        'decayFunction': json['decay_function'] == null ? undefined : json['decay_function'],
+        'decay': json['decay'] == null ? undefined : DecayConfigFromJSON(json['decay']),
         'importance': json['importance'] == null ? undefined : json['importance'],
     };
 }
@@ -88,8 +75,7 @@ export function RelativeStandingConfigToJSONTyped(value?: RelativeStandingConfig
 
     return {
         
-        'decay_factor': value['decayFactor'],
-        'decay_function': value['decayFunction'],
+        'decay': DecayConfigToJSON(value['decay']),
         'importance': value['importance'],
     };
 }

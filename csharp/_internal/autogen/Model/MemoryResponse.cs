@@ -36,8 +36,8 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="MemoryResponse" /> class.
         /// </summary>
-        /// <param name="activeFrom">nil &#x3D; unknown start (awaiting extraction pipeline).</param>
-        /// <param name="activeTo">activeTo.</param>
+        /// <param name="activeFrom">ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; Timeless start (awaiting extraction pipeline)..</param>
+        /// <param name="activeTo">ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; still valid..</param>
         /// <param name="appId">appId.</param>
         /// <param name="content">content.</param>
         /// <param name="createdAt">createdAt.</param>
@@ -61,15 +61,22 @@ namespace Smritea.Internal.Autogen.Model
         }
 
         /// <summary>
-        /// nil &#x3D; unknown start (awaiting extraction pipeline)
+        /// ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; Timeless start (awaiting extraction pipeline).
         /// </summary>
-        /// <value>nil &#x3D; unknown start (awaiting extraction pipeline)</value>
+        /// <value>ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; Timeless start (awaiting extraction pipeline).</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "active_from", EmitDefaultValue = false)]
         public string ActiveFrom { get; set; }
 
         /// <summary>
-        /// Gets or Sets ActiveTo
+        /// ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; still valid.
         /// </summary>
+        /// <value>ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; still valid.</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "active_to", EmitDefaultValue = false)]
         public string ActiveTo { get; set; }
 

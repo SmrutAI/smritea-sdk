@@ -7,9 +7,9 @@ namespace Smritea.Internal.Autogen.Model;
 using Newtonsoft.Json;
 
 /// <summary>
-/// Writes a <see cref="RelativeStandingConfig"/> as the server expects it: <c>decay_factor</c> and
-/// <c>importance</c> are sent when they are non-zero or were set explicitly, so an explicit <c>0</c>
-/// ("no decay", "lowest importance") reaches the server instead of being replaced by its defaults.
+/// Writes a <see cref="RelativeStandingConfig"/> as the server expects it: <c>importance</c> is sent when it
+/// is non-zero or was set explicitly, so an explicit <c>0</c> ("lowest importance") reaches the server instead
+/// of being replaced by its default. The <c>decay</c> object is written when present.
 /// Reading is not handled here, so response bodies use the default deserialization.
 /// </summary>
 // TODO: Remove this converter, the RelativeStandingConfig partial class and the flag assignments in
@@ -32,16 +32,10 @@ internal sealed class RelativeStandingConfigConverter : JsonConverter<RelativeSt
 
         writer.WriteStartObject();
 
-        if (value.DecayFactorIsSet || value.DecayFactor != 0)
+        if (value.Decay is not null)
         {
-            writer.WritePropertyName("decay_factor");
-            writer.WriteValue(value.DecayFactor);
-        }
-
-        if (value.DecayFunction is not null)
-        {
-            writer.WritePropertyName("decay_function");
-            serializer.Serialize(writer, value.DecayFunction);
+            writer.WritePropertyName("decay");
+            serializer.Serialize(writer, value.Decay);
         }
 
         if (value.ImportanceIsSet || value.Importance != 0)

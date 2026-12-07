@@ -3,6 +3,7 @@
 export * from './APIError';
 export * from './CreateMemoryRequest';
 export * from './CreateMemoryResponse';
+export * from './DecayConfig';
 export * from './EntityExtractionOverrides';
 export * from './FactExtractionOverrides';
 export * from './MemoryResponse';

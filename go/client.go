@@ -127,6 +127,26 @@ func isValidTraceID(id string) bool {
 	return true
 }
 
+// toRelativeStandingConfig maps the public RelativeStanding onto the generated request type.
+// It returns nil when rs is nil, so no relative_standing key is sent. Each decay parameter is
+// copied as the caller set it; the SDK adds or drops no parameter. Add runs validateDecay first,
+// so only a valid decay reaches this function.
+func toRelativeStandingConfig(rs *RelativeStanding) *autogen.RelativeStandingConfig {
+	if rs == nil {
+		return nil
+	}
+	cfg := &autogen.RelativeStandingConfig{Importance: rs.Importance}
+	if rs.Decay != nil {
+		cfg.Decay = &autogen.DecayConfig{
+			Function:      rs.Decay.Function,
+			RatePerDay:    rs.Decay.RatePerDay,
+			ZeroAfterDays: rs.Decay.ZeroAfterDays,
+			ScaleDays:     rs.Decay.ScaleDays,
+		}
+	}
+	return cfg
+}
+
 // Add stores a new memory with the given content. The optional AddOptions
 // control which actor the memory is attributed to, metadata, and conversation
 // scoping. Returns a MemoryCreationResult containing all memories created from
@@ -134,6 +154,12 @@ func isValidTraceID(id string) bool {
 func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*MemoryCreationResult, error) {
 	if c.initErr != nil {
 		return nil, c.initErr
+	}
+
+	if opts != nil && opts.RelativeStanding != nil {
+		if err := validateDecay(opts.RelativeStanding.Decay); err != nil {
+			return nil, err
+		}
 	}
 
 	req := autogen.CreateMemoryRequest{
@@ -156,13 +182,7 @@ func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOption
 			req.Metadata = opts.Metadata
 		}
 		req.EventOccurredAt = opts.EventOccurredAt
-		if opts.RelativeStanding != nil {
-			req.RelativeStanding = &autogen.RelativeStandingConfig{
-				Importance:    opts.RelativeStanding.Importance,
-				DecayFactor:   opts.RelativeStanding.DecayFactor,
-				DecayFunction: opts.RelativeStanding.DecayFunction,
-			}
-		}
+		req.RelativeStanding = toRelativeStandingConfig(opts.RelativeStanding)
 	}
 
 	return withRetry[*MemoryCreationResult](ctx, c.maxRetries, func() (*MemoryCreationResult, error) {

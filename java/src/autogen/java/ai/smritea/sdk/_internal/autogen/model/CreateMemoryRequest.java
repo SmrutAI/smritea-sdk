@@ -138,7 +138,7 @@ public class CreateMemoryRequest {
   }
 
   /**
-   * EventOccurredAt is the timestamp when this content was created or occurred (optional). Used by the extraction LLM to resolve relative temporal expressions like \&quot;last year\&quot; or \&quot;yesterday\&quot;. If nil, defaults to time.Now() inside the pipeline.
+   * EventOccurredAt is the Instant when this content was created or occurred (optional). Used by the extraction LLM to resolve relative temporal expressions like \&quot;last year\&quot; or \&quot;yesterday\&quot;. If nil, defaults to time.Now() inside the pipeline. Reference time of the event. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
    * @return eventOccurredAt
    */
   @javax.annotation.Nullable
@@ -234,7 +234,7 @@ public class CreateMemoryRequest {
   }
 
   /**
-   * RelativeStanding groups importance and temporal decay parameters. If nil on input, defaults are applied (importance&#x3D;1.0, decay_factor&#x3D;0.2, decay_function&#x3D;exponential).
+   * RelativeStanding groups importance and temporal decay parameters. If nil on input, the app decay applies, else the system decay (services.memory.relative_standing).
    * @return relativeStanding
    */
   @javax.annotation.Nullable

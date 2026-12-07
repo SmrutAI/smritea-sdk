@@ -142,8 +142,8 @@ for memory in result.memories or []:
 | `content` | required | Memory text |
 | `scope` | `None` | `MemoryScope` object carrying the actor and conversation context. Its fields are listed in [MemoryScope](#memoryscope). `add()` sends all of them. |
 | `metadata` | `None` | Arbitrary key-value dict; values must be strings, integers or floats |
-| `event_occurred_at` | `None` | RFC 3339 datetime of when the content occurred. Used to resolve relative expressions such as "yesterday". Defaults to now. |
-| `relative_standing` | `None` | `RelativeStanding` object with `importance`, `decay_factor` and `decay_function` |
+| `event_occurred_at` | `None` | Instant string of when the content occurred (see [Instant strings](#instant-strings)). Used to resolve relative expressions such as "yesterday". Defaults to now. |
+| `relative_standing` | `None` | `RelativeStanding` object with `importance` and `decay`. See [RelativeStanding](#relativestanding). |
 
 ---
 
@@ -171,9 +171,9 @@ Results are ordered by relevance (descending). Each result exposes `score` (0.0�
 | `speaker_actor_id` | `None` | Identifies who is asking. It never filters results; it is used for query augmentation and audit. Max 64 characters. |
 | `limit` | app default | Number of results. Must not exceed the server's `top_n_max` (default 20). Omit to use the app's `top_n`. |
 | `graph_depth` | `None` | Graph traversal depth override, 1–5 |
-| `from_time` | `None` | RFC 3339 datetime, start of a time range. Returns memories whose validity period overlaps `[from_time, infinity)`. Can be used alone. With `to_time`, the range is `[from_time, to_time]`. Cannot be combined with `valid_at`. |
-| `to_time` | `None` | RFC 3339 datetime, end of a time range (inclusive). Returns memories whose validity period overlaps `(-infinity, to_time]`. Can be used alone. Cannot be combined with `valid_at`. |
-| `valid_at` | `None` | RFC 3339 datetime. Returns memories valid at exactly this moment. Cannot be combined with `from_time` or `to_time`. |
+| `from_time` | `None` | Instant string, start of a Time filter. Returns memories whose Validity window overlaps `[from_time, infinity)`. Can be used alone. With `to_time`, the range is `[from_time, to_time]`. Cannot be combined with `valid_at`. See [Instant strings](#instant-strings). |
+| `to_time` | `None` | Instant string, end of a Time filter (inclusive). Returns memories whose Validity window overlaps `(-infinity, to_time]`. Can be used alone. Cannot be combined with `valid_at`. See [Instant strings](#instant-strings). |
+| `valid_at` | `None` | Instant string, the Reference time. Returns memories whose Validity window covers this Instant. Cannot be combined with `from_time` or `to_time`. See [Instant strings](#instant-strings). |
 | `method` | app default | Search method override: `"quick_search"`, `"deep_search"` or `"context_aware_search"`. |
 | `reranker_type` | app default | Reranker override: `"rrf_temporal"`, `"rrf"`, `"temporal"`, `"node_distance"`, `"mmr"` or `"cross_encoder"`. Applies only to `deep_search`. |
 | `metadata_filter` | `None` | MongoDB-style operator filter on memory metadata. Supports `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$and`, `$or`, `$not` and the wildcard `"*"`. Values must be strings, integers or floats. `$contains` is not supported. Example: `{"level": {"$gte": 4}}`. |
@@ -230,6 +230,58 @@ Every field is optional. Import it with `from smritea import MemoryScope`.
 
 ---
 
+## Instant strings
+
+Every time field the SDK sends or returns (`event_occurred_at`, `from_time`, `to_time`, `valid_at`,
+and the `active_from` and `active_to` fields of a `Memory` or `SearchResult`) is a `str` holding an
+Instant: RFC 3339, UTC, suffix `Z`, whole seconds, for example `2026-06-01T00:00:00Z`.
+
+- The SDK never converts these strings to `datetime`; it sends and returns the text unchanged.
+  Format a `datetime` yourself, for example `dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")`.
+- A request fraction of a second (`2026-06-01T00:00:00.789Z`) is truncated, not rejected.
+- Any other malformed value is rejected with `SmriteaBadRequestError` (HTTP 400, `code`
+  `INVALID_INSTANT`).
+- A `None` `active_from` is a Timeless start; a `None` `active_to` means the memory is still valid.
+
+---
+
+## RelativeStanding
+
+`RelativeStanding` sets the importance and the temporal decay of a memory. Pass it as
+`relative_standing=` to `add()`. Import it with `from smritea import RelativeStanding, Decay`.
+
+```python
+from smritea import Decay, RelativeStanding
+
+client.add(
+    "The Q3 launch is on 2026-09-01",
+    relative_standing=RelativeStanding(
+        importance=0.8,
+        decay=Decay(function="exponential", rate_per_day=0.05),
+    ),
+)
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `importance` | float \| None | 0.0–1.0. Higher ranks higher in search. Server default: 1.0. |
+| `decay` | `Decay` \| None | Temporal decay. When omitted, the app decay applies, else the system decay. |
+
+`Decay` holds the curve shape and exactly the one parameter that belongs to it. Every other
+parameter must stay `None`.
+
+| `function` | Parameter to set | Weight at age `age_days` |
+|---|---|---|
+| `"exponential"` | `rate_per_day` (> 0) | `e^(-rate_per_day * age_days)` |
+| `"linear"` | `zero_after_days` (> 0) | `max(0, 1 - age_days / zero_after_days)` |
+| `"gaussian"` | `scale_days` (> 0) | `e^(-(age_days / scale_days)^2)` |
+| `"none"` | none | no decay |
+
+A missing parameter, a parameter of another function, or a value that is not greater than 0 raises
+`pydantic.ValidationError` (a `ValueError`) when you build the `Decay`, before any request is sent.
+
+---
+
 ## Error handling
 
 ```python
@@ -258,7 +310,7 @@ except SmriteaError as e:
 
 | Exception | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters, including a malformed Instant string (`code` `INVALID_INSTANT`) |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Caller is not permitted to perform this action |
@@ -297,8 +349,8 @@ except SmriteaError as e:
 | `content` | str | Memory text |
 | `scope` | object \| None | Actor and conversation context. Its parameters are listed in the [scope parameters table](#memoryscope). |
 | `metadata` | dict \| None | Arbitrary key-value pairs |
-| `relative_standing` | object \| None | Importance and temporal decay configuration. See `RelativeStanding`. |
-| `active_from` | str | ISO 8601 — when memory becomes valid |
-| `active_to` | str \| None | ISO 8601 — when memory expires |
-| `created_at` | str | ISO 8601 creation timestamp |
-| `updated_at` | str | ISO 8601 last update timestamp |
+| `relative_standing` | object \| None | Importance and temporal decay configuration. See [RelativeStanding](#relativestanding). |
+| `active_from` | str \| None | Instant string: start of the Validity window; `None` is a Timeless start. See [Instant strings](#instant-strings). |
+| `active_to` | str \| None | Instant string: end of the Validity window; `None` means still valid. |
+| `created_at` | str | ISO 8601 creation time |
+| `updated_at` | str | ISO 8601 last update time |

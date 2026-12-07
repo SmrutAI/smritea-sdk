@@ -20,10 +20,8 @@ var _ MappedNullable = &RelativeStandingConfig{}
 
 // RelativeStandingConfig struct for RelativeStandingConfig
 type RelativeStandingConfig struct {
-	// DecayFactor modulates the temporal decay rate: effectiveRate = baseRate × decay_factor. 0 = no decay (pinned), 0.2 = light, 1.0 = standard, 3.0+ = aggressive.
-	DecayFactor *float32 `json:"decay_factor,omitempty"`
-	// DecayFunction selects the temporal decay algorithm. Defaults to \"exponential\". Options: exponential, gaussian, linear.
-	DecayFunction *string `json:"decay_function,omitempty"`
+	// Decay is the temporal decay of the memory. Its Function is required.
+	Decay *DecayConfig `json:"decay,omitempty"`
 	// Importance is the memory importance score (0-1, default 1.0). Used as a ranking signal in RRF reranking — higher importance = better rank.
 	Importance *float32 `json:"importance,omitempty"`
 }
@@ -45,68 +43,36 @@ func NewRelativeStandingConfigWithDefaults() *RelativeStandingConfig {
 	return &this
 }
 
-// GetDecayFactor returns the DecayFactor field value if set, zero value otherwise.
-func (o *RelativeStandingConfig) GetDecayFactor() float32 {
-	if o == nil || IsNil(o.DecayFactor) {
-		var ret float32
+// GetDecay returns the Decay field value if set, zero value otherwise.
+func (o *RelativeStandingConfig) GetDecay() DecayConfig {
+	if o == nil || IsNil(o.Decay) {
+		var ret DecayConfig
 		return ret
 	}
-	return *o.DecayFactor
+	return *o.Decay
 }
 
-// GetDecayFactorOk returns a tuple with the DecayFactor field value if set, nil otherwise
+// GetDecayOk returns a tuple with the Decay field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RelativeStandingConfig) GetDecayFactorOk() (*float32, bool) {
-	if o == nil || IsNil(o.DecayFactor) {
+func (o *RelativeStandingConfig) GetDecayOk() (*DecayConfig, bool) {
+	if o == nil || IsNil(o.Decay) {
 		return nil, false
 	}
-	return o.DecayFactor, true
+	return o.Decay, true
 }
 
-// HasDecayFactor returns a boolean if a field has been set.
-func (o *RelativeStandingConfig) HasDecayFactor() bool {
-	if o != nil && !IsNil(o.DecayFactor) {
+// HasDecay returns a boolean if a field has been set.
+func (o *RelativeStandingConfig) HasDecay() bool {
+	if o != nil && !IsNil(o.Decay) {
 		return true
 	}
 
 	return false
 }
 
-// SetDecayFactor gets a reference to the given float32 and assigns it to the DecayFactor field.
-func (o *RelativeStandingConfig) SetDecayFactor(v float32) {
-	o.DecayFactor = &v
-}
-
-// GetDecayFunction returns the DecayFunction field value if set, zero value otherwise.
-func (o *RelativeStandingConfig) GetDecayFunction() string {
-	if o == nil || IsNil(o.DecayFunction) {
-		var ret string
-		return ret
-	}
-	return *o.DecayFunction
-}
-
-// GetDecayFunctionOk returns a tuple with the DecayFunction field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *RelativeStandingConfig) GetDecayFunctionOk() (*string, bool) {
-	if o == nil || IsNil(o.DecayFunction) {
-		return nil, false
-	}
-	return o.DecayFunction, true
-}
-
-// HasDecayFunction returns a boolean if a field has been set.
-func (o *RelativeStandingConfig) HasDecayFunction() bool {
-	if o != nil && !IsNil(o.DecayFunction) {
-		return true
-	}
-
-	return false
-}
-
-// SetDecayFunction gets a reference to the given string and assigns it to the DecayFunction field.
-func (o *RelativeStandingConfig) SetDecayFunction(v string) {
-	o.DecayFunction = &v
+// SetDecay gets a reference to the given DecayConfig and assigns it to the Decay field.
+func (o *RelativeStandingConfig) SetDecay(v DecayConfig) {
+	o.Decay = &v
 }
 
 // GetImportance returns the Importance field value if set, zero value otherwise.
@@ -151,11 +117,8 @@ func (o RelativeStandingConfig) MarshalJSON() ([]byte, error) {
 
 func (o RelativeStandingConfig) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	if !IsNil(o.DecayFactor) {
-		toSerialize["decay_factor"] = o.DecayFactor
-	}
-	if !IsNil(o.DecayFunction) {
-		toSerialize["decay_function"] = o.DecayFunction
+	if !IsNil(o.Decay) {
+		toSerialize["decay"] = o.Decay
 	}
 	if !IsNil(o.Importance) {
 		toSerialize["importance"] = o.Importance

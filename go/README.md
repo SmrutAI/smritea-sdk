@@ -114,8 +114,9 @@ returns a `*SmriteaBadRequestError` (HTTP 400) with `Code` `"INVALID_TRACE_ID"` 
 `smritea.ErrCodeInvalidTraceID`) and sends no request. `errors.As` to `*SmriteaError` does not match it; use
 `*SmriteaBadRequestError` instead.
 
-`HTTPClient` (optional, `*http.Client`) sends every request: set your own transport, proxy, TLS or timeout.
-`nil` uses `http.DefaultClient`.
+`HTTPClient` (optional, `*http.Client`) sends every request exactly as given: set your own transport, proxy, TLS
+or timeout. The SDK adds no timeout to it and never closes it. `nil` makes the SDK create a client whose
+`Timeout` is 10 seconds (`smritea.DefaultTimeout`), which bounds one HTTP exchange including the response body.
 
 ---
 
@@ -152,8 +153,8 @@ func addMemory(ctx context.Context, client *smritea.SmriteaClient) {
 | `content` | `string` | required | Memory text |
 | `WithScope(v)` | `*MemoryScope` | `nil` | Actor and conversation context; see the scope methods below |
 | `WithMetadata(v)` | `map[string]any` | `nil` | Arbitrary key-value map |
-| `WithEventOccurredAt(v)` | `string` | `nil` | RFC 3339 time the event in the text happened |
-| `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and decay configuration |
+| `WithEventOccurredAt(v)` | `string` | `nil` | Instant when the event in the text happened. See [Time values](#time-values-instant). |
+| `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and temporal decay. See [Relative standing and decay](#relative-standing-and-decay). |
 
 `NewMemoryScope()` sets the scope fields through chained methods. Every field is optional.
 
@@ -201,9 +202,9 @@ Results are ordered by relevance (descending). Each result exposes `Score` (0.0�
 | `WithScope(v)` | `*MemoryScope` | `nil` | Filter by actor, conversation, source type or participants |
 | `WithLimit(v)` | `int32` | app default | Max results to return; at most the server's `top_n_max` |
 | `WithGraphDepth(v)` | `int32` | `nil` | Graph traversal depth, 1 to 5 |
-| `WithFromTime(v)` | `string` | `nil` | RFC 3339 start of a time range. Cannot be combined with `WithValidAt`. |
-| `WithToTime(v)` | `string` | `nil` | RFC 3339 end of a time range. Cannot be combined with `WithValidAt`. |
-| `WithValidAt(v)` | `string` | `nil` | RFC 3339 moment; returns memories valid at that moment |
+| `WithFromTime(v)` | `string` | `nil` | Start of the Time filter, an Instant. Cannot be combined with `WithValidAt`. |
+| `WithToTime(v)` | `string` | `nil` | End of the Time filter, an Instant (inclusive). Cannot be combined with `WithValidAt`. |
+| `WithValidAt(v)` | `string` | `nil` | Reference time of the Time filter, an Instant; returns memories whose Validity window covers it |
 | `WithMethod(v)` | `string` | app default | `"quick_search"` \| `"deep_search"` \| `"context_aware_search"` |
 | `WithRerankerType(v)` | `string` | app default | Applies to `deep_search` only |
 | `WithMetadataFilter(v)` | `map[string]any` | `nil` | Operator filter over memory metadata |
@@ -344,7 +345,7 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
 
 | Error type | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. Includes `INVALID_INSTANT`: a time input is not an Instant (`smritea.ErrCodeInvalidInstant`), and `INVALID_DECAY`: the decay of `Add` is invalid, rejected locally (`smritea.ErrCodeInvalidDecay`) |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
@@ -389,6 +390,66 @@ func printRequestID(ctx context.Context, client *smritea.SmriteaClient) {
 
 ---
 
+## Time values (Instant)
+
+Every time input and output is an **Instant**: an RFC 3339 string in UTC, with suffix `Z` and whole seconds,
+for example `2026-06-01T00:00:00Z`.
+
+- **Inputs:** `AddOptions.EventOccurredAt`, `SearchOptions.FromTime`, `SearchOptions.ToTime` and
+  `SearchOptions.ValidAt`. The SDK sends the string exactly as you pass it. It does not parse or convert it.
+- **Truncation:** a fraction of a second in an input is truncated, not rejected. `2026-06-01T00:00:00.9Z`
+  is sent as an Instant with the fraction removed.
+- **Rejection:** any other form returns HTTP 400 with code `INVALID_INSTANT`. See [Error handling](#error-handling).
+- **Outputs:** `ActiveFrom`, `ActiveTo`, `CreatedAt` and `UpdatedAt` are `*string` and hold the Instant text the
+  server returned, unchanged. `ActiveFrom` is `nil` for a Timeless start. `ActiveTo` is `nil` while the
+  Validity window is still open.
+
+```go
+opts := smritea.NewAddOptions().WithEventOccurredAt("2026-06-01T00:00:00Z")
+_, err := client.Add(ctx, "Alice started at Acme", opts)
+
+search := smritea.NewSearchOptions().
+    WithFromTime("2026-06-01T00:00:00Z").
+    WithToTime("2026-12-31T23:59:59Z")
+results, err := client.Search(ctx, "where did Alice work", search)
+```
+
+---
+
+## Relative standing and decay
+
+`RelativeStanding` sets a memory's importance and its temporal decay. Build the decay with one of the
+constructors below. Each function takes exactly one parameter, and the constructor sets only that one.
+
+```go
+rs := smritea.NewRelativeStanding().
+    WithImportance(0.8).
+    WithDecay(smritea.NewExponentialDecay(0.05))
+
+_, err := client.Add(ctx, "Alice moved to Pune",
+    smritea.NewAddOptions().WithRelativeStanding(rs))
+```
+
+| Constructor | `decay.function` | Parameter set | Must be | Weight of a memory of age `age_days` |
+|---|---|---|---|---|
+| `NewNoDecay()` | `none` | none | | No decay |
+| `NewExponentialDecay(ratePerDay)` | `exponential` | `rate_per_day` (`RatePerDay`) | > 0 | e^(-rate_per_day × age_days) |
+| `NewLinearDecay(zeroAfterDays)` | `linear` | `zero_after_days` (`ZeroAfterDays`) | > 0 | max(0, 1 − age_days / zero_after_days) |
+| `NewGaussianDecay(scaleDays)` | `gaussian` | `scale_days` (`ScaleDays`) | > 0 | e^(-(age_days / scale_days)²) |
+
+The request body carries the decay as one object:
+
+```json
+"relative_standing": {"importance": 0.8, "decay": {"function": "exponential", "rate_per_day": 0.05}}
+```
+
+`Importance` is optional. If `Decay` is `nil`, the app decay applies, or the system decay when the app has none.
+An invalid `Decay` is rejected before any request is sent: `Add` returns a `*SmriteaBadRequestError` (HTTP 400)
+with `Code` `"INVALID_DECAY"` (constant `smritea.ErrCodeInvalidDecay`). Invalid means an unknown `Function`, a
+missing, non-finite or non-positive own parameter, or a parameter that belongs to another function.
+
+---
+
 ## MemoryScope
 
 `NewMemoryScope()` builds the actor and conversation context passed as `WithScope(...)` to `Add` and `Search`.
@@ -412,8 +473,8 @@ Every field is optional. Each field is set through a chained method.
 | `Content` | string | Memory text |
 | `Scope` | *MemoryScope | Actor and conversation context. Its methods are listed in the [scope parameters table](#memoryscope). |
 | `Metadata` | map[string]any | Arbitrary key-value pairs |
-| `RelativeStanding` | *RelativeStandingConfig | Importance and temporal decay configuration. |
-| `ActiveFrom` | string | ISO 8601 — when memory becomes valid |
-| `ActiveTo` | *string | ISO 8601 — when memory expires |
-| `CreatedAt` | string | ISO 8601 creation timestamp |
-| `UpdatedAt` | string | ISO 8601 last update timestamp |
+| `RelativeStanding` | *RelativeStandingConfig | Importance and temporal decay. Its `Decay` field is a `*DecayConfig` with `Function` and the one matching parameter. |
+| `ActiveFrom` | *string | Instant when the Validity window starts. `nil` = Timeless start. |
+| `ActiveTo` | *string | Instant when the Validity window ends. `nil` = still valid. |
+| `CreatedAt` | *string | Instant the memory was created |
+| `UpdatedAt` | *string | Instant the memory was last updated |

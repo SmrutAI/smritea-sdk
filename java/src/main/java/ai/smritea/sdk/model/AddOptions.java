@@ -45,11 +45,16 @@ public final class AddOptions {
   }
 
   /**
-   * Sets the temporal anchor for extraction (RFC 3339 datetime string). Used by the extraction LLM
-   * to resolve relative temporal expressions like "last year" or "yesterday". Defaults to current
-   * time if omitted.
+   * Sets the Reference time for extraction, as Instant text. The extraction LLM resolves relative
+   * time expressions like "last year" or "yesterday" against it. Defaults to the current time if
+   * omitted.
    *
-   * @param eventOccurredAt RFC 3339 datetime string
+   * <p>An Instant is RFC 3339 in UTC with the suffix Z and whole seconds, for example {@code
+   * 2026-06-01T00:00:00Z}. The SDK sends the string unchanged. The server truncates a fraction of a
+   * second, and rejects any other form (an offset, a date-only value, an epoch number) with a
+   * {@link ai.smritea.sdk.errors.SmriteaBadRequestError} whose code is {@code INVALID_INSTANT}.
+   *
+   * @param eventOccurredAt the Instant text
    * @return this instance for chaining
    */
   public AddOptions withEventOccurredAt(String eventOccurredAt) {
@@ -58,7 +63,7 @@ public final class AddOptions {
   }
 
   /**
-   * Sets importance and temporal decay configuration for this memory.
+   * Sets importance and decay configuration for this memory.
    *
    * @param relativeStanding the relative standing configuration
    * @return this instance for chaining
@@ -78,7 +83,7 @@ public final class AddOptions {
     return metadata;
   }
 
-  /** Returns the event occurred at timestamp. */
+  /** Returns the Reference time of the text, as Instant text. */
   public String getEventOccurredAt() {
     return eventOccurredAt;
   }

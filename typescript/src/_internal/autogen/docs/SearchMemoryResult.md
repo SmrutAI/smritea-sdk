@@ -20,8 +20,8 @@ import type { SearchMemoryResult } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "activeFrom": null,
-  "activeTo": null,
+  "activeFrom": 2026-06-01T00:00:00Z,
+  "activeTo": 2026-06-01T00:00:00Z,
   "content": null,
   "id": null,
   "metadata": null,

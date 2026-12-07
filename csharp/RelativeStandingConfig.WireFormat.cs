@@ -9,11 +9,11 @@ using Newtonsoft.Json;
 /// <summary>
 /// Hand-written half of the generated <see cref="RelativeStandingConfig"/>. It lives outside
 /// <c>_internal/autogen</c> so a regeneration never overwrites it.
-/// The generator declares <c>Importance</c> and <c>DecayFactor</c> as non-nullable <c>decimal</c> with
+/// The generator declares <c>Importance</c> as a non-nullable <c>decimal</c> with
 /// <c>EmitDefaultValue = false</c>, so a plain serialization drops an explicit <c>0</c> and the server then
-/// applies its defaults (importance 1.0, decay_factor 0.2) instead of the value the caller chose.
-/// <see cref="RelativeStandingConfigConverter"/> writes a field when it is non-zero or was set explicitly.
-/// If the generator ever emits these fields as nullable, the flags stay correct and this file can be deleted.
+/// applies its default (importance 1.0) instead of the value the caller chose.
+/// <see cref="RelativeStandingConfigConverter"/> writes the importance when it is non-zero or was set explicitly.
+/// If the generator ever emits this field as nullable, the flag stays correct and this file can be deleted.
 /// </summary>
 // TODO: Remove this partial class, RelativeStandingConfigConverter and the flag assignments in SmriteaClient.cs
 // once the generator emits nullable value types (decimal?) for optional fields, for example through an
@@ -24,7 +24,4 @@ public partial class RelativeStandingConfig
 {
     /// <summary>Gets or sets a value indicating whether <see cref="Importance"/> was chosen by the caller, so a <c>0</c> must still be sent.</summary>
     internal bool ImportanceIsSet { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether <see cref="DecayFactor"/> was chosen by the caller, so a <c>0</c> must still be sent.</summary>
-    internal bool DecayFactorIsSet { get; set; }
 }

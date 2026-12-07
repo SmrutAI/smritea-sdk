@@ -6,8 +6,7 @@
 
 Name | Type
 ------------ | -------------
-`decayFactor` | number
-`decayFunction` | string
+`decay` | [DecayConfig](DecayConfig.md)
 `importance` | number
 
 ## Example
@@ -17,8 +16,7 @@ import type { RelativeStandingConfig } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "decayFactor": 0.2,
-  "decayFunction": exponential,
+  "decay": null,
   "importance": 0.8,
 } satisfies RelativeStandingConfig
 

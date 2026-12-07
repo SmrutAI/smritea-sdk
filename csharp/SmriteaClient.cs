@@ -207,22 +207,15 @@ public class SmriteaClient : IDisposable
                     rs.Importance = (decimal)opts.RelativeStanding.Importance.Value;
 
                     // The generated field is a non-nullable decimal: mark it as chosen so an explicit 0 is still sent.
-                    // TODO: Remove the IsSet flag assignments, RelativeStandingConfigConverter and the partial class
+                    // TODO: Remove the IsSet flag assignment, RelativeStandingConfigConverter and the partial class
                     // once the generator emits nullable value types (decimal?) for optional fields. The public SDK
                     // contract (RelativeStanding and its With* builders) must stay unchanged for SDK users.
                     rs.ImportanceIsSet = true;
                 }
 
-                if (opts.RelativeStanding.DecayFactor.HasValue)
+                if (opts.RelativeStanding.Decay is not null)
                 {
-                    rs.DecayFactor = (decimal)opts.RelativeStanding.DecayFactor.Value;
-                    rs.DecayFactorIsSet = true;
-                }
-
-                if (opts.RelativeStanding.DecayFunction is not null)
-                {
-                    rs.DecayFunction = Enum.Parse<RelativeStandingConfig.DecayFunctionEnum>(
-                        opts.RelativeStanding.DecayFunction, ignoreCase: true);
+                    rs.Decay = MapDecay(opts.RelativeStanding.Decay);
                 }
 
                 request.RelativeStanding = rs;
@@ -459,6 +452,25 @@ public class SmriteaClient : IDisposable
     internal static TimeSpan ResolveTimeout(HttpClient? httpClient, TimeSpan defaultTimeout)
     {
         return httpClient is null ? defaultTimeout : Timeout.InfiniteTimeSpan;
+    }
+
+    /// <summary>
+    /// Validates a <see cref="Decay"/> and maps it to the generated model. Only the one parameter that
+    /// belongs to the function is copied, so the request carries exactly that parameter.
+    /// </summary>
+    /// <param name="decay">The caller's decay.</param>
+    /// <returns>The generated decay model, ready to send.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="decay"/> fails <see cref="Decay.Validate"/>.</exception>
+    private static DecayConfig MapDecay(Decay decay)
+    {
+        decay.Validate();
+
+        // The generated constructor is the only public one; an object initializer would not compile.
+        return new DecayConfig(
+            function: ParseWireEnum<DecayConfig.FunctionEnum>(decay.Function!),
+            ratePerDay: (decimal)(decay.RatePerDay ?? 0f),
+            scaleDays: (decimal)(decay.ScaleDays ?? 0f),
+            zeroAfterDays: (decimal)(decay.ZeroAfterDays ?? 0f));
     }
 
     /// <summary>

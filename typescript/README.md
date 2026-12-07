@@ -126,6 +126,30 @@ console.log(result.memories?.[0]?.id); // mem_...
 | `scope.sourceType` | `undefined` | `"conversation"` \| `"document"` \| `"api"` |
 | `scope.participantIds` | `undefined` | Participants in the conversation |
 | `metadata` | `undefined` | Arbitrary key-value object |
+| `eventOccurredAt` | `undefined` | Instant when the content occurred, in the Instant form described under [Time values](#time-values). Defaults to the current time. |
+| `relativeStanding` | `undefined` | `{ importance?, decay? }`; see [Relative standing](#relative-standing). |
+
+#### Relative standing
+
+`relativeStanding` sets how a memory ranks. `importance` is 0.0 to 1.0 (default 1.0). `decay` is the temporal decay, and its `function` decides which parameter is set:
+
+```typescript
+await client.add('Alice moved to Berlin', {
+  relativeStanding: {
+    importance: 0.8,
+    decay: { function: 'exponential', ratePerDay: 0.05 },
+  },
+});
+```
+
+| `decay.function` | Parameter (required) | Must be | Weight at age `ageDays` |
+|---|---|---|---|
+| `'none'` | none | — | no decay |
+| `'exponential'` | `ratePerDay` | greater than 0 | `e^(-ratePerDay * ageDays)` |
+| `'linear'` | `zeroAfterDays` | greater than 0 | `max(0, 1 - ageDays / zeroAfterDays)` |
+| `'gaussian'` | `scaleDays` | greater than 0 | `e^(-(ageDays / scaleDays)^2)` |
+
+The `Decay` type is a union on `function`, so TypeScript rejects a missing parameter or a parameter that belongs to another function. Omit `decay` to use the app decay. An invalid decay object (unknown `function`, missing, non-finite or non-positive own parameter, or a foreign parameter) is rejected with a `TypeError` before any request is sent.
 
 ---
 
@@ -155,9 +179,9 @@ Results are ordered by relevance (descending). Each result exposes `score` (0.0�
 | `method` | app default | Search strategy |
 | `rerankerType` | app default | Applies to `deep_search` only |
 | `graphDepth` | `undefined` | Graph traversal depth, 1 to 5 |
-| `fromTime` | `undefined` | RFC 3339 start of a time range. Cannot be combined with `validAt`. |
-| `toTime` | `undefined` | RFC 3339 end of a time range. Cannot be combined with `validAt`. |
-| `validAt` | `undefined` | RFC 3339 moment; returns memories valid at that moment |
+| `fromTime` | `undefined` | Instant (see [Time values](#time-values)) starting a time range. Cannot be combined with `validAt`. |
+| `toTime` | `undefined` | Instant ending a time range. Cannot be combined with `validAt`. |
+| `validAt` | `undefined` | Instant used as the Reference time; returns memories whose Validity window contains it. Cannot be combined with `fromTime` or `toTime`. |
 | `metadataFilter` | `undefined` | Operator filter over memory metadata |
 | `speakerActorId` | `undefined` | Who is asking. Never filters results. |
 
@@ -194,6 +218,24 @@ const results = await client.search('', { scope: { actorId: 'alice', actorType: 
 `limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
 
 ---
+
+## Time values
+
+Time inputs (`eventOccurredAt`, `fromTime`, `toTime`, `validAt`) and time fields on responses (`activeFrom`, `activeTo`) use the Instant form: an RFC 3339 string in UTC with the suffix `Z` and whole seconds, for example `2026-06-01T00:00:00Z`.
+
+- The SDK sends the time inputs as the strings you pass. It never converts them to `Date`, and it returns the response fields in the same string form. Convert with `new Date(value)` when you need a `Date`.
+- A request value with a fraction of a second is truncated to whole seconds by the server, not rejected.
+- Any value in another form is rejected with HTTP 400 and code `INVALID_INSTANT`. The SDK throws `SmriteaBadRequestError` with `code === 'INVALID_INSTANT'`.
+
+```typescript
+import { SmriteaBadRequestError } from 'smritea-sdk';
+
+try {
+  await client.search('travel', { fromTime: '2026-06-01 10:00' });
+} catch (e) {
+  if (e instanceof SmriteaBadRequestError && e.code === 'INVALID_INSTANT') console.log('Use the Instant form');
+}
+```
 
 ## Error handling
 
@@ -234,7 +276,7 @@ try {
 
 | Exception | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. A malformed time value is code `INVALID_INSTANT` (see [Time values](#time-values)). |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
@@ -271,8 +313,8 @@ All fields use `camelCase`.
 | `content` | `string` | Memory text |
 | `scope` | `MemoryScope?` | Actor and conversation context. Its parameters are listed in the [scope parameters table](#memoryscope). |
 | `metadata` | `object?` | Arbitrary key-value pairs |
-| `relativeStanding` | `RelativeStandingConfig?` | Importance and temporal decay configuration. |
-| `activeFrom` | `string` | ISO 8601 — when memory becomes valid |
-| `activeTo` | `string?` | ISO 8601 — when memory expires |
-| `createdAt` | `string` | ISO 8601 creation timestamp |
-| `updatedAt` | `string` | ISO 8601 last update timestamp |
+| `relativeStanding` | `RelativeStanding?` | Importance and temporal decay; see [Relative standing](#relative-standing). |
+| `activeFrom` | `string` | Instant (see [Time values](#time-values)) when the memory becomes valid |
+| `activeTo` | `string?` | Instant when the memory expires |
+| `createdAt` | `string` | Creation time, ISO 8601 |
+| `updatedAt` | `string` | Last update time, ISO 8601 |

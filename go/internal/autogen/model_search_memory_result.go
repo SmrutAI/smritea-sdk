@@ -20,9 +20,9 @@ var _ MappedNullable = &SearchMemoryResult{}
 
 // SearchMemoryResult struct for SearchMemoryResult
 type SearchMemoryResult struct {
-	// ActiveFrom is when this fact became true (event timestamp, not DB insertion time). nil = unknown start (awaiting extraction pipeline resolution of temporal expressions).
+	// ActiveFrom is when this fact became true (the event Instant, not the database insertion time). nil = unknown start (awaiting extraction pipeline resolution of temporal expressions). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil = Timeless start.
 	ActiveFrom *string `json:"active_from,omitempty"`
-	// ActiveTo is when this fact stopped being true (nil = still valid). Unique to smritea — enables temporal reasoning (e.g., \"worked at X until Y\").
+	// ActiveTo is when this fact stopped being true (nil = still valid). Unique to smritea — enables temporal reasoning (e.g., \"worked at X until Y\"). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil = still valid.
 	ActiveTo *string `json:"active_to,omitempty"`
 	// Content is the memory text — the core payload for search consumers.
 	Content *string `json:"content,omitempty"`

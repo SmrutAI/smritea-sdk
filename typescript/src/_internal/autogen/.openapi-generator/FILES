@@ -4,6 +4,7 @@ apis/index.ts
 docs/APIError.md
 docs/CreateMemoryRequest.md
 docs/CreateMemoryResponse.md
+docs/DecayConfig.md
 docs/EntityExtractionOverrides.md
 docs/FactExtractionOverrides.md
 docs/MemoryResponse.md
@@ -25,6 +26,7 @@ index.ts
 models/APIError.ts
 models/CreateMemoryRequest.ts
 models/CreateMemoryResponse.ts
+models/DecayConfig.ts
 models/EntityExtractionOverrides.ts
 models/FactExtractionOverrides.ts
 models/MemoryResponse.ts

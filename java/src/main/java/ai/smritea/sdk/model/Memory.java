@@ -92,12 +92,18 @@ public final class Memory {
     return null;
   }
 
-  /** Returns the ISO-8601 timestamp for when this memory becomes active. */
+  /**
+   * Returns the start of the Validity window as Instant text, for example {@code
+   * 2026-06-01T00:00:00Z}. The string is the server's text, unchanged.
+   */
   public String getActiveFrom() {
     return inner.getActiveFrom();
   }
 
-  /** Returns the ISO-8601 timestamp for when this memory expires. */
+  /**
+   * Returns the end of the Validity window as Instant text, for example {@code
+   * 2026-06-01T00:00:00Z}. The string is the server's text, unchanged; null when unset.
+   */
   public String getActiveTo() {
     return inner.getActiveTo();
   }

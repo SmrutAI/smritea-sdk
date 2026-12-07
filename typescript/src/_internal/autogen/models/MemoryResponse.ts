@@ -35,13 +35,15 @@ import {
  */
 export interface MemoryResponse {
     /**
-     * nil = unknown start (awaiting extraction pipeline)
+     * ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds.
+     * nil = Timeless start (awaiting extraction pipeline).
      * @type {string}
      * @memberof MemoryResponse
      */
     activeFrom?: string;
     /**
-     * 
+     * ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds.
+     * nil = still valid.
      * @type {string}
      * @memberof MemoryResponse
      */

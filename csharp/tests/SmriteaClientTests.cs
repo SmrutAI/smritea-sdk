@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Newtonsoft.Json;
 using Smritea.Internal.Autogen.Api;
 using Smritea.Internal.Autogen.Client;
 using Smritea.Internal.Autogen.Model;
@@ -585,42 +586,31 @@ public class SmriteaClientTests : IDisposable
     // Relative standing -- an explicit 0 must reach the server, an unset field must be omitted
     // -----------------------------------------------------------------------
 
-    // Each row is (importance, decay factor, decay function, expected relative_standing fields).
-    // The generated model drops a plain 0, and the server then applies its defaults (1.0 and 0.2).
-    public static TheoryData<float?, float?, string?, string> RelativeStandingRows => new()
+    // Each row is (importance, decay function, rate per day, zero after days, scale days,
+    // expected relative_standing fields). A null decay function sends no decay object.
+    // The generated model drops a plain 0 importance, and the server then applies its default (1.0).
+    // The decay parameters are always greater than 0, so the generated model never drops one.
+    public static TheoryData<float?, string?, float?, float?, float?, string> RelativeStandingRows => new()
     {
-        { 0f, 0f, null, "decay_factor=0|importance=0" },
-        { null, 0f, null, "decay_factor=0" },
-        { 0f, null, null, "importance=0" },
-        { null, null, "gaussian", "decay_function=gaussian" },
-        { 0.5f, 0.25f, "linear", "decay_factor=0.25|decay_function=linear|importance=0.5" },
-        { 1f, 3f, "exponential", "decay_factor=3|decay_function=exponential|importance=1" },
+        { 0f, null, null, null, null, "importance=0" },
+        { 0.5f, null, null, null, null, "importance=0.5" },
+        { null, "none", null, null, null, "decay.function=none" },
+        { 1f, "none", null, null, null, "decay.function=none|importance=1" },
+        { null, "exponential", 0.05f, null, null, "decay.function=exponential|decay.rate_per_day=0.05" },
+        { 0.5f, "linear", null, 90f, null, "decay.function=linear|decay.zero_after_days=90|importance=0.5" },
+        { 0f, "gaussian", null, null, 30f, "decay.function=gaussian|decay.scale_days=30|importance=0" },
     };
 
     [Theory]
     [MemberData(nameof(RelativeStandingRows))]
     public async Task AddAsync_RelativeStanding_SendsExplicitValuesAndOmitsUnset(
-        float? importance, float? decayFactor, string? decayFunction, string expected)
+        float? importance, string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expected)
     {
         _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
             .RespondWith(Response.Create().WithStatusCode(200)
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(MemCreateJson("mem-rs", "content")));
-        var standing = new RelativeStanding();
-        if (importance is not null)
-        {
-            standing.WithImportance(importance.Value);
-        }
-
-        if (decayFactor is not null)
-        {
-            standing.WithDecayFactor(decayFactor.Value);
-        }
-
-        if (decayFunction is not null)
-        {
-            standing.WithDecayFunction(decayFunction);
-        }
+        var standing = BuildStanding(importance, decayFunction, ratePerDay, zeroAfterDays, scaleDays);
 
         using var client = CreateClient();
         await client.AddAsync("content", new AddOptions().WithRelativeStanding(standing));
@@ -628,10 +618,269 @@ public class SmriteaClientTests : IDisposable
         var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
         Assert.NotNull(body);
         using var document = JsonDocument.Parse(body);
-        var sent = document.RootElement.GetProperty("relative_standing").EnumerateObject()
-            .Select(p => $"{p.Name}={FormatJsonValue(p.Value)}")
-            .OrderBy(s => s, StringComparer.Ordinal);
-        Assert.Equal(expected, string.Join("|", sent));
+        Assert.Equal(expected, FlattenObject(document.RootElement.GetProperty("relative_standing")));
+        Assert.DoesNotContain("decay_factor", body);
+        Assert.DoesNotContain("decay_function", body);
+    }
+
+    // Each row is (decay function, rate per day, zero after days, scale days, the parameter name the
+    // ArgumentException names). Every row is a missing, foreign or out-of-range parameter, or an unusable function.
+    public static TheoryData<string?, float?, float?, float?, string> InvalidDecayRows => new()
+    {
+        { null, 0.1f, null, null, "Function" },
+        { "bogus", null, null, null, "Function" },
+        { "Exponential", 0.1f, null, null, "Function" },
+        { "exponential", null, null, null, "rate_per_day" },
+        { "exponential", null, 30f, null, "zero_after_days" },
+        { "exponential", 0.1f, null, 30f, "scale_days" },
+        { "exponential", 0f, null, null, "rate_per_day" },
+        { "exponential", -0.1f, null, null, "rate_per_day" },
+        { "exponential", float.NaN, null, null, "rate_per_day" },
+        { "exponential", float.PositiveInfinity, null, null, "rate_per_day" },
+        { "linear", null, null, null, "zero_after_days" },
+        { "linear", 0.1f, 90f, null, "rate_per_day" },
+        { "linear", null, 0f, null, "zero_after_days" },
+        { "gaussian", null, null, null, "scale_days" },
+        { "gaussian", null, 90f, 30f, "zero_after_days" },
+        { "gaussian", null, null, -30f, "scale_days" },
+        { "none", 0.1f, null, null, "rate_per_day" },
+        { "none", null, 90f, null, "zero_after_days" },
+        { "none", null, null, 30f, "scale_days" },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidDecayRows))]
+    public async Task AddAsync_InvalidDecay_ThrowsBeforeAnyRequest(
+        string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expectedParameter)
+    {
+        var standing = BuildStanding(null, decayFunction, ratePerDay, zeroAfterDays, scaleDays);
+
+        using var client = CreateClient();
+        var ex = await Assert.ThrowsAsync<ArgumentException>(
+            () => client.AddAsync("content", new AddOptions().WithRelativeStanding(standing)));
+
+        Assert.Equal(expectedParameter, ex.ParamName);
+        Assert.Empty(_server.LogEntries);
+    }
+
+    // Each row is (a relative_standing JSON as the server sends it, the fields the converter writes back).
+    // The converter writes only; reading uses the generated deserialization, so the pair is a round trip.
+    // An importance of 0 is not written back after a read, because only a caller's explicit 0 sets the flag.
+    public static TheoryData<string, string> RelativeStandingWireRows => new()
+    {
+        { "{\"importance\":0.5}", "importance=0.5" },
+        { "{\"importance\":0.5,\"decay\":{\"function\":\"none\"}}", "decay.function=none|importance=0.5" },
+        {
+            "{\"decay\":{\"function\":\"exponential\",\"rate_per_day\":0.05}}",
+            "decay.function=exponential|decay.rate_per_day=0.05"
+        },
+        {
+            "{\"importance\":1,\"decay\":{\"function\":\"linear\",\"zero_after_days\":90}}",
+            "decay.function=linear|decay.zero_after_days=90|importance=1"
+        },
+        {
+            "{\"importance\":0.8,\"decay\":{\"function\":\"gaussian\",\"scale_days\":30}}",
+            "decay.function=gaussian|decay.scale_days=30|importance=0.8"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(RelativeStandingWireRows))]
+    public void RelativeStandingConfigConverter_ReadThenWrite_RoundTripsTheDecayObject(string wire, string expected)
+    {
+        var config = JsonConvert.DeserializeObject<RelativeStandingConfig>(wire);
+
+        Assert.NotNull(config);
+        var written = JsonConvert.SerializeObject(config);
+        using var document = JsonDocument.Parse(written);
+        Assert.Equal(expected, FlattenObject(document.RootElement));
+        Assert.DoesNotContain("decay_factor", written);
+        Assert.DoesNotContain("decay_function", written);
+    }
+
+    // -----------------------------------------------------------------------
+    // Instant text -- every time field is a string that is sent and returned as given
+    // -----------------------------------------------------------------------
+
+    // Each row is the canonical Instant text and the same Instant with a fraction. The wrapper never
+    // converts, trims or validates it, so the server decides: it truncates the fraction, and it rejects
+    // text that is not an Instant with INVALID_INSTANT.
+    public static TheoryData<string> InstantTextRows => new()
+    {
+        "2026-06-01T00:00:00Z",
+        "2026-12-31T23:59:59Z",
+        "2026-06-01T00:00:00.123456Z",
+        "not-an-instant",
+    };
+
+    [Theory]
+    [MemberData(nameof(InstantTextRows))]
+    public async Task AddAsync_EventOccurredAt_SentAsGivenText(string instant)
+    {
+        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(MemCreateJson("mem-ev", "content")));
+
+        using var client = CreateClient();
+        await client.AddAsync("content", new AddOptions().WithEventOccurredAt(instant));
+
+        var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
+        Assert.NotNull(body);
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal(instant, document.RootElement.GetProperty("event_occurred_at").GetString());
+    }
+
+    [Theory]
+    [MemberData(nameof(InstantTextRows))]
+    public async Task SearchAsync_TimeFilter_SentAsGivenText(string instant)
+    {
+        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories/search").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody("{\"memories\":[]}"));
+
+        using var client = CreateClient();
+        var opts = new SearchOptions().WithFromTime(instant).WithToTime(instant).WithValidAt(instant);
+        await client.SearchAsync("temporal", opts);
+
+        var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
+        Assert.NotNull(body);
+        using var document = JsonDocument.Parse(body);
+        foreach (var field in new[] { "from_time", "to_time", "valid_at" })
+        {
+            Assert.Equal(instant, document.RootElement.GetProperty(field).GetString());
+        }
+    }
+
+    // Each row is (active_from, active_to) as the server returns them; a null is an open end.
+    public static TheoryData<string, string?> ValidityWindowRows => new()
+    {
+        { "2026-06-01T00:00:00Z", "2026-12-31T23:59:59Z" },
+        { "2026-06-01T00:00:00Z", null },
+        { "1999-12-31T23:59:59Z", "2000-01-01T00:00:00Z" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ValidityWindowRows))]
+    public async Task GetAsync_ValidityWindow_ReturnedAsGivenText(string activeFrom, string? activeTo)
+    {
+        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories/mem-win").UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(WindowJson("{\"id\":\"mem-win\",\"content\":\"c\"", activeFrom, activeTo)));
+
+        using var client = CreateClient();
+        var mem = await client.GetAsync("mem-win");
+
+        Assert.Equal(activeFrom, mem.ActiveFrom);
+        Assert.Equal(activeTo, mem.ActiveTo);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidityWindowRows))]
+    public async Task SearchAsync_ValidityWindow_ReturnedAsGivenText(string activeFrom, string? activeTo)
+    {
+        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories/search").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody("{\"memories\":[{\"memory\":" + WindowJson("{\"id\":\"mem-win\",\"content\":\"c\"", activeFrom, activeTo) + ",\"score\":0.5}]}"));
+
+        using var client = CreateClient();
+        var results = await client.SearchAsync("window");
+
+        var result = Assert.Single(results);
+        Assert.Equal(activeFrom, result.Memory.ActiveFrom);
+        Assert.Equal(activeTo, result.Memory.ActiveTo);
+    }
+
+    // The server answers malformed Instant text with HTTP 400 and the code INVALID_INSTANT.
+    [Theory]
+    [InlineData("add")]
+    [InlineData("search")]
+    public async Task InvalidInstant_400_ThrowsBadRequestWithCode(string operation)
+    {
+        var path = operation == "add" ? "/api/v1/sdk/memories" : "/api/v1/sdk/memories/search";
+        _server.Given(Request.Create().WithPath(path).UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(400)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody("{\"code\":\"INVALID_INSTANT\",\"message\":\"valid_at is not an Instant\",\"retryable\":false}"));
+
+        using var client = CreateClient();
+        var ex = await Assert.ThrowsAsync<SmriteaBadRequestException>(
+            () => operation == "add"
+                ? client.AddAsync("content", new AddOptions().WithEventOccurredAt("not-an-instant"))
+                : client.SearchAsync("q", new SearchOptions().WithValidAt("not-an-instant")));
+
+        Assert.Equal("INVALID_INSTANT", ex.Code);
+        Assert.Equal(400, ex.HTTPStatus);
+        Assert.False(ex.Retryable);
+        Assert.Equal("valid_at is not an Instant", ex.Message);
+    }
+
+    private static RelativeStanding BuildStanding(
+        float? importance, string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays)
+    {
+        var standing = new RelativeStanding();
+        if (importance is not null)
+        {
+            standing.WithImportance(importance.Value);
+        }
+
+        if (decayFunction is not null || ratePerDay is not null || zeroAfterDays is not null || scaleDays is not null)
+        {
+            var decay = new Decay();
+            if (decayFunction is not null)
+            {
+                decay.WithFunction(decayFunction);
+            }
+
+            if (ratePerDay is not null)
+            {
+                decay.WithRatePerDay(ratePerDay.Value);
+            }
+
+            if (zeroAfterDays is not null)
+            {
+                decay.WithZeroAfterDays(zeroAfterDays.Value);
+            }
+
+            if (scaleDays is not null)
+            {
+                decay.WithScaleDays(scaleDays.Value);
+            }
+
+            standing.WithDecay(decay);
+        }
+
+        return standing;
+    }
+
+    // Builds a JSON object from an opening fragment that has no closing brace, plus the validity window.
+    private static string WindowJson(string openObject, string activeFrom, string? activeTo) =>
+        openObject
+        + ",\"active_from\":\"" + activeFrom + "\""
+        + (activeTo is null ? string.Empty : ",\"active_to\":\"" + activeTo + "\"")
+        + "}";
+
+    // Flattens a JSON object to sorted "name=value" pairs joined by "|"; a nested object gets a "parent." prefix.
+    private static string FlattenObject(JsonElement element)
+    {
+        var pairs = new List<string>();
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Value.ValueKind == JsonValueKind.Object)
+            {
+                pairs.AddRange(property.Value.EnumerateObject()
+                    .Select(inner => $"{property.Name}.{inner.Name}={FormatJsonValue(inner.Value)}"));
+            }
+            else
+            {
+                pairs.Add($"{property.Name}={FormatJsonValue(property.Value)}");
+            }
+        }
+
+        return string.Join("|", pairs.OrderBy(s => s, StringComparer.Ordinal));
     }
 
     private static string FormatScopeValue(JsonElement value) =>

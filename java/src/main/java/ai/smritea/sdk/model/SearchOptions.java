@@ -76,11 +76,16 @@ public final class SearchOptions {
   }
 
   /**
-   * Sets the start of a time range filter (RFC 3339 format). Returns memories whose validity period
+   * Sets the start of a Time filter, as Instant text. Returns memories whose Validity window
    * overlaps [fromTime, infinity). Can be used alone (open-ended). With toTime the range is
    * [fromTime, toTime]. Cannot be combined with validAt.
    *
-   * @param fromTime the start of the time range (RFC 3339)
+   * <p>An Instant is RFC 3339 in UTC with the suffix Z and whole seconds, for example {@code
+   * 2026-06-01T00:00:00Z}. The SDK sends the string unchanged. The server truncates a fraction of a
+   * second, and rejects any other form with a {@link ai.smritea.sdk.errors.SmriteaBadRequestError}
+   * whose code is {@code INVALID_INSTANT}.
+   *
+   * @param fromTime the start of the Time filter (Instant text)
    * @return this instance for chaining
    */
   public SearchOptions withFromTime(String fromTime) {
@@ -89,11 +94,12 @@ public final class SearchOptions {
   }
 
   /**
-   * Sets the end of a time range filter (RFC 3339 format, inclusive). Returns memories whose
-   * validity period overlaps (-infinity, toTime]. Can be used alone (open-ended). With fromTime the
-   * range is [fromTime, toTime]. Cannot be combined with validAt.
+   * Sets the end of a Time filter, as Instant text (inclusive). Returns memories whose Validity
+   * window overlaps (-infinity, toTime]. Can be used alone (open-ended). With fromTime the range is
+   * [fromTime, toTime]. Cannot be combined with validAt. The Instant form and the {@code
+   * INVALID_INSTANT} error are the same as for {@link #withFromTime(String)}.
    *
-   * @param toTime the end of the time range (RFC 3339)
+   * @param toTime the end of the Time filter (Instant text)
    * @return this instance for chaining
    */
   public SearchOptions withToTime(String toTime) {
@@ -102,10 +108,11 @@ public final class SearchOptions {
   }
 
   /**
-   * Sets a point-in-time filter (RFC 3339 format): memories valid at exactly this moment. Cannot be
-   * combined with fromTime or toTime.
+   * Sets a Time filter at one Instant: memories whose Validity window contains it. Cannot be
+   * combined with fromTime or toTime. The Instant form and the {@code INVALID_INSTANT} error are
+   * the same as for {@link #withFromTime(String)}.
    *
-   * @param validAt the point-in-time to filter by (RFC 3339)
+   * @param validAt the Instant text to filter by
    * @return this instance for chaining
    */
   public SearchOptions withValidAt(String validAt) {
@@ -143,7 +150,7 @@ public final class SearchOptions {
     return toTime;
   }
 
-  /** Returns the point-in-time filter. */
+  /** Returns the Time filter Instant text. */
   public String getValidAt() {
     return validAt;
   }

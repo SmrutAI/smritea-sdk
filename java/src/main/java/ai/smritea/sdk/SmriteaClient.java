@@ -5,6 +5,7 @@ import ai.smritea.sdk._internal.autogen.ApiException;
 import ai.smritea.sdk._internal.autogen.api.SdkMemoryApi;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryRequest;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.DecayConfig;
 import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.RelativeStandingConfig;
 import ai.smritea.sdk._internal.autogen.model.RerankerType;
@@ -23,6 +24,7 @@ import ai.smritea.sdk.errors.SmriteaTooManyRequestsError;
 import ai.smritea.sdk.errors.SmriteaUnauthorizedError;
 import ai.smritea.sdk.errors.SmriteaUnprocessableError;
 import ai.smritea.sdk.model.AddOptions;
+import ai.smritea.sdk.model.Decay;
 import ai.smritea.sdk.model.Memory;
 import ai.smritea.sdk.model.MemoryCreationResult;
 import ai.smritea.sdk.model.MemoryScope;
@@ -241,12 +243,8 @@ public class SmriteaClient {
         if (rs.getImportance() != null) {
           autogenRs.setImportance(BigDecimal.valueOf(rs.getImportance()));
         }
-        if (rs.getDecayFactor() != null) {
-          autogenRs.setDecayFactor(BigDecimal.valueOf(rs.getDecayFactor()));
-        }
-        if (rs.getDecayFunction() != null) {
-          autogenRs.setDecayFunction(
-              RelativeStandingConfig.DecayFunctionEnum.fromValue(rs.getDecayFunction()));
+        if (rs.getDecay() != null) {
+          autogenRs.setDecay(toAutogenDecay(rs.getDecay()));
         }
         request.setRelativeStanding(autogenRs);
       }
@@ -493,6 +491,22 @@ public class SmriteaClient {
       return null;
     }
     return e.getResponseHeaders().firstValue("X-Request-ID").filter(v -> !v.isEmpty()).orElse(null);
+  }
+
+  /** Maps the public {@link Decay} onto the generated request type. */
+  private static DecayConfig toAutogenDecay(Decay decay) {
+    DecayConfig autogen =
+        new DecayConfig().function(DecayConfig.FunctionEnum.fromValue(decay.getFunction()));
+    if (decay.getRatePerDay() != null) {
+      autogen.setRatePerDay(BigDecimal.valueOf(decay.getRatePerDay()));
+    }
+    if (decay.getZeroAfterDays() != null) {
+      autogen.setZeroAfterDays(BigDecimal.valueOf(decay.getZeroAfterDays()));
+    }
+    if (decay.getScaleDays() != null) {
+      autogen.setScaleDays(BigDecimal.valueOf(decay.getScaleDays()));
+    }
+    return autogen;
   }
 
   /**

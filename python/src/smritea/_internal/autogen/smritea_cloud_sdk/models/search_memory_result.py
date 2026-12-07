@@ -28,8 +28,8 @@ class SearchMemoryResult(BaseModel):
     """
     SearchMemoryResult
     """ # noqa: E501
-    active_from: Optional[StrictStr] = Field(default=None, description="ActiveFrom is when this fact became true (event timestamp, not DB insertion time). nil = unknown start (awaiting extraction pipeline resolution of temporal expressions).")
-    active_to: Optional[StrictStr] = Field(default=None, description="ActiveTo is when this fact stopped being true (nil = still valid). Unique to smritea — enables temporal reasoning (e.g., \"worked at X until Y\").")
+    active_from: Optional[StrictStr] = Field(default=None, description="ActiveFrom is when this fact became true (the event Instant, not the database insertion time). nil = unknown start (awaiting extraction pipeline resolution of temporal expressions). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil = Timeless start.")
+    active_to: Optional[StrictStr] = Field(default=None, description="ActiveTo is when this fact stopped being true (nil = still valid). Unique to smritea — enables temporal reasoning (e.g., \"worked at X until Y\"). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil = still valid.")
     content: Optional[StrictStr] = Field(default=None, description="Content is the memory text — the core payload for search consumers.")
     id: Optional[StrictStr] = Field(default=None, description="ID is the memory identifier, needed for follow-up operations (update/delete).")
     metadata: Optional[Dict[str, Any]] = Field(default=None, description="Metadata contains caller-defined key-value pairs (omitted when empty).")

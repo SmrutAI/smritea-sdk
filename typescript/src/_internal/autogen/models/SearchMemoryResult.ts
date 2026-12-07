@@ -28,8 +28,9 @@ import {
  */
 export interface SearchMemoryResult {
     /**
-     * ActiveFrom is when this fact became true (event timestamp, not DB insertion time).
+     * ActiveFrom is when this fact became true (the event Instant, not the database insertion time).
      * nil = unknown start (awaiting extraction pipeline resolution of temporal expressions).
+     * Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil = Timeless start.
      * @type {string}
      * @memberof SearchMemoryResult
      */
@@ -37,6 +38,7 @@ export interface SearchMemoryResult {
     /**
      * ActiveTo is when this fact stopped being true (nil = still valid).
      * Unique to smritea — enables temporal reasoning (e.g., "worked at X until Y").
+     * Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil = still valid.
      * @type {string}
      * @memberof SearchMemoryResult
      */

@@ -24,8 +24,8 @@ import type { MemoryResponse } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "activeFrom": null,
-  "activeTo": null,
+  "activeFrom": 2026-06-01T00:00:00Z,
+  "activeTo": 2026-06-01T00:00:00Z,
   "appId": null,
   "content": null,
   "createdAt": null,

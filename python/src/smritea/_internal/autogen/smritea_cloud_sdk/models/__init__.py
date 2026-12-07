@@ -17,6 +17,7 @@
 from smritea._internal.autogen.smritea_cloud_sdk.models.api_error import APIError
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_request import CreateMemoryRequest
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_response import CreateMemoryResponse
+from smritea._internal.autogen.smritea_cloud_sdk.models.decay_config import DecayConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.entity_extraction_overrides import EntityExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.fact_extraction_overrides import FactExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response import MemoryResponse

@@ -17,7 +17,11 @@ public sealed class AddOptions
     /// <summary>Gets the arbitrary key-value metadata.</summary>
     public Dictionary<string, object>? Metadata { get; private set; }
 
-    /// <summary>Gets the RFC 3339 datetime string for when this content was created or occurred.</summary>
+    /// <summary>
+    /// Gets the Instant at which this content was created or occurred, as canonical Instant text: RFC 3339,
+    /// UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-06-01T00:00:00Z</c>. A fraction of a second is
+    /// truncated, not rejected. Malformed text is rejected with HTTP 400 and code <c>INVALID_INSTANT</c>.
+    /// </summary>
     public string? EventOccurredAt { get; private set; }
 
     /// <summary>Gets the importance and temporal decay configuration.</summary>
@@ -41,10 +45,10 @@ public sealed class AddOptions
         return this;
     }
 
-    /// <summary>Sets the temporal anchor for extraction (RFC 3339 datetime string).
+    /// <summary>Sets the Reference time for extraction, as canonical Instant text.
     /// Used by the extraction LLM to resolve relative temporal expressions like "last year".
-    /// Defaults to current time if omitted.</summary>
-    /// <param name="eventOccurredAt">RFC 3339 datetime string.</param>
+    /// Defaults to the current Instant if omitted. The text is sent as given and never converted.</summary>
+    /// <param name="eventOccurredAt">Canonical Instant text: RFC 3339, UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-06-01T00:00:00Z</c>. A fraction is truncated. Malformed text is rejected with code <c>INVALID_INSTANT</c>.</param>
     /// <returns>The current instance for method chaining.</returns>
     public AddOptions WithEventOccurredAt(string eventOccurredAt)
     {

@@ -42,9 +42,11 @@ import {
  */
 export interface SearchMemoryRequest {
     /**
-     * FromTime is the start of a time-range filter, RFC 3339. Returns memories whose validity period overlaps
+     * FromTime is the start of a time-range filter, RFC 3339. Returns memories whose Validity window overlaps
      * [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended).
      * With to_time the range is [from_time, to_time]. Cannot be combined with valid_at.
+     * Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of
+     * a second is truncated. Any other form returns INVALID_INSTANT.
      * @type {string}
      * @memberof SearchMemoryRequest
      */
@@ -110,17 +112,21 @@ export interface SearchMemoryRequest {
      */
     speakerActorId?: string;
     /**
-     * ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose validity period
+     * ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose Validity window
      * overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended).
      * With from_time the range is [from_time, to_time] and from_time must be on or before to_time.
      * Cannot be combined with valid_at.
+     * Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of
+     * a second is truncated. Any other form returns INVALID_INSTANT.
      * @type {string}
      * @memberof SearchMemoryRequest
      */
     toTime?: string;
     /**
-     * ValidAt returns memories valid at exactly this moment (active_from <= valid_at and active_to empty or >= valid_at), RFC 3339.
+     * ValidAt returns memories whose Validity window covers this Instant (active_from <= valid_at and active_to empty or >= valid_at).
      * Mutually exclusive with from_time and to_time.
+     * Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of
+     * a second is truncated. Any other form returns INVALID_INSTANT. Reference time for the Time filter.
      * @type {string}
      * @memberof SearchMemoryRequest
      */

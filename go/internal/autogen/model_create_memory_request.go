@@ -26,7 +26,7 @@ type CreateMemoryRequest struct {
 	Content string `json:"content"`
 	// EntityExtractionOverrides is the per-request entity extraction override (nil = none). Only model is read today (it has no effect); reflection passes are set only in app config.
 	EntityExtractionOverrides *EntityExtractionOverrides `json:"entity_extraction_overrides,omitempty"`
-	// EventOccurredAt is the timestamp when this content was created or occurred (optional). Used by the extraction LLM to resolve relative temporal expressions like \"last year\" or \"yesterday\". If nil, defaults to time.Now() inside the pipeline.
+	// EventOccurredAt is the Instant when this content was created or occurred (optional). Used by the extraction LLM to resolve relative temporal expressions like \"last year\" or \"yesterday\". If nil, defaults to time.Now() inside the pipeline. Reference time of the event. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
 	EventOccurredAt *string `json:"event_occurred_at,omitempty"`
 	// FactExtractionOverrides is the per-request fact extraction override (nil = none). Only model is read today (it has no effect); reflection passes are set only in app config.
 	FactExtractionOverrides *FactExtractionOverrides `json:"fact_extraction_overrides,omitempty"`
@@ -34,7 +34,7 @@ type CreateMemoryRequest struct {
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// PersonaExtractionOverrides overrides App-level persona extraction config (nil = use App defaults). Only non-zero fields in overrides replace app-level values. This is a stub for v1 - the actual LLM-based persona extraction is deferred to a future task.
 	PersonaExtractionOverrides *PersonaExtractionConfig `json:"persona_extraction_overrides,omitempty"`
-	// RelativeStanding groups importance and temporal decay parameters. If nil on input, defaults are applied (importance=1.0, decay_factor=0.2, decay_function=exponential).
+	// RelativeStanding groups importance and temporal decay parameters. If nil on input, the app decay applies, else the system decay (services.memory.relative_standing).
 	RelativeStanding *RelativeStandingConfig `json:"relative_standing,omitempty"`
 	// Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage).
 	Scope MemoryScope `json:"scope"`

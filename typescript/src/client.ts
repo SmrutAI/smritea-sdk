@@ -1,7 +1,17 @@
 import { Configuration, ResponseError } from './_internal/autogen/runtime.js';
 import { SDKMemoryApi } from './_internal/autogen/apis/SDKMemoryApi.js';
+import { DecayConfigFunctionEnum, type DecayConfig } from './_internal/autogen/models/DecayConfig.js';
+import { validateDecay } from './decay.js';
 import { DEFAULT_TIMEOUT_MS, createDefaultFetch } from './default-fetch.js';
-import type { AddOptions, Memory, MemoryCreationResult, SearchOptions, SearchResult, SmriteaClientConfig } from './types.js';
+import type {
+  AddOptions,
+  Decay,
+  Memory,
+  MemoryCreationResult,
+  SearchOptions,
+  SearchResult,
+  SmriteaClientConfig,
+} from './types.js';
 import {
   SmriteaBadRequestError,
   SmriteaConflictError,
@@ -13,6 +23,26 @@ import {
   SmriteaUnauthorizedError,
   SmriteaUnprocessableError,
 } from './errors.js';
+
+/**
+ * Map the public Decay union to the wire DecayConfig. Only the parameter that belongs to the
+ * chosen function is set; the other parameters stay absent.
+ */
+function toWireDecay(decay: Decay | undefined): DecayConfig | undefined {
+  if (decay === undefined) {
+    return undefined;
+  }
+  switch (decay.function) {
+    case 'none':
+      return { _function: DecayConfigFunctionEnum.None };
+    case 'exponential':
+      return { _function: DecayConfigFunctionEnum.Exponential, ratePerDay: decay.ratePerDay };
+    case 'linear':
+      return { _function: DecayConfigFunctionEnum.Linear, zeroAfterDays: decay.zeroAfterDays };
+    case 'gaussian':
+      return { _function: DecayConfigFunctionEnum.Gaussian, scaleDays: decay.scaleDays };
+  }
+}
 
 const RETRY_CAP_MS = 30_000;
 const TRACE_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
@@ -46,6 +76,7 @@ export class SmriteaClient {
         throw new SmriteaBadRequestError('metadata must be a plain object (dictionary)', 400);
       }
     }
+    validateDecay(options?.relativeStanding?.decay);
 
     return this.withRetry(() =>
       this.api.createMemory({
@@ -67,8 +98,7 @@ export class SmriteaClient {
           relativeStanding: options?.relativeStanding
             ? {
                 importance: options.relativeStanding.importance,
-                decayFactor: options.relativeStanding.decayFactor,
-                decayFunction: options.relativeStanding.decayFunction,
+                decay: toWireDecay(options.relativeStanding.decay),
               }
             : undefined,
         },

@@ -16,6 +16,7 @@ from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_memory_api import SDKMe
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     CreateMemoryRequest,
+    DecayConfig,
     RelativeStandingConfig,
     SearchMemoryRequest,
 )
@@ -133,11 +134,16 @@ class SmriteaClient:
             scope: Optional MemoryScope object for actor and conversation context.
             metadata: Optional key-value metadata attached to the memory. Values must be
                 strings, integers or floats; booleans, null, objects and arrays are rejected.
-            event_occurred_at: RFC 3339 datetime string — when this content was created
+            event_occurred_at: Instant string (RFC 3339, UTC, suffix Z, whole seconds,
+                for example "2026-06-01T00:00:00Z") — when this content was created
                 or occurred. Used by the extraction LLM to resolve relative temporal
                 expressions like "last year" or "yesterday". Defaults to current time
-                if omitted.
-            relative_standing: Optional importance and temporal decay configuration.
+                if omitted. A fraction of a second is truncated; any other form is
+                rejected with SmriteaBadRequestError (code INVALID_INSTANT).
+            relative_standing: Optional importance and temporal decay configuration,
+                for example RelativeStanding(importance=0.8,
+                decay=Decay(function="exponential", rate_per_day=0.05)). Set exactly
+                the Decay parameter that belongs to the function.
 
         Returns:
             MemoryCreationResult containing all memories created from the extracted
@@ -163,13 +169,7 @@ class SmriteaClient:
             autogen_scope = AutogenMemoryScope()
 
         # Build autogen relative_standing from SDK type
-        autogen_relative_standing = None
-        if relative_standing is not None:
-            autogen_relative_standing = RelativeStandingConfig(
-                importance=relative_standing.importance,
-                decay_factor=relative_standing.decay_factor,
-                decay_function=relative_standing.decay_function,
-            )
+        autogen_relative_standing = self._to_autogen_relative_standing(relative_standing)
 
         request = CreateMemoryRequest(
             content=content,
@@ -212,14 +212,19 @@ class SmriteaClient:
             limit: Number of results. It must not exceed the server's top_n_max
                 (default 20). Omit to use the app's top_n.
             graph_depth: Graph traversal depth, 1-5; omit to use the system default.
-            from_time: RFC 3339 datetime — start of a time range. Returns memories whose validity
-                period overlaps [from_time, infinity). Can be used alone (open-ended). With to_time
-                the range is [from_time, to_time]. Cannot be combined with valid_at.
-            to_time: RFC 3339 datetime — end of a time range (inclusive). Returns memories whose
-                validity period overlaps (-infinity, to_time]. Can be used alone (open-ended). With
-                from_time the range is [from_time, to_time]. Cannot be combined with valid_at.
-            valid_at: RFC 3339 datetime — return memories valid at exactly this moment. Cannot be
-                combined with from_time or to_time.
+            from_time: Instant string — start of a Time filter. Returns memories whose
+                Validity window overlaps [from_time, infinity). Can be used alone (open-ended).
+                With to_time the range is [from_time, to_time]. Cannot be combined with valid_at.
+            to_time: Instant string — end of a Time filter (inclusive). Returns memories whose
+                Validity window overlaps (-infinity, to_time]. Can be used alone (open-ended).
+                With from_time the range is [from_time, to_time]. Cannot be combined with
+                valid_at.
+            valid_at: Instant string — Reference time: return memories whose Validity window
+                covers this Instant. Cannot be combined with from_time or to_time.
+                Every Instant string is RFC 3339, UTC, suffix Z, whole seconds, for example
+                "2026-06-01T00:00:00Z". The SDK passes the text through unchanged. A
+                fraction of a second is truncated; any other form is rejected with
+                SmriteaBadRequestError (code INVALID_INSTANT).
             method: Search method override. Accepted values: ``"quick_search"``,
                 ``"deep_search"``, ``"context_aware_search"``. Defaults to app config.
             reranker_type: Reranker override. Accepted values: ``"rrf_temporal"``,
@@ -319,6 +324,27 @@ class SmriteaClient:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _to_autogen_relative_standing(
+        relative_standing: RelativeStanding | None,
+    ) -> RelativeStandingConfig | None:
+        """Map the public RelativeStanding onto the generated request model."""
+        if relative_standing is None:
+            return None
+        decay = relative_standing.decay
+        autogen_decay = None
+        if decay is not None:
+            autogen_decay = DecayConfig(
+                function=decay.function,
+                rate_per_day=decay.rate_per_day,
+                zero_after_days=decay.zero_after_days,
+                scale_days=decay.scale_days,
+            )
+        return RelativeStandingConfig(
+            importance=relative_standing.importance,
+            decay=autogen_decay,
+        )
 
     def _execute_with_retry(self, fn: Callable[[], _T]) -> _T:
         """Execute fn, retrying on HTTP 429 up to max_retries times.

@@ -11,6 +11,19 @@ import (
 // ClientConfig.TraceID fails validation. It is set locally and no request is sent.
 const ErrCodeInvalidTraceID = "INVALID_TRACE_ID"
 
+// ErrCodeInvalidDecay is the Code of the SmriteaBadRequestError returned by Add when
+// AddOptions.RelativeStanding carries a Decay that fails validation: an unknown or missing
+// Function, a missing, non-finite or non-positive own parameter, or a parameter that belongs to
+// another function. It is set locally and no request is sent.
+const ErrCodeInvalidDecay = "INVALID_DECAY"
+
+// ErrCodeInvalidInstant is the Code the server returns with HTTP 400 when a time input is not a
+// valid Instant: AddOptions.EventOccurredAt, SearchOptions.FromTime, ToTime or ValidAt. Instant
+// form: RFC 3339, UTC, suffix Z, whole seconds. A fraction of a second is truncated, not rejected.
+// The SDK does not send a request for it: the server returns it, so match it on
+// *SmriteaBadRequestError.Code.
+const ErrCodeInvalidInstant = "INVALID_INSTANT"
+
 // SmriteaError is the base error type returned by all SDK operations.
 // All other SDK error types embed SmriteaError.
 type SmriteaError struct {

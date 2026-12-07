@@ -97,7 +97,7 @@ public class MemoryResponse {
   }
 
   /**
-   * nil &#x3D; unknown start (awaiting extraction pipeline)
+   * ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; Timeless start (awaiting extraction pipeline).
    * @return activeFrom
    */
   @javax.annotation.Nullable
@@ -121,7 +121,7 @@ public class MemoryResponse {
   }
 
   /**
-   * Get activeTo
+   * ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; still valid.
    * @return activeTo
    */
   @javax.annotation.Nullable

@@ -25,7 +25,7 @@ import type { SearchMemoryRequest } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "fromTime": null,
+  "fromTime": 2026-06-01T00:00:00Z,
   "graphDepth": null,
   "limit": null,
   "metadataFilter": null,
@@ -34,8 +34,8 @@ const example = {
   "rerankerType": null,
   "scope": null,
   "speakerActorId": null,
-  "toTime": null,
-  "validAt": null,
+  "toTime": 2026-06-01T00:00:00Z,
+  "validAt": 2026-06-01T00:00:00Z,
 } satisfies SearchMemoryRequest
 
 console.log(example)

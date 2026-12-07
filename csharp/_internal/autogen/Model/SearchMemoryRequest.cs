@@ -54,7 +54,7 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="SearchMemoryRequest" /> class.
         /// </summary>
-        /// <param name="fromTime">FromTime is the start of a time-range filter, RFC 3339. Returns memories whose validity period overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at..</param>
+        /// <param name="fromTime">FromTime is the start of a time-range filter, RFC 3339. Returns memories whose Validity window overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT..</param>
         /// <param name="graphDepth">0 &#x3D; system graph_max_hops; 1..services.search.graph_max_hops_max.</param>
         /// <param name="limit">0 &#x3D; app top_n; must be &lt;&#x3D; services.search.top_n_max (checked in the service layer)..</param>
         /// <param name="metadataFilter">MetadataFilter filters memories by user-provided key-value metadata. Only memories whose metadata contains ALL specified key-value pairs are returned..</param>
@@ -63,8 +63,8 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="rerankerType">RerankerType overrides the reranker for this request (optional). If nil, uses app config reranker. Only applies to deep_search method..</param>
         /// <param name="scope">Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \&quot;no filter\&quot; (searches across all)..</param>
         /// <param name="speakerActorId">SpeakerActorID identifies which actor is making this search request. It is NEVER used for filtering — it does not narrow, exclude, or bias which memories are returned. It exists purely for identification: audit logging, telemetry, and any future personalization/access-control hook that needs to know \&quot;who is asking\&quot; independent of \&quot;which memories to include.\&quot; That second concern (result filtering) is entirely owned by Scope below. Deliberately top-level, not nested inside Scope, so it can never be confused with — or accidentally coupled to — the filter fields. Optional: omit if the caller has no meaningful requester identity (e.g. an anonymous or system-initiated search)..</param>
-        /// <param name="toTime">ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose validity period overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at..</param>
-        /// <param name="validAt">ValidAt returns memories valid at exactly this moment (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at), RFC 3339. Mutually exclusive with from_time and to_time..</param>
+        /// <param name="toTime">ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose Validity window overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT..</param>
+        /// <param name="validAt">ValidAt returns memories whose Validity window covers this Instant (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at). Mutually exclusive with from_time and to_time. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT. Reference time for the Time filter..</param>
         public SearchMemoryRequest(string fromTime = default, int graphDepth = default, int limit = default, Object metadataFilter = default, SearchMethod? method = default, string query = default, RerankerType? rerankerType = default, MemoryScope scope = default, string speakerActorId = default, string toTime = default, string validAt = default)
         {
             // to ensure "query" is required (not null)
@@ -86,9 +86,12 @@ namespace Smritea.Internal.Autogen.Model
         }
 
         /// <summary>
-        /// FromTime is the start of a time-range filter, RFC 3339. Returns memories whose validity period overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at.
+        /// FromTime is the start of a time-range filter, RFC 3339. Returns memories whose Validity window overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
         /// </summary>
-        /// <value>FromTime is the start of a time-range filter, RFC 3339. Returns memories whose validity period overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at.</value>
+        /// <value>FromTime is the start of a time-range filter, RFC 3339. Returns memories whose Validity window overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "from_time", EmitDefaultValue = false)]
         public string FromTime { get; set; }
 
@@ -134,16 +137,22 @@ namespace Smritea.Internal.Autogen.Model
         public string SpeakerActorId { get; set; }
 
         /// <summary>
-        /// ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose validity period overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at.
+        /// ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose Validity window overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
         /// </summary>
-        /// <value>ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose validity period overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at.</value>
+        /// <value>ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose Validity window overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "to_time", EmitDefaultValue = false)]
         public string ToTime { get; set; }
 
         /// <summary>
-        /// ValidAt returns memories valid at exactly this moment (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at), RFC 3339. Mutually exclusive with from_time and to_time.
+        /// ValidAt returns memories whose Validity window covers this Instant (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at). Mutually exclusive with from_time and to_time. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT. Reference time for the Time filter.
         /// </summary>
-        /// <value>ValidAt returns memories valid at exactly this moment (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at), RFC 3339. Mutually exclusive with from_time and to_time.</value>
+        /// <value>ValidAt returns memories whose Validity window covers this Instant (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at). Mutually exclusive with from_time and to_time. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT. Reference time for the Time filter.</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "valid_at", EmitDefaultValue = false)]
         public string ValidAt { get; set; }
 

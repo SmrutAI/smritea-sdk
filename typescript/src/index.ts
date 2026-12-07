@@ -8,6 +8,8 @@ export type {
   AddOptions,
   SearchOptions,
   MemoryScope,
+  RelativeStanding,
+  Decay,
 } from './types.js';
 export {
   SmriteaError,

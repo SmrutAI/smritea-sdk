@@ -29,8 +29,8 @@ class MemoryResponse(BaseModel):
     """
     MemoryResponse
     """ # noqa: E501
-    active_from: Optional[StrictStr] = Field(default=None, description="nil = unknown start (awaiting extraction pipeline)")
-    active_to: Optional[StrictStr] = None
+    active_from: Optional[StrictStr] = Field(default=None, description="ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil = Timeless start (awaiting extraction pipeline).")
+    active_to: Optional[StrictStr] = Field(default=None, description="ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil = still valid.")
     app_id: Optional[StrictStr] = None
     content: Optional[StrictStr] = None
     created_at: Optional[StrictStr] = None

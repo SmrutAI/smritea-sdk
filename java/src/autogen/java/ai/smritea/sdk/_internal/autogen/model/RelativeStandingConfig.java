@@ -19,6 +19,7 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
+import ai.smritea.sdk._internal.autogen.model.DecayConfig;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -34,56 +35,14 @@ import ai.smritea.sdk._internal.autogen.ApiClient;
  * RelativeStandingConfig
  */
 @JsonPropertyOrder({
-  RelativeStandingConfig.JSON_PROPERTY_DECAY_FACTOR,
-  RelativeStandingConfig.JSON_PROPERTY_DECAY_FUNCTION,
+  RelativeStandingConfig.JSON_PROPERTY_DECAY,
   RelativeStandingConfig.JSON_PROPERTY_IMPORTANCE
 })
 @javax.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.20.0")
 public class RelativeStandingConfig {
-  public static final String JSON_PROPERTY_DECAY_FACTOR = "decay_factor";
+  public static final String JSON_PROPERTY_DECAY = "decay";
   @javax.annotation.Nullable
-  private BigDecimal decayFactor;
-
-  /**
-   * DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear.
-   */
-  public enum DecayFunctionEnum {
-    EXPONENTIAL(String.valueOf("exponential")),
-    
-    GAUSSIAN(String.valueOf("gaussian")),
-    
-    LINEAR(String.valueOf("linear"));
-
-    private String value;
-
-    DecayFunctionEnum(String value) {
-      this.value = value;
-    }
-
-    @JsonValue
-    public String getValue() {
-      return value;
-    }
-
-    @Override
-    public String toString() {
-      return String.valueOf(value);
-    }
-
-    @JsonCreator
-    public static DecayFunctionEnum fromValue(String value) {
-      for (DecayFunctionEnum b : DecayFunctionEnum.values()) {
-        if (b.value.equals(value)) {
-          return b;
-        }
-      }
-      throw new IllegalArgumentException("Unexpected value '" + value + "'");
-    }
-  }
-
-  public static final String JSON_PROPERTY_DECAY_FUNCTION = "decay_function";
-  @javax.annotation.Nullable
-  private DecayFunctionEnum decayFunction;
+  private DecayConfig decay;
 
   public static final String JSON_PROPERTY_IMPORTANCE = "importance";
   @javax.annotation.Nullable
@@ -92,52 +51,27 @@ public class RelativeStandingConfig {
   public RelativeStandingConfig() { 
   }
 
-  public RelativeStandingConfig decayFactor(@javax.annotation.Nullable BigDecimal decayFactor) {
-    this.decayFactor = decayFactor;
+  public RelativeStandingConfig decay(@javax.annotation.Nullable DecayConfig decay) {
+    this.decay = decay;
     return this;
   }
 
   /**
-   * DecayFactor modulates the temporal decay rate: effectiveRate &#x3D; baseRate × decay_factor. 0 &#x3D; no decay (pinned), 0.2 &#x3D; light, 1.0 &#x3D; standard, 3.0+ &#x3D; aggressive.
-   * minimum: 0
-   * @return decayFactor
+   * Decay is the temporal decay of the memory. Its Function is required.
+   * @return decay
    */
   @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_DECAY_FACTOR, required = false)
+  @JsonProperty(value = JSON_PROPERTY_DECAY, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public BigDecimal getDecayFactor() {
-    return decayFactor;
+  public DecayConfig getDecay() {
+    return decay;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_DECAY_FACTOR, required = false)
+  @JsonProperty(value = JSON_PROPERTY_DECAY, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setDecayFactor(@javax.annotation.Nullable BigDecimal decayFactor) {
-    this.decayFactor = decayFactor;
-  }
-
-
-  public RelativeStandingConfig decayFunction(@javax.annotation.Nullable DecayFunctionEnum decayFunction) {
-    this.decayFunction = decayFunction;
-    return this;
-  }
-
-  /**
-   * DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear.
-   * @return decayFunction
-   */
-  @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_DECAY_FUNCTION, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public DecayFunctionEnum getDecayFunction() {
-    return decayFunction;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_DECAY_FUNCTION, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setDecayFunction(@javax.annotation.Nullable DecayFunctionEnum decayFunction) {
-    this.decayFunction = decayFunction;
+  public void setDecay(@javax.annotation.Nullable DecayConfig decay) {
+    this.decay = decay;
   }
 
 
@@ -179,22 +113,20 @@ public class RelativeStandingConfig {
       return false;
     }
     RelativeStandingConfig relativeStandingConfig = (RelativeStandingConfig) o;
-    return Objects.equals(this.decayFactor, relativeStandingConfig.decayFactor) &&
-        Objects.equals(this.decayFunction, relativeStandingConfig.decayFunction) &&
+    return Objects.equals(this.decay, relativeStandingConfig.decay) &&
         Objects.equals(this.importance, relativeStandingConfig.importance);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(decayFactor, decayFunction, importance);
+    return Objects.hash(decay, importance);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class RelativeStandingConfig {\n");
-    sb.append("    decayFactor: ").append(toIndentedString(decayFactor)).append("\n");
-    sb.append("    decayFunction: ").append(toIndentedString(decayFunction)).append("\n");
+    sb.append("    decay: ").append(toIndentedString(decay)).append("\n");
     sb.append("    importance: ").append(toIndentedString(importance)).append("\n");
     sb.append("}");
     return sb.toString();
@@ -243,14 +175,9 @@ public class RelativeStandingConfig {
 
     StringJoiner joiner = new StringJoiner("&");
 
-    // add `decay_factor` to the URL query string
-    if (getDecayFactor() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sdecay_factor%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getDecayFactor()))));
-    }
-
-    // add `decay_function` to the URL query string
-    if (getDecayFunction() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sdecay_function%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getDecayFunction()))));
+    // add `decay` to the URL query string
+    if (getDecay() != null) {
+      joiner.add(getDecay().toUrlQueryString(prefix + "decay" + suffix));
     }
 
     // add `importance` to the URL query string

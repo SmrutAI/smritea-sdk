@@ -16,14 +16,23 @@ from smritea.exceptions import (
     SmriteaUnauthorizedError,
     SmriteaUnprocessableError,
 )
-from smritea.types import Memory, MemoryCreationResult, MemoryScope, SearchResult
+from smritea.types import (
+    Decay,
+    Memory,
+    MemoryCreationResult,
+    MemoryScope,
+    RelativeStanding,
+    SearchResult,
+)
 
 __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
     "SmriteaClient",
+    "Decay",
     "Memory",
     "MemoryCreationResult",
     "MemoryScope",
+    "RelativeStanding",
     "SearchResult",
     "SmriteaError",
     "SmriteaBadRequestError",

@@ -29,13 +29,13 @@ public sealed class SearchOptions
     /// <summary>Gets the graph traversal depth (1-5); null uses the system default.</summary>
     public int? GraphDepth { get; private set; }
 
-    /// <summary>Gets the start of a time range (RFC 3339 datetime string). Returns memories whose validity period overlaps [FromTime, infinity). Can be used alone (open-ended). With ToTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt.</summary>
+    /// <summary>Gets the start of the Time filter, as canonical Instant text (RFC 3339, UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-06-01T00:00:00Z</c>). Returns memories whose Validity window overlaps [FromTime, infinity). Can be used alone (open-ended). With ToTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
     public string? FromTime { get; private set; }
 
-    /// <summary>Gets the end of a time range (RFC 3339 datetime string, inclusive). Returns memories whose validity period overlaps (-infinity, ToTime]. Can be used alone (open-ended). With FromTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt.</summary>
+    /// <summary>Gets the end of the Time filter, as canonical Instant text (inclusive). Returns memories whose Validity window overlaps (-infinity, ToTime]. Can be used alone (open-ended). With FromTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
     public string? ToTime { get; private set; }
 
-    /// <summary>Gets the RFC 3339 datetime string for the point-in-time filter: memories valid at exactly this moment. Cannot be combined with FromTime or ToTime.</summary>
+    /// <summary>Gets the Instant for the Time filter that selects memories whose Validity window contains exactly this Instant, as canonical Instant text. Cannot be combined with FromTime or ToTime. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
     public string? ValidAt { get; private set; }
 
     /// <summary>Gets the search method override. Accepted values: "quick_search", "deep_search", "context_aware_search".</summary>
@@ -91,8 +91,8 @@ public sealed class SearchOptions
         return this;
     }
 
-    /// <summary>Sets the start of a time range filter (RFC 3339). It can be used alone (open-ended).</summary>
-    /// <param name="fromTime">RFC 3339 datetime string; memories whose validity period overlaps [fromTime, infinity) are returned.</param>
+    /// <summary>Sets the start of the Time filter. It can be used alone (open-ended). The text is sent as given and never converted.</summary>
+    /// <param name="fromTime">Canonical Instant text (RFC 3339, UTC, suffix <c>Z</c>, whole seconds); memories whose Validity window overlaps [fromTime, infinity) are returned. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</param>
     /// <returns>The current instance for method chaining.</returns>
     public SearchOptions WithFromTime(string fromTime)
     {
@@ -100,8 +100,8 @@ public sealed class SearchOptions
         return this;
     }
 
-    /// <summary>Sets the end of a time range filter (RFC 3339). It can be used alone (open-ended).</summary>
-    /// <param name="toTime">RFC 3339 datetime string; memories whose validity period overlaps (-infinity, toTime] are returned.</param>
+    /// <summary>Sets the end of the Time filter. It can be used alone (open-ended). The text is sent as given and never converted.</summary>
+    /// <param name="toTime">Canonical Instant text (RFC 3339, UTC, suffix <c>Z</c>, whole seconds); memories whose Validity window overlaps (-infinity, toTime] are returned. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</param>
     /// <returns>The current instance for method chaining.</returns>
     public SearchOptions WithToTime(string toTime)
     {
@@ -109,8 +109,8 @@ public sealed class SearchOptions
         return this;
     }
 
-    /// <summary>Sets a point-in-time filter (RFC 3339). Mutually exclusive with FromTime/ToTime.</summary>
-    /// <param name="validAt">RFC 3339 datetime string; only memories valid at exactly this instant are returned.</param>
+    /// <summary>Sets the Instant for the Time filter that selects memories valid at it. Mutually exclusive with FromTime/ToTime. The text is sent as given and never converted.</summary>
+    /// <param name="validAt">Canonical Instant text (RFC 3339, UTC, suffix <c>Z</c>, whole seconds); only memories whose Validity window contains exactly this Instant are returned. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</param>
     /// <returns>The current instance for method chaining.</returns>
     public SearchOptions WithValidAt(string validAt)
     {

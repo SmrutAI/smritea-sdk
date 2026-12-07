@@ -129,8 +129,38 @@ Console.WriteLine(result.Memories[0].Id); // mem_...
 |---|---|---|---|
 | `WithScope(v)` | `MemoryScope` | `null` | Actor and conversation context (see the scope methods below) |
 | `WithMetadata(v)` | `Dictionary<string, object>` | `null` | Key-value dictionary; values must be string, integer or float |
-| `WithEventOccurredAt(v)` | `string` | `null` | RFC 3339 time the event in the text happened |
-| `WithRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration |
+| `WithEventOccurredAt(v)` | `string` | `null` | Reference time: the Instant the event in the text happened, as Instant text (see [Instant text](#instant-text)) |
+| `WithRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [Relative standing](#relative-standing)) |
+
+### Instant text
+
+Every time field is a `string` that carries the canonical Instant text: RFC 3339, UTC, suffix `Z`, whole
+seconds, for example `2026-06-01T00:00:00Z`. The SDK sends and returns the text as given and never converts it
+to `DateTime` or `DateTimeOffset`. A fraction of a second is truncated by the server, not rejected. Text that is
+not an Instant is rejected with HTTP 400 and the code `INVALID_INSTANT` (a `SmriteaBadRequestException`).
+
+### Relative standing
+
+`RelativeStanding` sets the importance of a memory and how its relevance decays as it ages. The `Decay` object
+holds the decay function and exactly the one parameter that belongs to it:
+
+| `Function` | Parameter | Meaning |
+|---|---|---|
+| `"none"` | none | The memory does not decay |
+| `"exponential"` | `WithRatePerDay(v)`, greater than 0 | Bigger is faster decay |
+| `"linear"` | `WithZeroAfterDays(v)`, greater than 0 | Days until the weight reaches 0; bigger is slower decay |
+| `"gaussian"` | `WithScaleDays(v)`, greater than 0 | Days at which the weight is about 0.37; bigger is slower decay |
+
+```csharp
+var standing = new RelativeStanding()
+    .WithImportance(0.9f)
+    .WithDecay(new Decay().WithFunction("exponential").WithRatePerDay(0.05f));
+await client.AddAsync("User prefers concise replies", new AddOptions().WithRelativeStanding(standing));
+```
+
+On the wire this is `{"importance": 0.9, "decay": {"function": "exponential", "rate_per_day": 0.05}}`. A
+missing parameter, a parameter that belongs to another function, or a value that is not a finite number greater
+than 0 throws `ArgumentException` before any request is sent. An omitted importance uses the server default of 1.0.
 
 `new MemoryScope()` sets the scope fields through chained methods. Every field is optional.
 
@@ -168,9 +198,9 @@ Results are ordered by relevance (descending). Each result exposes `Score` (0.0�
 | `WithScope(v)` | `MemoryScope` | `null` | Filter by actor, conversation, source type or participants |
 | `WithLimit(v)` | `int` | app default | Max results to return; at most the server's `top_n_max` |
 | `WithGraphDepth(v)` | `int` | `null` | Graph traversal depth, 1 to 5 |
-| `WithFromTime(v)` | `string` | `null` | RFC 3339 start of a time range. Cannot be combined with `WithValidAt`. |
-| `WithToTime(v)` | `string` | `null` | RFC 3339 end of a time range. Cannot be combined with `WithValidAt`. |
-| `WithValidAt(v)` | `string` | `null` | RFC 3339 moment; returns memories valid at that moment |
+| `WithFromTime(v)` | `string` | `null` | Start of the Time filter, as [Instant text](#instant-text). Cannot be combined with `WithValidAt`. |
+| `WithToTime(v)` | `string` | `null` | End of the Time filter, as Instant text. Cannot be combined with `WithValidAt`. |
+| `WithValidAt(v)` | `string` | `null` | Instant as Instant text; returns memories whose Validity window contains it |
 | `WithMethod(v)` | `string` | app default | `"quick_search"` \| `"deep_search"` \| `"context_aware_search"` |
 | `WithRerankerType(v)` | `string` | app default | Applies to `deep_search` only |
 | `WithMetadataFilter(v)` | `Dictionary<string, object>` | `null` | Operator filter over memory metadata |
@@ -246,7 +276,7 @@ catch (SmriteaException ex)
 
 | Exception | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestException` | 400 | Invalid request parameters |
+| `SmriteaBadRequestException` | 400 | Invalid request parameters, including malformed Instant text (code `INVALID_INSTANT`) |
 | `SmriteaUnauthorizedException` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredException` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenException` | 403 | Authenticated but not permitted to perform this action |
@@ -304,8 +334,8 @@ catch (SmriteaException e)
 | `Content` | `string?` | Memory text |
 | `Scope` | `MemoryScope?` | Actor and conversation context. Its methods are listed in the [scope parameters table](#memoryscope). |
 | `Metadata` | `Dictionary<string, object>?` | Arbitrary key-value pairs |
-| `RelativeStanding` | `RelativeStandingConfig?` | Importance and temporal decay configuration. |
-| `ActiveFrom` | `string?` | ISO 8601 — when memory becomes valid |
-| `ActiveTo` | `string?` | ISO 8601 — when memory expires |
-| `CreatedAt` | `string?` | ISO 8601 creation timestamp |
-| `UpdatedAt` | `string?` | ISO 8601 last update timestamp |
+| `RelativeStanding` | `RelativeStandingConfig?` | Importance and temporal decay configuration. Its `Decay` holds the function and its one parameter. |
+| `ActiveFrom` | `string?` | Start of the Validity window, as [Instant text](#instant-text) |
+| `ActiveTo` | `string?` | End of the Validity window, as Instant text; `null` when open-ended |
+| `CreatedAt` | `string?` | Creation time |
+| `UpdatedAt` | `string?` | Last update time |

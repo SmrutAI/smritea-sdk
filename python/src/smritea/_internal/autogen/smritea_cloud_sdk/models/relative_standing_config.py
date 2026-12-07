@@ -18,9 +18,10 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing_extensions import Annotated
+from smritea._internal.autogen.smritea_cloud_sdk.models.decay_config import DecayConfig
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -28,20 +29,9 @@ class RelativeStandingConfig(BaseModel):
     """
     RelativeStandingConfig
     """ # noqa: E501
-    decay_factor: Optional[Union[Annotated[float, Field(strict=True, ge=0)], Annotated[int, Field(strict=True, ge=0)]]] = Field(default=None, description="DecayFactor modulates the temporal decay rate: effectiveRate = baseRate × decay_factor. 0 = no decay (pinned), 0.2 = light, 1.0 = standard, 3.0+ = aggressive.")
-    decay_function: Optional[StrictStr] = Field(default=None, description="DecayFunction selects the temporal decay algorithm. Defaults to \"exponential\". Options: exponential, gaussian, linear.")
+    decay: Optional[DecayConfig] = Field(default=None, description="Decay is the temporal decay of the memory. Its Function is required.")
     importance: Optional[Union[Annotated[float, Field(le=1, strict=True, ge=0)], Annotated[int, Field(le=1, strict=True, ge=0)]]] = Field(default=None, description="Importance is the memory importance score (0-1, default 1.0). Used as a ranking signal in RRF reranking — higher importance = better rank.")
-    __properties: ClassVar[List[str]] = ["decay_factor", "decay_function", "importance"]
-
-    @field_validator('decay_function')
-    def decay_function_validate_enum(cls, value):
-        """Validates the enum"""
-        if value is None:
-            return value
-
-        if value not in set(['exponential', 'gaussian', 'linear']):
-            raise ValueError("must be one of enum values ('exponential', 'gaussian', 'linear')")
-        return value
+    __properties: ClassVar[List[str]] = ["decay", "importance"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -82,6 +72,9 @@ class RelativeStandingConfig(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of decay
+        if self.decay:
+            _dict['decay'] = self.decay.to_dict()
         return _dict
 
     @classmethod
@@ -94,8 +87,7 @@ class RelativeStandingConfig(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "decay_factor": obj.get("decay_factor"),
-            "decay_function": obj.get("decay_function"),
+            "decay": DecayConfig.from_dict(obj["decay"]) if obj.get("decay") is not None else None,
             "importance": obj.get("importance")
         })
         return _obj

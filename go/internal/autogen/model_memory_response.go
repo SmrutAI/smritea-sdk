@@ -20,8 +20,9 @@ var _ MappedNullable = &MemoryResponse{}
 
 // MemoryResponse struct for MemoryResponse
 type MemoryResponse struct {
-	// nil = unknown start (awaiting extraction pipeline)
+	// ActiveFrom is the start of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil = Timeless start (awaiting extraction pipeline).
 	ActiveFrom *string `json:"active_from,omitempty"`
+	// ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil = still valid.
 	ActiveTo *string `json:"active_to,omitempty"`
 	AppId *string `json:"app_id,omitempty"`
 	Content *string `json:"content,omitempty"`

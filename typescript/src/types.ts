@@ -56,22 +56,39 @@ export interface MemoryScope {
   participantIds?: string[];
 }
 
+/**
+ * Temporal decay of a memory's relevance. Discriminated on `function`; each variant carries
+ * exactly the one parameter that belongs to it, and no other.
+ *
+ * - `{ function: 'none' }`: no decay (no parameter).
+ * - `{ function: 'exponential', ratePerDay }`: `ratePerDay` must be greater than 0.
+ *   Weight is `e^(-ratePerDay * ageDays)`. A bigger rate decays faster.
+ * - `{ function: 'linear', zeroAfterDays }`: `zeroAfterDays` must be greater than 0.
+ *   Weight is `max(0, 1 - ageDays / zeroAfterDays)`. The weight reaches 0 at this age.
+ * - `{ function: 'gaussian', scaleDays }`: `scaleDays` must be greater than 0.
+ *   Weight is `e^(-(ageDays / scaleDays)^2)`, which is about 0.37 at `scaleDays`.
+ */
+export type Decay =
+  | { function: 'none' }
+  | { function: 'exponential'; ratePerDay: number }
+  | { function: 'linear'; zeroAfterDays: number }
+  | { function: 'gaussian'; scaleDays: number };
+
 export interface RelativeStanding {
-  /** How important is this memory (0.0–1.0). Higher = ranks higher in search. */
+  /** How important is this memory (0.0–1.0). Higher = ranks higher in search. Default 1.0. */
   importance?: number;
-  /** Rate of relevance decay over time (>=0). 0 = no decay (memory score is pinned
-   * permanently). 0.2 = light decay (default). 1.0 = standard. 3.0+ = aggressive. */
-  decayFactor?: number;
-  /** Decay curve shape. Accepted values: `"exponential"`, `"gaussian"`, `"linear"`. */
-  decayFunction?: 'exponential' | 'gaussian' | 'linear';
+  /** Temporal decay of the memory. Omit to use the app decay. See {@link Decay}. */
+  decay?: Decay;
 }
 
 export interface AddOptions {
   scope?: MemoryScope;
   metadata?: Record<string, unknown>;
-  /** RFC 3339 datetime string — when this content was created or occurred.
-   * Used by the extraction LLM to resolve relative temporal expressions
-   * like "last year" or "yesterday". Defaults to current time if omitted. */
+  /** Instant when this content was created or occurred, as an RFC 3339 string in UTC with
+   * suffix Z and whole seconds (for example `2026-06-01T00:00:00Z`). A fraction of a second
+   * is truncated. Any other form is rejected with `INVALID_INSTANT`. Used by the extraction
+   * LLM to resolve relative temporal expressions like "last year" or "yesterday". Defaults
+   * to the current time if omitted. */
   eventOccurredAt?: string;
   /** Importance and temporal decay configuration for this memory. */
   relativeStanding?: RelativeStanding;
@@ -93,18 +110,22 @@ export interface SearchOptions {
   /** Graph traversal depth, 1-5; omit to use the system default. */
   graphDepth?: number;
   /**
-   * RFC 3339 datetime string — start of a time range. Returns memories whose validity period overlaps
-   * [fromTime, infinity). Can be used alone (open-ended). With toTime the range is [fromTime, toTime].
-   * Cannot be combined with validAt.
+   * Instant (RFC 3339, UTC, suffix Z, whole seconds, for example `2026-06-01T00:00:00Z`) starting a
+   * Time filter. Returns memories whose Validity window overlaps [fromTime, infinity). Can be used
+   * alone (open-ended). With toTime the range is [fromTime, toTime]. Cannot be combined with validAt.
+   * A fraction of a second is truncated; any other form is rejected with `INVALID_INSTANT`.
    */
   fromTime?: string;
   /**
-   * RFC 3339 datetime string — end of a time range (inclusive). Returns memories whose validity period
-   * overlaps (-infinity, toTime]. Can be used alone (open-ended). With fromTime the range is
-   * [fromTime, toTime]. Cannot be combined with validAt.
+   * Instant (same form as fromTime) ending a Time filter (inclusive). Returns memories whose Validity
+   * window overlaps (-infinity, toTime]. Can be used alone (open-ended). With fromTime the range is
+   * [fromTime, toTime]. Cannot be combined with validAt. Truncation and rejection as for fromTime.
    */
   toTime?: string;
-  /** RFC 3339 datetime string — return memories valid at exactly this moment. Cannot be combined with fromTime or toTime. */
+  /**
+   * Instant (same form as fromTime) used as the Reference time: returns memories whose Validity window
+   * contains it. Cannot be combined with fromTime or toTime. Truncation and rejection as for fromTime.
+   */
   validAt?: string;
   /** Search method override. Accepted values: `"quick_search"`, `"deep_search"`,
    * `"context_aware_search"`. Defaults to app config if omitted. */

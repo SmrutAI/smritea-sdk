@@ -36,8 +36,8 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="SearchMemoryResult" /> class.
         /// </summary>
-        /// <param name="activeFrom">ActiveFrom is when this fact became true (event timestamp, not DB insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions)..</param>
-        /// <param name="activeTo">ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;)..</param>
+        /// <param name="activeFrom">ActiveFrom is when this fact became true (the event Instant, not the database insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil &#x3D; Timeless start..</param>
+        /// <param name="activeTo">ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil &#x3D; still valid..</param>
         /// <param name="content">Content is the memory text — the core payload for search consumers..</param>
         /// <param name="id">ID is the memory identifier, needed for follow-up operations (update/delete)..</param>
         /// <param name="metadata">Metadata contains caller-defined key-value pairs (omitted when empty)..</param>
@@ -53,16 +53,22 @@ namespace Smritea.Internal.Autogen.Model
         }
 
         /// <summary>
-        /// ActiveFrom is when this fact became true (event timestamp, not DB insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions).
+        /// ActiveFrom is when this fact became true (the event Instant, not the database insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil &#x3D; Timeless start.
         /// </summary>
-        /// <value>ActiveFrom is when this fact became true (event timestamp, not DB insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions).</value>
+        /// <value>ActiveFrom is when this fact became true (the event Instant, not the database insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil &#x3D; Timeless start.</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "active_from", EmitDefaultValue = false)]
         public string ActiveFrom { get; set; }
 
         /// <summary>
-        /// ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;).
+        /// ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil &#x3D; still valid.
         /// </summary>
-        /// <value>ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;).</value>
+        /// <value>ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil &#x3D; still valid.</value>
+        /*
+        <example>2026-06-01T00:00:00Z</example>
+        */
         [DataMember(Name = "active_to", EmitDefaultValue = false)]
         public string ActiveTo { get; set; }
 

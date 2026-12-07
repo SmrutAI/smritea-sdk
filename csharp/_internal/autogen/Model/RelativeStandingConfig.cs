@@ -34,63 +34,22 @@ namespace Smritea.Internal.Autogen.Model
     public partial class RelativeStandingConfig : IValidatableObject
     {
         /// <summary>
-        /// DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear.
-        /// </summary>
-        /// <value>DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear.</value>
-        [JsonConverter(typeof(StringEnumConverter))]
-        public enum DecayFunctionEnum
-        {
-            /// <summary>
-            /// Enum Exponential for value: exponential
-            /// </summary>
-            [EnumMember(Value = "exponential")]
-            Exponential = 1,
-
-            /// <summary>
-            /// Enum Gaussian for value: gaussian
-            /// </summary>
-            [EnumMember(Value = "gaussian")]
-            Gaussian = 2,
-
-            /// <summary>
-            /// Enum Linear for value: linear
-            /// </summary>
-            [EnumMember(Value = "linear")]
-            Linear = 3
-        }
-
-
-        /// <summary>
-        /// DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear.
-        /// </summary>
-        /// <value>DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear.</value>
-        /*
-        <example>exponential</example>
-        */
-        [DataMember(Name = "decay_function", EmitDefaultValue = false)]
-        public DecayFunctionEnum? DecayFunction { get; set; }
-        /// <summary>
         /// Initializes a new instance of the <see cref="RelativeStandingConfig" /> class.
         /// </summary>
-        /// <param name="decayFactor">DecayFactor modulates the temporal decay rate: effectiveRate &#x3D; baseRate × decay_factor. 0 &#x3D; no decay (pinned), 0.2 &#x3D; light, 1.0 &#x3D; standard, 3.0+ &#x3D; aggressive..</param>
-        /// <param name="decayFunction">DecayFunction selects the temporal decay algorithm. Defaults to \&quot;exponential\&quot;. Options: exponential, gaussian, linear..</param>
+        /// <param name="decay">Decay is the temporal decay of the memory. Its Function is required..</param>
         /// <param name="importance">Importance is the memory importance score (0-1, default 1.0). Used as a ranking signal in RRF reranking — higher importance &#x3D; better rank..</param>
-        public RelativeStandingConfig(decimal decayFactor = default, DecayFunctionEnum? decayFunction = default, decimal importance = default)
+        public RelativeStandingConfig(DecayConfig decay = default, decimal importance = default)
         {
-            this.DecayFactor = decayFactor;
-            this.DecayFunction = decayFunction;
+            this.Decay = decay;
             this.Importance = importance;
         }
 
         /// <summary>
-        /// DecayFactor modulates the temporal decay rate: effectiveRate &#x3D; baseRate × decay_factor. 0 &#x3D; no decay (pinned), 0.2 &#x3D; light, 1.0 &#x3D; standard, 3.0+ &#x3D; aggressive.
+        /// Decay is the temporal decay of the memory. Its Function is required.
         /// </summary>
-        /// <value>DecayFactor modulates the temporal decay rate: effectiveRate &#x3D; baseRate × decay_factor. 0 &#x3D; no decay (pinned), 0.2 &#x3D; light, 1.0 &#x3D; standard, 3.0+ &#x3D; aggressive.</value>
-        /*
-        <example>0.2</example>
-        */
-        [DataMember(Name = "decay_factor", EmitDefaultValue = false)]
-        public decimal DecayFactor { get; set; }
+        /// <value>Decay is the temporal decay of the memory. Its Function is required.</value>
+        [DataMember(Name = "decay", EmitDefaultValue = false)]
+        public DecayConfig Decay { get; set; }
 
         /// <summary>
         /// Importance is the memory importance score (0-1, default 1.0). Used as a ranking signal in RRF reranking — higher importance &#x3D; better rank.
@@ -110,8 +69,7 @@ namespace Smritea.Internal.Autogen.Model
         {
             StringBuilder sb = new StringBuilder();
             sb.Append("class RelativeStandingConfig {\n");
-            sb.Append("  DecayFactor: ").Append(DecayFactor).Append("\n");
-            sb.Append("  DecayFunction: ").Append(DecayFunction).Append("\n");
+            sb.Append("  Decay: ").Append(Decay).Append("\n");
             sb.Append("  Importance: ").Append(Importance).Append("\n");
             sb.Append("}\n");
             return sb.ToString();
@@ -133,12 +91,6 @@ namespace Smritea.Internal.Autogen.Model
         /// <returns>Validation Result</returns>
         IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
         {
-            // DecayFactor (decimal) minimum
-            if (this.DecayFactor < (decimal)0)
-            {
-                yield return new ValidationResult("Invalid value for DecayFactor, must be a value greater than or equal to 0.", new [] { "DecayFactor" });
-            }
-
             // Importance (decimal) maximum
             if (this.Importance > (decimal)1)
             {

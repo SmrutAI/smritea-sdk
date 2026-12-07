@@ -1,25 +1,26 @@
 package ai.smritea.sdk.model;
 
 /**
- * Importance and temporal decay configuration for a memory.
+ * Importance and decay configuration for a memory.
  *
  * <p>Controls how the memory's relevance score decays over time in search results. All fields are
- * optional — omitted fields use server defaults (importance=1.0, decay_factor=0.2,
- * decay_function="exponential").
+ * optional; an omitted importance uses the server default (1.0), and an omitted decay uses the
+ * server default decay.
  *
  * <p>Usage example:
  *
  * <pre>{@code
  * new RelativeStanding()
  *     .withImportance(0.9f)
- *     .withDecayFactor(0.5f)
- *     .withDecayFunction("exponential");
+ *     .withDecay(Decay.exponential(0.05));
  * }</pre>
+ *
+ * <p>The wire form of that example is {@code {"importance": 0.9, "decay": {"function":
+ * "exponential", "rate_per_day": 0.05}}}.
  */
 public final class RelativeStanding {
   private Float importance;
-  private Float decayFactor;
-  private String decayFunction;
+  private Decay decay;
 
   /** Creates a new RelativeStanding with all fields unset. */
   public RelativeStanding() {}
@@ -36,25 +37,14 @@ public final class RelativeStanding {
   }
 
   /**
-   * Sets the decay factor. 0 = no decay (memory score is pinned permanently). 0.2 = light decay
-   * (default). 1.0 = standard. 3.0+ = aggressive.
+   * Sets the decay curve and its parameter. See {@link Decay} for the functions and the parameter
+   * each one needs.
    *
-   * @param decayFactor the decay factor
+   * @param decay the decay configuration
    * @return this instance for chaining
    */
-  public RelativeStanding withDecayFactor(Float decayFactor) {
-    this.decayFactor = decayFactor;
-    return this;
-  }
-
-  /**
-   * Sets the decay curve shape. Accepted values: "exponential", "gaussian", "linear".
-   *
-   * @param decayFunction the decay function name
-   * @return this instance for chaining
-   */
-  public RelativeStanding withDecayFunction(String decayFunction) {
-    this.decayFunction = decayFunction;
+  public RelativeStanding withDecay(Decay decay) {
+    this.decay = decay;
     return this;
   }
 
@@ -63,13 +53,8 @@ public final class RelativeStanding {
     return importance;
   }
 
-  /** Returns the decay factor. */
-  public Float getDecayFactor() {
-    return decayFactor;
-  }
-
-  /** Returns the decay function name. */
-  public String getDecayFunction() {
-    return decayFunction;
+  /** Returns the decay configuration. */
+  public Decay getDecay() {
+    return decay;
   }
 }

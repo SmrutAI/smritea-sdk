@@ -179,8 +179,8 @@ class AddExample {
 | `content` | `String` | required | Memory text |
 | `withScope(v)` | `MemoryScope` | `null` | Actor and conversation context (see the scope builder below) |
 | `withMetadata(v)` | `Map<String, Object>` | `null` | Key-value map; values must be string, integer or float |
-| `withEventOccurredAt(v)` | `String` | `null` | RFC 3339 time the event in the text happened |
-| `withRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration |
+| `withEventOccurredAt(v)` | `String` | `null` | Reference time of the text, as an Instant string (see [Time values](#time-values)) |
+| `withRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [RelativeStanding](#relativestanding)) |
 
 `MemoryScope.builder()` sets the scope fields. Every field is optional.
 
@@ -225,9 +225,9 @@ Results are ordered by relevance (descending). Each result exposes `getScore()` 
 | `withScope(v)` | `MemoryScope` | `null` | Filter by actor, conversation, source type or participants |
 | `withLimit(v)` | `Integer` | app default | Max results to return; at most the server's `top_n_max` |
 | `withGraphDepth(v)` | `Integer` | `null` | Graph traversal depth, 1 to 5 |
-| `withFromTime(v)` | `String` | `null` | RFC 3339 start of a time range. Cannot be combined with `withValidAt`. |
-| `withToTime(v)` | `String` | `null` | RFC 3339 end of a time range. Cannot be combined with `withValidAt`. |
-| `withValidAt(v)` | `String` | `null` | RFC 3339 moment; returns memories valid at that moment |
+| `withFromTime(v)` | `String` | `null` | Instant string, start of a Time filter. Cannot be combined with `withValidAt`. |
+| `withToTime(v)` | `String` | `null` | Instant string, end of a Time filter. Cannot be combined with `withValidAt`. |
+| `withValidAt(v)` | `String` | `null` | Instant string; returns memories whose Validity window contains it |
 | `withMethod(v)` | `String` | app default | `"quick_search"` \| `"deep_search"` \| `"context_aware_search"` |
 | `withRerankerType(v)` | `String` | app default | Applies to `deep_search` only |
 | `withMetadataFilter(v)` | `Map<String, Object>` | `null` | Operator filter over memory metadata |
@@ -328,7 +328,7 @@ class ErrorHandlingExample {
 
 | Exception | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. Code `INVALID_INSTANT` marks a malformed time value (see [Time values](#time-values)). |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Caller is authenticated but not permitted to perform the action |
@@ -363,6 +363,60 @@ returns `null` when neither is present.
 | `sourceType(v)` | `String` | `"conversation"` \| `"document"` \| `"api"` |
 | `participantIds(v)` | `List<String>` | Finds memories from conversations in which all listed actors took part. Each ID is 1–64 characters. Cannot be combined with `conversationId`. Used by search. |
 
+## Time values
+
+Every time value the SDK sends or returns for a memory's Validity window, the Reference time and
+the Time filter (`withEventOccurredAt`, `withFromTime`, `withToTime`, `withValidAt`, and the
+`getActiveFrom()` and `getActiveTo()` getters) is a `String` that holds an Instant. The SDK never
+converts it to a date or time object and returns the server's text unchanged.
+
+An Instant is RFC 3339 in UTC, with the suffix `Z` and whole seconds, for example
+`2026-06-01T00:00:00Z`. The server truncates a fraction of a second in a request. It rejects every
+other form (an offset such as `+05:30`, a date-only value, an epoch number, `unknown`, second 60)
+with a `SmriteaBadRequestError` whose `getCode()` is `INVALID_INSTANT`. A `null` value means the
+field is unset.
+
+## RelativeStanding
+
+`new RelativeStanding()` sets the importance and the decay of a memory. Pass it to
+`AddOptions.withRelativeStanding(...)`. Both fields are optional.
+
+| Method | Type | Description |
+|---|---|---|
+| `withImportance(v)` | `Float` | Importance score, 0.0 to 1.0. Higher ranks higher in search. |
+| `withDecay(v)` | `Decay` | Decay curve and its parameter |
+
+`Decay` selects a function and carries exactly the one parameter that belongs to it. The factory
+methods set it for you. The constructor and the factory methods throw an `IllegalArgumentException`
+for a missing, non-positive or foreign parameter, before any network call.
+
+| Factory | Wire `function` | Parameter | Constraint |
+|---|---|---|---|
+| `Decay.none()` | `none` | none | no parameter |
+| `Decay.exponential(ratePerDay)` | `exponential` | `rate_per_day` | greater than 0 |
+| `Decay.linear(zeroAfterDays)` | `linear` | `zero_after_days` | greater than 0 |
+| `Decay.gaussian(scaleDays)` | `gaussian` | `scale_days` | greater than 0 |
+
+```java
+import ai.smritea.sdk.SmriteaClient;
+import ai.smritea.sdk.model.AddOptions;
+import ai.smritea.sdk.model.Decay;
+import ai.smritea.sdk.model.RelativeStanding;
+
+class DecayExample {
+    static void run(SmriteaClient client) {
+        client.add("Alice moved to Berlin",
+            new AddOptions()
+                .withEventOccurredAt("2026-06-01T00:00:00Z")
+                .withRelativeStanding(new RelativeStanding()
+                    .withImportance(0.9f)
+                    .withDecay(Decay.exponential(0.05))));
+    }
+}
+```
+
+The request carries `"relative_standing": {"importance": 0.9, "decay": {"function": "exponential", "rate_per_day": 0.05}}`.
+
 ## `Memory` type reference
 
 | Getter method | Type | Description |
@@ -372,8 +426,8 @@ returns `null` when neither is present.
 | `getContent()` | String | Memory text |
 | `getScope()` | MemoryScope | Actor and conversation context (nullable). Its parameters are listed in the [scope parameters table](#memoryscope). |
 | `getMetadata()` | Map<String, Object> | Arbitrary key-value pairs (nullable) |
-| `getRelativeStanding()` | RelativeStandingConfig | Importance and temporal decay configuration (nullable) |
-| `getActiveFrom()` | String | ISO 8601 — when memory becomes valid |
-| `getActiveTo()` | String | ISO 8601 — when memory expires (nullable) |
+| `getRelativeStanding()` | RelativeStandingConfig | Importance and decay configuration (nullable) |
+| `getActiveFrom()` | String | Instant string (`2026-06-01T00:00:00Z`) — start of the Validity window |
+| `getActiveTo()` | String | Instant string — end of the Validity window (nullable) |
 | `getCreatedAt()` | String | ISO 8601 creation timestamp |
 | `getUpdatedAt()` | String | ISO 8601 last update timestamp |

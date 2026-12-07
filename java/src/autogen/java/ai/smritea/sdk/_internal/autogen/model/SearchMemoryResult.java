@@ -76,7 +76,7 @@ public class SearchMemoryResult {
   }
 
   /**
-   * ActiveFrom is when this fact became true (event timestamp, not DB insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions).
+   * ActiveFrom is when this fact became true (the event Instant, not the database insertion time). nil &#x3D; unknown start (awaiting extraction pipeline resolution of temporal expressions). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. Start of the Validity window; nil &#x3D; Timeless start.
    * @return activeFrom
    */
   @javax.annotation.Nullable
@@ -100,7 +100,7 @@ public class SearchMemoryResult {
   }
 
   /**
-   * ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;).
+   * ActiveTo is when this fact stopped being true (nil &#x3D; still valid). Unique to smritea — enables temporal reasoning (e.g., \&quot;worked at X until Y\&quot;). Instant in RFC 3339 form, UTC, suffix Z, whole seconds. End of the Validity window; nil &#x3D; still valid.
    * @return activeTo
    */
   @javax.annotation.Nullable

@@ -7,20 +7,17 @@ namespace Smritea.Sdk;
 /// <summary>
 /// Importance and temporal decay configuration for a memory.
 /// Controls how the memory's relevance score decays over time in search results.
-/// All fields are optional — omitted fields use server defaults
-/// (importance=1.0, decay_factor=0.2, decay_function="exponential").
-/// <code>new RelativeStanding().WithImportance(0.9f).WithDecayFactor(0.5f).WithDecayFunction("exponential")</code>
+/// All fields are optional; an omitted importance uses the server default of 1.0, and an omitted
+/// <see cref="Smritea.Sdk.Decay"/> uses the server default decay.
+/// <code>new RelativeStanding().WithImportance(0.9f).WithDecay(new Decay().WithFunction("exponential").WithRatePerDay(0.05f))</code>
 /// </summary>
 public sealed class RelativeStanding
 {
     /// <summary>Gets the importance score (0.0-1.0). Higher = ranks higher in search.</summary>
     public float? Importance { get; private set; }
 
-    /// <summary>Gets the decay factor. 0 = no decay (pinned permanently). 0.2 = light (default). 1.0 = standard. 3.0+ = aggressive.</summary>
-    public float? DecayFactor { get; private set; }
-
-    /// <summary>Gets the decay curve shape. Accepted values: "exponential", "gaussian", "linear".</summary>
-    public string? DecayFunction { get; private set; }
+    /// <summary>Gets the temporal decay: the function and exactly the one parameter that belongs to it.</summary>
+    public Decay? Decay { get; private set; }
 
     /// <summary>Sets the importance score (0.0-1.0).</summary>
     /// <param name="importance">Memory importance — higher values rank higher in search results.</param>
@@ -31,21 +28,12 @@ public sealed class RelativeStanding
         return this;
     }
 
-    /// <summary>Sets the decay factor.</summary>
-    /// <param name="decayFactor">0 = no decay (pinned). 0.2 = light. 1.0 = standard. 3.0+ = aggressive.</param>
+    /// <summary>Sets the temporal decay.</summary>
+    /// <param name="decay">The decay function with its one parameter.</param>
     /// <returns>The current instance for method chaining.</returns>
-    public RelativeStanding WithDecayFactor(float decayFactor)
+    public RelativeStanding WithDecay(Decay decay)
     {
-        this.DecayFactor = decayFactor;
-        return this;
-    }
-
-    /// <summary>Sets the decay function.</summary>
-    /// <param name="decayFunction">Accepted values: "exponential", "gaussian", "linear".</param>
-    /// <returns>The current instance for method chaining.</returns>
-    public RelativeStanding WithDecayFunction(string decayFunction)
-    {
-        this.DecayFunction = decayFunction;
+        this.Decay = decay;
         return this;
     }
 }

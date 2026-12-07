@@ -69,9 +69,11 @@ export interface CreateMemoryRequest {
      */
     entityExtractionOverrides?: EntityExtractionOverrides;
     /**
-     * EventOccurredAt is the timestamp when this content was created or occurred (optional).
+     * EventOccurredAt is the Instant when this content was created or occurred (optional).
      * Used by the extraction LLM to resolve relative temporal expressions like "last year" or "yesterday".
      * If nil, defaults to time.Now() inside the pipeline.
+     * Reference time of the event. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example
+     * 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
      * @type {string}
      * @memberof CreateMemoryRequest
      */
@@ -99,7 +101,7 @@ export interface CreateMemoryRequest {
     personaExtractionOverrides?: PersonaExtractionConfig;
     /**
      * RelativeStanding groups importance and temporal decay parameters.
-     * If nil on input, defaults are applied (importance=1.0, decay_factor=0.2, decay_function=exponential).
+     * If nil on input, the app decay applies, else the system decay (services.memory.relative_standing).
      * @type {RelativeStandingConfig}
      * @memberof CreateMemoryRequest
      */
