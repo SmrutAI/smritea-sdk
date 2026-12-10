@@ -134,8 +134,8 @@ Console.WriteLine(result.Memories[0].Id); // mem_...
 
 ### Instant text
 
-Every time field is a `string` that carries the canonical Instant text: RFC 3339, UTC, suffix `Z`, whole
-seconds, for example `2026-06-01T00:00:00Z`. The SDK sends and returns the text as given and never converts it
+Every time input, and the `ActiveFrom` and `ActiveTo` outputs, is a `string` that carries the canonical Instant
+text: RFC 3339, UTC, suffix `Z`, whole seconds, for example `2026-06-01T00:00:00Z`. The SDK sends and returns the text as given and never converts it
 to `DateTime` or `DateTimeOffset`. A fraction of a second is truncated by the server, not rejected. Text that is
 not an Instant is rejected with HTTP 400 and the code `INVALID_INSTANT` (a `SmriteaBadRequestException`).
 
@@ -339,5 +339,5 @@ catch (SmriteaException e)
 | `RelativeStanding` | `RelativeStandingConfig?` | Importance and temporal decay configuration. Its `Decay` holds the function and its one parameter. |
 | `ActiveFrom` | `string?` | Start of the Validity window, as [Instant text](#instant-text) |
 | `ActiveTo` | `string?` | End of the Validity window, as Instant text; `null` when open-ended |
-| `CreatedAt` | `string?` | Creation time |
-| `UpdatedAt` | `string?` | Last update time |
+| `CreatedAt` | `string?` | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
+| `UpdatedAt` | `string?` | Last update time, same form as `CreatedAt` |

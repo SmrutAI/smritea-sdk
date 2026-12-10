@@ -451,8 +451,8 @@ Every field is optional.
 | `relative_standing` | `relativeStanding` | `RelativeStanding` | `getRelativeStanding()` | `RelativeStanding` | object? | Importance and temporal decay configuration |
 | `active_from`     | `activeFrom`       | `ActiveFrom`   | `getActiveFrom()`    | `ActiveFrom`   | string  | ISO 8601 — when memory becomes valid |
 | `active_to`       | `activeTo`         | `ActiveTo`     | `getActiveTo()`      | `ActiveTo`     | string? | ISO 8601 — when memory expires       |
-| `created_at`      | `createdAt`        | `CreatedAt`    | `getCreatedAt()`     | `CreatedAt`    | string  | ISO 8601 creation timestamp          |
-| `updated_at`      | `updatedAt`        | `UpdatedAt`    | `getUpdatedAt()`     | `UpdatedAt`    | string  | ISO 8601 last update timestamp       |
+| `created_at`      | `createdAt`        | `CreatedAt`    | `getCreatedAt()`     | `CreatedAt`    | string  | Instant millis, `2026-06-01T10:20:30.123Z` |
+| `updated_at`      | `updatedAt`        | `UpdatedAt`    | `getUpdatedAt()`     | `UpdatedAt`    | string  | Instant millis, same form as `created_at`  |
 
 Responses return `scope.conversation_id` in the service's normalized form (`cnv_` + 16 hex chars); filters accept either form.
 

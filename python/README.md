@@ -352,5 +352,5 @@ except SmriteaError as e:
 | `relative_standing` | object \| None | Importance and temporal decay configuration. See [RelativeStanding](#relativestanding). |
 | `active_from` | str \| None | Instant string: start of the Validity window; `None` is a Timeless start. See [Instant strings](#instant-strings). |
 | `active_to` | str \| None | Instant string: end of the Validity window; `None` means still valid. |
-| `created_at` | str | ISO 8601 creation time |
-| `updated_at` | str | ISO 8601 last update time |
+| `created_at` | str | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
+| `updated_at` | str | Last update time, same form as `created_at` |

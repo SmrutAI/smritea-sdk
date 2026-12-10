@@ -316,5 +316,5 @@ All fields use `camelCase`.
 | `relativeStanding` | `RelativeStanding?` | Importance and temporal decay; see [Relative standing](#relative-standing). |
 | `activeFrom` | `string` | Instant (see [Time values](#time-values)) when the memory becomes valid |
 | `activeTo` | `string?` | Instant when the memory expires |
-| `createdAt` | `string` | Creation time, ISO 8601 |
-| `updatedAt` | `string` | Last update time, ISO 8601 |
+| `createdAt` | `string` | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
+| `updatedAt` | `string` | Last update time, same form as `createdAt` |

@@ -429,5 +429,5 @@ The request carries `"relative_standing": {"importance": 0.9, "decay": {"functio
 | `getRelativeStanding()` | RelativeStandingConfig | Importance and decay configuration (nullable) |
 | `getActiveFrom()` | String | Instant string (`2026-06-01T00:00:00Z`) — start of the Validity window |
 | `getActiveTo()` | String | Instant string — end of the Validity window (nullable) |
-| `getCreatedAt()` | String | ISO 8601 creation timestamp |
-| `getUpdatedAt()` | String | ISO 8601 last update timestamp |
+| `getCreatedAt()` | String | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
+| `getUpdatedAt()` | String | Last update time, same form as `getCreatedAt()` |

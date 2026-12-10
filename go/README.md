@@ -392,17 +392,19 @@ func printRequestID(ctx context.Context, client *smritea.SmriteaClient) {
 
 ## Time values (Instant)
 
-Every time input and output is an **Instant**: an RFC 3339 string in UTC, with suffix `Z` and whole seconds,
-for example `2026-06-01T00:00:00Z`.
+Every time input, and the `ActiveFrom` and `ActiveTo` outputs, is an **Instant**: an RFC 3339 string in UTC,
+with suffix `Z` and whole seconds, for example `2026-06-01T00:00:00Z`.
 
 - **Inputs:** `AddOptions.EventOccurredAt`, `SearchOptions.FromTime`, `SearchOptions.ToTime` and
   `SearchOptions.ValidAt`. The SDK sends the string exactly as you pass it. It does not parse or convert it.
 - **Truncation:** a fraction of a second in an input is truncated, not rejected. `2026-06-01T00:00:00.9Z`
   is sent as an Instant with the fraction removed.
 - **Rejection:** any other form returns HTTP 400 with code `INVALID_INSTANT`. See [Error handling](#error-handling).
-- **Outputs:** `ActiveFrom`, `ActiveTo`, `CreatedAt` and `UpdatedAt` are `*string` and hold the Instant text the
+- **Outputs:** `ActiveFrom` and `ActiveTo` are `*string` and hold the Instant text the
   server returned, unchanged. `ActiveFrom` is `nil` for a Timeless start. `ActiveTo` is `nil` while the
   Validity window is still open.
+- **Record times:** `CreatedAt` and `UpdatedAt` are `*string` in Instant millis form: UTC, three fraction
+  digits, for example `2026-06-01T10:20:30.123Z`.
 
 ```go
 import (
@@ -503,5 +505,5 @@ Every field is optional. Each field is set through a chained method.
 | `RelativeStanding` | *RelativeStandingConfig | Importance and temporal decay. Its `Decay` field is a `*DecayConfig` with `Function` and the one matching parameter. |
 | `ActiveFrom` | *string | Instant when the Validity window starts. `nil` = Timeless start. |
 | `ActiveTo` | *string | Instant when the Validity window ends. `nil` = still valid. |
-| `CreatedAt` | *string | Instant the memory was created |
-| `UpdatedAt` | *string | Instant the memory was last updated |
+| `CreatedAt` | *string | When the memory was created, Instant millis text such as `2026-06-01T10:20:30.123Z` |
+| `UpdatedAt` | *string | When the memory was last updated, same form as `CreatedAt` |
