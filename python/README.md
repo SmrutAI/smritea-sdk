@@ -175,7 +175,7 @@ Results are ordered by relevance (descending). Each result exposes `score` (0.0â
 | `to_time` | `None` | Instant string, end of a Time filter (inclusive). Returns memories whose Validity window overlaps `(-infinity, to_time]`. Can be used alone. Cannot be combined with `valid_at`. See [Instant strings](#instant-strings). |
 | `valid_at` | `None` | Instant string, the Reference time. Returns memories whose Validity window covers this Instant. Cannot be combined with `from_time` or `to_time`. See [Instant strings](#instant-strings). |
 | `method` | app default | Search method override: `"quick_search"`, `"deep_search"` or `"context_aware_search"`. |
-| `reranker_type` | app default | Reranker override: `"rrf_temporal"`, `"rrf"`, `"temporal"`, `"node_distance"`, `"mmr"` or `"cross_encoder"`. Applies only to `deep_search`. |
+| `reranker_type` | app default | Reranker override: `"rrf_temporal"`, `"rrf"`, `"temporal"`, `"node_distance"`, `"mmr"`, `"cross_encoder"` or `"cross_encoder_temporal"`. Applies only to `deep_search`. |
 | `metadata_filter` | `None` | MongoDB-style operator filter on memory metadata. Supports `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$and`, `$or`, `$not` and the wildcard `"*"`. Values must be strings, integers or floats. `$contains` is not supported. Example: `{"level": {"$gte": 4}}`. |
 
 ---

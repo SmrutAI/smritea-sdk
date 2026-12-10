@@ -229,7 +229,8 @@ class SmriteaClient:
                 ``"deep_search"``, ``"context_aware_search"``. Defaults to app config.
             reranker_type: Reranker override. Accepted values: ``"rrf_temporal"``,
                 ``"rrf"``, ``"temporal"``, ``"node_distance"``, ``"mmr"``,
-                ``"cross_encoder"``. Only applies to deep_search. Defaults to app config.
+                ``"cross_encoder"``, ``"cross_encoder_temporal"``. Only applies to
+                deep_search. Defaults to app config.
             metadata_filter: MongoDB-style operator DSL for filtering search results by
                 their metadata. Supports ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``,
                 ``$lte``, ``$in``, ``$nin``, ``$and``, ``$or``, ``$not``,

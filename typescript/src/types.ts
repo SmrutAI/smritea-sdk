@@ -138,9 +138,16 @@ export interface SearchOptions {
    * `"context_aware_search"`. Defaults to app config if omitted. */
   method?: 'quick_search' | 'deep_search' | 'context_aware_search';
   /** Reranker override. Accepted values: `"rrf_temporal"`, `"rrf"`, `"temporal"`,
-   * `"node_distance"`, `"mmr"`, `"cross_encoder"`. Only applies to deep_search.
-   * Defaults to app config if omitted. */
-  rerankerType?: 'rrf_temporal' | 'rrf' | 'temporal' | 'node_distance' | 'mmr' | 'cross_encoder';
+   * `"node_distance"`, `"mmr"`, `"cross_encoder"`, `"cross_encoder_temporal"`. Only applies to
+   * deep_search. Defaults to app config if omitted. */
+  rerankerType?:
+    | 'rrf_temporal'
+    | 'rrf'
+    | 'temporal'
+    | 'node_distance'
+    | 'mmr'
+    | 'cross_encoder'
+    | 'cross_encoder_temporal';
   /**
    * MongoDB-style operator DSL for filtering search results by their metadata.
    * Supports `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`,

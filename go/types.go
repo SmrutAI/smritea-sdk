@@ -224,7 +224,8 @@ type SearchOptions struct {
 	// "context_aware_search". Defaults to app config if nil.
 	Method *string
 	// RerankerType overrides the reranker. Accepted values: "rrf_temporal", "rrf", "temporal",
-	// "node_distance", "mmr", "cross_encoder". Only applies to deep_search. Defaults to app config if nil.
+	// "node_distance", "mmr", "cross_encoder", "cross_encoder_temporal". Only applies to
+	// deep_search. Defaults to app config if nil.
 	RerankerType *string
 	// MetadataFilter is a MongoDB-style operator DSL for filtering search results by their metadata.
 	// Supports $eq, $ne, $gt, $gte, $lt, $lte, $in, $nin, $and, $or, $not, and wildcard "*".

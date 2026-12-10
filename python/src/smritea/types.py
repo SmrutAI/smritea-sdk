@@ -214,8 +214,8 @@ class SearchOptions(BaseModel):
     ``"context_aware_search"``. Defaults to app config if omitted."""
     reranker_type: str | None = None
     """Reranker override. Accepted values: ``"rrf_temporal"``, ``"rrf"``, ``"temporal"``,
-    ``"node_distance"``, ``"mmr"``, ``"cross_encoder"``. Only applies to deep_search.
-    Defaults to app config if omitted."""
+    ``"node_distance"``, ``"mmr"``, ``"cross_encoder"``, ``"cross_encoder_temporal"``. Only
+    applies to deep_search. Defaults to app config if omitted."""
     metadata_filter: dict[str, Any] | None = None
     """MongoDB-style operator DSL for filtering search results by their metadata.
     Supports ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``, ``$in``, ``$nin``,

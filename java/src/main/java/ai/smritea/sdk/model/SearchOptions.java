@@ -171,8 +171,8 @@ public final class SearchOptions {
 
   /**
    * Sets the reranker type override. Accepted values: "rrf_temporal", "rrf", "temporal",
-   * "node_distance", "mmr", "cross_encoder". Only applies to deep_search. Defaults to app config if
-   * omitted.
+   * "node_distance", "mmr", "cross_encoder", "cross_encoder_temporal". Only applies to deep_search.
+   * Defaults to app config if omitted.
    *
    * @param rerankerType the reranker type
    * @return this instance for chaining

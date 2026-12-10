@@ -41,7 +41,7 @@ public sealed class SearchOptions
     /// <summary>Gets the search method override. Accepted values: "quick_search", "deep_search", "context_aware_search".</summary>
     public string? Method { get; private set; }
 
-    /// <summary>Gets the reranker type override. Accepted values: "rrf_temporal", "rrf", "temporal", "node_distance", "mmr", "cross_encoder".</summary>
+    /// <summary>Gets the reranker type override. Accepted values: "rrf_temporal", "rrf", "temporal", "node_distance", "mmr", "cross_encoder", "cross_encoder_temporal".</summary>
     public string? RerankerType { get; private set; }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class SearchOptions
     }
 
     /// <summary>Sets the reranker type override. Only applies to deep_search. Defaults to app config if omitted.</summary>
-    /// <param name="rerankerType">Accepted values: "rrf_temporal", "rrf", "temporal", "node_distance", "mmr", "cross_encoder".</param>
+    /// <param name="rerankerType">Accepted values: "rrf_temporal", "rrf", "temporal", "node_distance", "mmr", "cross_encoder", "cross_encoder_temporal".</param>
     /// <returns>The current instance for method chaining.</returns>
     public SearchOptions WithRerankerType(string rerankerType)
     {
