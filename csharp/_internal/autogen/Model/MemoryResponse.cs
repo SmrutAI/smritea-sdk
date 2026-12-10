@@ -40,12 +40,12 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="activeTo">ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil &#x3D; still valid..</param>
         /// <param name="appId">appId.</param>
         /// <param name="content">content.</param>
-        /// <param name="createdAt">createdAt.</param>
+        /// <param name="createdAt">CreatedAt is when the server stored this memory. The server sets it; a request cannot change it. Instant millis text, always UTC, in the form YYYY-MM-DDTHH:MM:SS.mmmZ: year, month, day, the letter T, hour (00 to 23), minute, second, a dot, exactly three millisecond digits, then the letter Z for UTC. The example 2026-06-01T10:20:30.123Z is 1 June 2026, 10:20:30.123 UTC. The text never carries a UTC offset such as +05:30. Digits finer than a millisecond are cut off, not rounded..</param>
         /// <param name="id">id.</param>
         /// <param name="metadata">metadata.</param>
         /// <param name="relativeStanding">relativeStanding.</param>
         /// <param name="scope">Scope contains the memory&#39;s actor, conversation, and source context..</param>
-        /// <param name="updatedAt">updatedAt.</param>
+        /// <param name="updatedAt">UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC..</param>
         public MemoryResponse(string activeFrom = default, string activeTo = default, string appId = default, string content = default, string createdAt = default, string id = default, Object metadata = default, RelativeStandingConfig relativeStanding = default, MemoryScope scope = default, string updatedAt = default)
         {
             this.ActiveFrom = activeFrom;
@@ -93,8 +93,12 @@ namespace Smritea.Internal.Autogen.Model
         public string Content { get; set; }
 
         /// <summary>
-        /// Gets or Sets CreatedAt
+        /// CreatedAt is when the server stored this memory. The server sets it; a request cannot change it. Instant millis text, always UTC, in the form YYYY-MM-DDTHH:MM:SS.mmmZ: year, month, day, the letter T, hour (00 to 23), minute, second, a dot, exactly three millisecond digits, then the letter Z for UTC. The example 2026-06-01T10:20:30.123Z is 1 June 2026, 10:20:30.123 UTC. The text never carries a UTC offset such as +05:30. Digits finer than a millisecond are cut off, not rounded.
         /// </summary>
+        /// <value>CreatedAt is when the server stored this memory. The server sets it; a request cannot change it. Instant millis text, always UTC, in the form YYYY-MM-DDTHH:MM:SS.mmmZ: year, month, day, the letter T, hour (00 to 23), minute, second, a dot, exactly three millisecond digits, then the letter Z for UTC. The example 2026-06-01T10:20:30.123Z is 1 June 2026, 10:20:30.123 UTC. The text never carries a UTC offset such as +05:30. Digits finer than a millisecond are cut off, not rounded.</value>
+        /*
+        <example>2026-06-01T10:20:30.123Z</example>
+        */
         [DataMember(Name = "created_at", EmitDefaultValue = false)]
         public string CreatedAt { get; set; }
 
@@ -124,8 +128,12 @@ namespace Smritea.Internal.Autogen.Model
         public MemoryScope Scope { get; set; }
 
         /// <summary>
-        /// Gets or Sets UpdatedAt
+        /// UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.
         /// </summary>
+        /// <value>UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.</value>
+        /*
+        <example>2026-06-03T14:45:07.456Z</example>
+        */
         [DataMember(Name = "updated_at", EmitDefaultValue = false)]
         public string UpdatedAt { get; set; }
 

@@ -24,7 +24,7 @@ import type { CreateMemoryRequest } from ''
 const example = {
   "content": null,
   "entityExtractionOverrides": null,
-  "eventOccurredAt": 2026-06-01T00:00:00Z,
+  "eventOccurredAt": 2026-05-20T18:05:00Z,
   "factExtractionOverrides": null,
   "metadata": null,
   "personaExtractionOverrides": null,

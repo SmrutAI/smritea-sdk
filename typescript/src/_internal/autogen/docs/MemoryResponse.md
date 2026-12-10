@@ -28,12 +28,12 @@ const example = {
   "activeTo": 2026-06-01T00:00:00Z,
   "appId": null,
   "content": null,
-  "createdAt": null,
+  "createdAt": 2026-06-01T10:20:30.123Z,
   "id": null,
   "metadata": null,
   "relativeStanding": null,
   "scope": null,
-  "updatedAt": null,
+  "updatedAt": 2026-06-03T14:45:07.456Z,
 } satisfies MemoryResponse
 
 console.log(example)

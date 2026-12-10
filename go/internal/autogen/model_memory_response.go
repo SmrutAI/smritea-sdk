@@ -26,12 +26,14 @@ type MemoryResponse struct {
 	ActiveTo *string `json:"active_to,omitempty"`
 	AppId *string `json:"app_id,omitempty"`
 	Content *string `json:"content,omitempty"`
+	// CreatedAt is when the server stored this memory. The server sets it; a request cannot change it. Instant millis text, always UTC, in the form YYYY-MM-DDTHH:MM:SS.mmmZ: year, month, day, the letter T, hour (00 to 23), minute, second, a dot, exactly three millisecond digits, then the letter Z for UTC. The example 2026-06-01T10:20:30.123Z is 1 June 2026, 10:20:30.123 UTC. The text never carries a UTC offset such as +05:30. Digits finer than a millisecond are cut off, not rounded.
 	CreatedAt *string `json:"created_at,omitempty"`
 	Id *string `json:"id,omitempty"`
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	RelativeStanding *RelativeStandingConfig `json:"relative_standing,omitempty"`
 	// Scope contains the memory's actor, conversation, and source context.
 	Scope *MemoryScope `json:"scope,omitempty"`
+	// UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.
 	UpdatedAt *string `json:"updated_at,omitempty"`
 }
 

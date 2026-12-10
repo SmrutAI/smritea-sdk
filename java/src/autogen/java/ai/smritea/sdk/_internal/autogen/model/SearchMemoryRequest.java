@@ -103,7 +103,7 @@ public class SearchMemoryRequest {
   }
 
   /**
-   * FromTime is the start of a time-range filter, RFC 3339. Returns memories whose Validity window overlaps [from_time, ∞): memories still valid at from_time or valid after it. Can be used alone (open-ended). With to_time the range is [from_time, to_time]. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
+   * FromTime is the start of a range. It returns memories whose Validity window overlaps the range [from_time, to_time]: memories still valid at from_time, or valid at any later point. Use it alone for a range with no end. Cannot be combined with valid_at. When to_time is also sent, from_time must be on or before to_time. Send an Instant: UTC, whole seconds, YYYY-MM-DDTHH:MM:SSZ. The example 2026-01-01T00:00:00Z is the first second of 1 January 2026, UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
    * @return fromTime
    */
   @javax.annotation.Nullable
@@ -320,7 +320,7 @@ public class SearchMemoryRequest {
   }
 
   /**
-   * ToTime is the end of a time-range filter, RFC 3339 (inclusive). Returns memories whose Validity window overlaps (−∞, to_time]: memories that started on or before to_time. Can be used alone (open-ended). With from_time the range is [from_time, to_time] and from_time must be on or before to_time. Cannot be combined with valid_at. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
+   * ToTime is the end of a range, inclusive. It returns memories whose Validity window overlaps the range [from_time, to_time]: memories that started on or before to_time. Use it alone for a range with no start. Cannot be combined with valid_at. When from_time is also sent, from_time must be on or before to_time. Send an Instant: UTC, whole seconds, YYYY-MM-DDTHH:MM:SSZ. The example 2026-06-30T23:59:59Z is the last second of 30 June 2026, UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
    * @return toTime
    */
   @javax.annotation.Nullable
@@ -344,7 +344,7 @@ public class SearchMemoryRequest {
   }
 
   /**
-   * ValidAt returns memories whose Validity window covers this Instant (active_from &lt;&#x3D; valid_at and active_to empty or &gt;&#x3D; valid_at). Mutually exclusive with from_time and to_time. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT. Reference time for the Time filter.
+   * ValidAt asks \&quot;what was true at this one Instant?\&quot;. It returns memories whose Validity window covers this Instant: active_from is on or before valid_at, and active_to is empty or on or after valid_at. A memory with no start and no end matches every valid_at. Mutually exclusive with from_time and to_time. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-06-01T09:30:00Z is 1 June 2026, 09:30:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
    * @return validAt
    */
   @javax.annotation.Nullable

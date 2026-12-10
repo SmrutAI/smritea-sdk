@@ -69,11 +69,14 @@ export interface CreateMemoryRequest {
      */
     entityExtractionOverrides?: EntityExtractionOverrides;
     /**
-     * EventOccurredAt is the Instant when this content was created or occurred (optional).
-     * Used by the extraction LLM to resolve relative temporal expressions like "last year" or "yesterday".
-     * If nil, defaults to time.Now() inside the pipeline.
-     * Reference time of the event. Instant in RFC 3339 form, UTC, suffix Z, whole seconds, for example
-     * 2026-06-01T00:00:00Z. A request fraction of a second is truncated. Any other form returns INVALID_INSTANT.
+     * EventOccurredAt is when the content happened or was written (optional). Relative words in the content,
+     * such as "yesterday" or "last year", are resolved from this time. When an extracted fact states no date
+     * of its own, active_from of the stored memory is set to this time. When omitted, relative words are
+     * resolved from the server's current time and active_from stays empty for such a fact.
+     * Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T,
+     * hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026,
+     * 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction
+     * of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
      * @type {string}
      * @memberof CreateMemoryRequest
      */

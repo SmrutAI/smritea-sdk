@@ -33,12 +33,12 @@ class MemoryResponse(BaseModel):
     active_to: Optional[StrictStr] = Field(default=None, description="ActiveTo is the end of the Validity window. Instant in RFC 3339 form, UTC, suffix Z, whole seconds. nil = still valid.")
     app_id: Optional[StrictStr] = None
     content: Optional[StrictStr] = None
-    created_at: Optional[StrictStr] = None
+    created_at: Optional[StrictStr] = Field(default=None, description="CreatedAt is when the server stored this memory. The server sets it; a request cannot change it. Instant millis text, always UTC, in the form YYYY-MM-DDTHH:MM:SS.mmmZ: year, month, day, the letter T, hour (00 to 23), minute, second, a dot, exactly three millisecond digits, then the letter Z for UTC. The example 2026-06-01T10:20:30.123Z is 1 June 2026, 10:20:30.123 UTC. The text never carries a UTC offset such as +05:30. Digits finer than a millisecond are cut off, not rounded.")
     id: Optional[StrictStr] = None
     metadata: Optional[Dict[str, Any]] = None
     relative_standing: Optional[RelativeStandingConfig] = None
     scope: Optional[MemoryScope] = Field(default=None, description="Scope contains the memory's actor, conversation, and source context.")
-    updated_at: Optional[StrictStr] = None
+    updated_at: Optional[StrictStr] = Field(default=None, description="UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.")
     __properties: ClassVar[List[str]] = ["active_from", "active_to", "app_id", "content", "created_at", "id", "metadata", "relative_standing", "scope", "updated_at"]
 
     model_config = ConfigDict(
