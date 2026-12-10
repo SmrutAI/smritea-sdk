@@ -129,7 +129,7 @@ Console.WriteLine(result.Memories[0].Id); // mem_...
 |---|---|---|---|
 | `WithScope(v)` | `MemoryScope` | `null` | Actor and conversation context (see the scope methods below) |
 | `WithMetadata(v)` | `Dictionary<string, object>` | `null` | Key-value dictionary; values must be string, integer or float |
-| `WithEventOccurredAt(v)` | `string` | `null` | Reference time: the Instant the event in the text happened, as Instant text (see [Instant text](#instant-text)) |
+| `WithEventOccurredAt(v)` | `string` | `null` | The Instant the event in the text happened, as Instant text (see [Instant text](#instant-text)), for example `2026-05-20T18:05:00Z`. Relative words resolve from it. A fact with no date of its own gets it as `ActiveFrom`. When `null`, relative words resolve from the server's current time and `ActiveFrom` stays empty for such a fact. |
 | `WithRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [Relative standing](#relative-standing)) |
 
 ### Instant text
@@ -137,7 +137,7 @@ Console.WriteLine(result.Memories[0].Id); // mem_...
 Every time input, and the `ActiveFrom` and `ActiveTo` outputs, is a `string` that carries the canonical Instant
 text: RFC 3339, UTC, suffix `Z`, whole seconds, for example `2026-06-01T00:00:00Z`. The SDK sends and returns the text as given and never converts it
 to `DateTime` or `DateTimeOffset`. A fraction of a second is truncated by the server, not rejected. Text that is
-not an Instant is rejected with HTTP 400 and the code `INVALID_INSTANT` (a `SmriteaBadRequestException`).
+not an Instant, a UTC offset (`+00:00` included) among it, is rejected with HTTP 400 and the code `INVALID_INSTANT` (a `SmriteaBadRequestException`).
 
 ### Relative standing
 

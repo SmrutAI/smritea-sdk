@@ -142,7 +142,7 @@ for memory in result.memories or []:
 | `content` | required | Memory text |
 | `scope` | `None` | `MemoryScope` object carrying the actor and conversation context. Its fields are listed in [MemoryScope](#memoryscope). `add()` sends all of them. |
 | `metadata` | `None` | Arbitrary key-value dict; values must be strings, integers or floats |
-| `event_occurred_at` | `None` | Instant string of when the content occurred (see [Instant strings](#instant-strings)). Used to resolve relative expressions such as "yesterday". Defaults to now. |
+| `event_occurred_at` | `None` | Instant string of when the content happened (see [Instant strings](#instant-strings)), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. A fact with no date of its own gets it as `active_from`. When omitted, relative words resolve from the server's current time and `active_from` stays empty for such a fact. |
 | `relative_standing` | `None` | `RelativeStanding` object with `importance` and `decay`. See [RelativeStanding](#relativestanding). |
 
 ---
@@ -239,7 +239,7 @@ Instant: RFC 3339, UTC, suffix `Z`, whole seconds, for example `2026-06-01T00:00
 - The SDK never converts these strings to `datetime`; it sends and returns the text unchanged.
   Format a `datetime` yourself, for example `dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")`.
 - A request fraction of a second (`2026-06-01T00:00:00.789Z`) is truncated, not rejected.
-- Any other malformed value is rejected with `SmriteaBadRequestError` (HTTP 400, `code`
+- A UTC offset (`+00:00` included) or any other malformed value is rejected with `SmriteaBadRequestError` (HTTP 400, `code`
   `INVALID_INSTANT`).
 - A `None` `active_from` is a Timeless start; a `None` `active_to` means the memory is still valid.
 

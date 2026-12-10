@@ -18,9 +18,12 @@ public sealed class AddOptions
     public Dictionary<string, object>? Metadata { get; private set; }
 
     /// <summary>
-    /// Gets the Instant at which this content was created or occurred, as canonical Instant text: RFC 3339,
-    /// UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-06-01T00:00:00Z</c>. A fraction of a second is
-    /// truncated, not rejected. Malformed text is rejected with HTTP 400 and code <c>INVALID_INSTANT</c>.
+    /// Gets when the content happened or was written, as canonical Instant text: RFC 3339, UTC, suffix <c>Z</c>,
+    /// whole seconds, for example <c>2026-05-20T18:05:00Z</c>. Relative words in the content, such as "yesterday",
+    /// are resolved from it. When an extracted fact states no date of its own, this time becomes the memory's
+    /// <c>ActiveFrom</c>. When omitted, relative words resolve from the server's current time and <c>ActiveFrom</c>
+    /// stays empty for such a fact. A fraction of a second is truncated, not rejected. A UTC offset
+    /// (<c>+00:00</c> included) or any other malformed text is rejected with HTTP 400 and code <c>INVALID_INSTANT</c>.
     /// </summary>
     public string? EventOccurredAt { get; private set; }
 
@@ -45,10 +48,11 @@ public sealed class AddOptions
         return this;
     }
 
-    /// <summary>Sets the Reference time for extraction, as canonical Instant text.
-    /// Used by the extraction LLM to resolve relative temporal expressions like "last year".
-    /// Defaults to the current Instant if omitted. The text is sent as given and never converted.</summary>
-    /// <param name="eventOccurredAt">Canonical Instant text: RFC 3339, UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-06-01T00:00:00Z</c>. A fraction is truncated. Malformed text is rejected with code <c>INVALID_INSTANT</c>.</param>
+    /// <summary>Sets when the content happened or was written, as canonical Instant text.
+    /// Relative temporal expressions like "last year" are resolved from it. When omitted, they resolve from
+    /// the server's current time and <c>ActiveFrom</c> stays empty for a fact that states no date.
+    /// The text is sent as given and never converted.</summary>
+    /// <param name="eventOccurredAt">Canonical Instant text: RFC 3339, UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-05-20T18:05:00Z</c>. A fraction is truncated. A UTC offset (<c>+00:00</c> included) or other malformed text is rejected with code <c>INVALID_INSTANT</c>.</param>
     /// <returns>The current instance for method chaining.</returns>
     public AddOptions WithEventOccurredAt(string eventOccurredAt)
     {

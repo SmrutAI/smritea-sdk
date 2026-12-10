@@ -153,7 +153,7 @@ func addMemory(ctx context.Context, client *smritea.SmriteaClient) {
 | `content` | `string` | required | Memory text |
 | `WithScope(v)` | `*MemoryScope` | `nil` | Actor and conversation context; see the scope methods below |
 | `WithMetadata(v)` | `map[string]any` | `nil` | Arbitrary key-value map |
-| `WithEventOccurredAt(v)` | `string` | `nil` | Instant when the event in the text happened. See [Time values](#time-values-instant). |
+| `WithEventOccurredAt(v)` | `string` | `nil` | Instant when the event in the text happened, for example `2026-05-20T18:05:00Z`. Relative words resolve from it. A fact with no date of its own gets it as `ActiveFrom`. When `nil`, relative words resolve from the server's current time and `ActiveFrom` stays empty for such a fact. See [Time values](#time-values-instant). |
 | `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and temporal decay. See [Relative standing and decay](#relative-standing-and-decay). |
 
 `NewMemoryScope()` sets the scope fields through chained methods. Every field is optional.
@@ -399,7 +399,7 @@ with suffix `Z` and whole seconds, for example `2026-06-01T00:00:00Z`.
   `SearchOptions.ValidAt`. The SDK sends the string exactly as you pass it. It does not parse or convert it.
 - **Truncation:** a fraction of a second in an input is truncated, not rejected. `2026-06-01T00:00:00.9Z`
   is sent as an Instant with the fraction removed.
-- **Rejection:** any other form returns HTTP 400 with code `INVALID_INSTANT`. See [Error handling](#error-handling).
+- **Rejection:** a UTC offset (`+00:00` included) or any other form returns HTTP 400 with code `INVALID_INSTANT`. See [Error handling](#error-handling).
 - **Outputs:** `ActiveFrom` and `ActiveTo` are `*string` and hold the Instant text the
   server returned, unchanged. `ActiveFrom` is `nil` for a Timeless start. `ActiveTo` is `nil` while the
   Validity window is still open.

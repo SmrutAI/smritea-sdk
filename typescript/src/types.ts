@@ -84,11 +84,13 @@ export interface RelativeStanding {
 export interface AddOptions {
   scope?: MemoryScope;
   metadata?: Record<string, unknown>;
-  /** Instant when this content was created or occurred, as an RFC 3339 string in UTC with
-   * suffix Z and whole seconds (for example `2026-06-01T00:00:00Z`). A fraction of a second
-   * is truncated. Any other form is rejected with `INVALID_INSTANT`. Used by the extraction
-   * LLM to resolve relative temporal expressions like "last year" or "yesterday". Defaults
-   * to the current time if omitted. */
+  /** When the content happened or was written, as an RFC 3339 Instant string in UTC with
+   * suffix Z and whole seconds (for example `2026-05-20T18:05:00Z`). Relative words in the
+   * content, such as "yesterday", are resolved from it. When an extracted fact states no date of
+   * its own, this time becomes the memory's `activeFrom`. When omitted, relative words resolve
+   * from the server's current time and `activeFrom` stays empty for such a fact. A fraction of a
+   * second is truncated; a UTC offset (`+00:00` included) or any other form is rejected with
+   * `INVALID_INSTANT`. */
   eventOccurredAt?: string;
   /** Importance and temporal decay configuration for this memory. */
   relativeStanding?: RelativeStanding;
@@ -110,21 +112,26 @@ export interface SearchOptions {
   /** Graph traversal depth, 1-5; omit to use the system default. */
   graphDepth?: number;
   /**
-   * Instant (RFC 3339, UTC, suffix Z, whole seconds, for example `2026-06-01T00:00:00Z`) starting a
+   * Instant (RFC 3339, UTC, suffix Z, whole seconds, for example `2026-01-01T00:00:00Z`) starting a
    * Time filter. Returns memories whose Validity window overlaps [fromTime, infinity). Can be used
-   * alone (open-ended). With toTime the range is [fromTime, toTime]. Cannot be combined with validAt.
-   * A fraction of a second is truncated; any other form is rejected with `INVALID_INSTANT`.
+   * alone (open-ended). With toTime the range is [fromTime, toTime], and fromTime must be on or
+   * before toTime. Cannot be combined with validAt. The letters T and Z are upper case. A fraction
+   * of a second is truncated; a UTC offset (`+00:00` included) or any other form is rejected with
+   * `INVALID_INSTANT`.
    */
   fromTime?: string;
   /**
-   * Instant (same form as fromTime) ending a Time filter (inclusive). Returns memories whose Validity
-   * window overlaps (-infinity, toTime]. Can be used alone (open-ended). With fromTime the range is
-   * [fromTime, toTime]. Cannot be combined with validAt. Truncation and rejection as for fromTime.
+   * Instant (same form as fromTime, for example `2026-06-30T23:59:59Z`) ending a Time filter
+   * (inclusive). Returns memories whose Validity window overlaps (-infinity, toTime]. Can be used
+   * alone (open-ended). With fromTime the range is [fromTime, toTime]. Cannot be combined with
+   * validAt. Truncation and rejection as for fromTime.
    */
   toTime?: string;
   /**
-   * Instant (same form as fromTime) used as the Reference time: returns memories whose Validity window
-   * contains it. Cannot be combined with fromTime or toTime. Truncation and rejection as for fromTime.
+   * Instant (same form as fromTime, for example `2026-06-01T09:30:00Z`) used as the Reference time:
+   * returns memories whose Validity window contains it. A memory with no start and no end matches
+   * every validAt. Cannot be combined with fromTime or toTime. Truncation and rejection as for
+   * fromTime.
    */
   validAt?: string;
   /** Search method override. Accepted values: `"quick_search"`, `"deep_search"`,

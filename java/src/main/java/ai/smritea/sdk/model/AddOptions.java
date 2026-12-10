@@ -49,10 +49,16 @@ public final class AddOptions {
    * time expressions like "last year" or "yesterday" against it. Defaults to the current time if
    * omitted.
    *
+   * <p>The Instant says when the content happened or was written. Relative words in the content,
+   * such as "yesterday", are resolved from it. When an extracted fact states no date of its own,
+   * this time becomes the memory's active-from time. When omitted, relative words resolve from the
+   * server's current time and the active-from time stays empty for such a fact.
+   *
    * <p>An Instant is RFC 3339 in UTC with the suffix Z and whole seconds, for example {@code
-   * 2026-06-01T00:00:00Z}. The SDK sends the string unchanged. The server truncates a fraction of a
-   * second, and rejects any other form (an offset, a date-only value, an epoch number) with a
-   * {@link ai.smritea.sdk.errors.SmriteaBadRequestError} whose code is {@code INVALID_INSTANT}.
+   * 2026-05-20T18:05:00Z}. The SDK sends the string unchanged. The server truncates a fraction of a
+   * second, and rejects any other form (a UTC offset such as {@code +00:00} or {@code +05:30}, a
+   * date-only value, an epoch number) with a {@link ai.smritea.sdk.errors.SmriteaBadRequestError}
+   * whose code is {@code INVALID_INSTANT}.
    *
    * @param eventOccurredAt the Instant text
    * @return this instance for chaining

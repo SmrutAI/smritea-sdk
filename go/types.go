@@ -156,11 +156,13 @@ func (r *RelativeStanding) WithDecay(d *Decay) *RelativeStanding { r.Decay = d; 
 type AddOptions struct {
 	Scope    *MemoryScope
 	Metadata map[string]any
-	// EventOccurredAt is the Reference time of the content: the Instant when it was created or
-	// occurred. Instant form: RFC 3339, UTC, suffix Z, whole seconds, for example
-	// 2026-06-01T00:00:00Z. A fraction of a second is truncated. Any other form is rejected
-	// with ErrCodeInvalidInstant. The extraction LLM uses it to resolve relative expressions
-	// like "last year". nil: the current time is used.
+	// EventOccurredAt is when the content happened or was written. Instant form: RFC 3339, UTC,
+	// suffix Z, whole seconds, for example 2026-05-20T18:05:00Z. Relative words in the content,
+	// such as "yesterday", are resolved from it. When an extracted fact states no date of its own,
+	// this time becomes the memory's ActiveFrom. nil: relative words resolve from the server's
+	// current time and ActiveFrom stays empty for such a fact. A fraction of a second is
+	// truncated. A UTC offset (+00:00 included) or any other form is rejected with
+	// ErrCodeInvalidInstant.
 	EventOccurredAt *string
 	// RelativeStanding sets importance and temporal decay configuration for this memory.
 	RelativeStanding *RelativeStanding
@@ -202,17 +204,21 @@ type SearchOptions struct {
 	Limit          *int32
 	GraphDepth     *int32
 	// FromTime is the start of a Time filter, an Instant in RFC 3339 form (UTC, suffix Z, whole
-	// seconds; a fraction is truncated; any other form is rejected with ErrCodeInvalidInstant).
+	// seconds, for example 2026-01-01T00:00:00Z; a fraction is truncated; a UTC offset, +00:00
+	// included, or any other form is rejected with ErrCodeInvalidInstant).
 	// Returns memories whose Validity window overlaps [FromTime, infinity). Can be used alone
-	// (open-ended). With ToTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt.
+	// (open-ended). With ToTime the range is [FromTime, ToTime], and FromTime must be on or before
+	// ToTime. Cannot be combined with ValidAt.
 	FromTime *string
-	// ToTime is the end of a Time filter, an Instant in the same form as FromTime. The end is
-	// inclusive. Returns memories whose Validity window overlaps (-infinity, ToTime]. Can be used
-	// alone (open-ended). With FromTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt.
+	// ToTime is the end of a Time filter, an Instant in the same form as FromTime, for example
+	// 2026-06-30T23:59:59Z. The end is inclusive. Returns memories whose Validity window overlaps
+	// (-infinity, ToTime]. Can be used alone (open-ended). With FromTime the range is
+	// [FromTime, ToTime]. Cannot be combined with ValidAt.
 	ToTime *string
-	// ValidAt is the Reference time of a Time filter, an Instant in the same form as FromTime.
-	// Returns memories whose Validity window covers this Instant. Cannot be combined with
-	// FromTime or ToTime.
+	// ValidAt is the Reference time of a Time filter, an Instant in the same form as FromTime, for
+	// example 2026-06-01T09:30:00Z. Returns memories whose Validity window covers this Instant. A
+	// memory with no start and no end matches every ValidAt. Cannot be combined with FromTime or
+	// ToTime.
 	ValidAt *string
 	// Method overrides the search method. Accepted values: "quick_search", "deep_search",
 	// "context_aware_search". Defaults to app config if nil.

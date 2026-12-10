@@ -126,7 +126,7 @@ console.log(result.memories?.[0]?.id); // mem_...
 | `scope.sourceType` | `undefined` | `"conversation"` \| `"document"` \| `"api"` |
 | `scope.participantIds` | `undefined` | Participants in the conversation |
 | `metadata` | `undefined` | Arbitrary key-value object |
-| `eventOccurredAt` | `undefined` | Instant when the content occurred, in the Instant form described under [Time values](#time-values). Defaults to the current time. |
+| `eventOccurredAt` | `undefined` | Instant when the content happened, in the form described under [Time values](#time-values), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. A fact with no date of its own gets it as `activeFrom`. When omitted, relative words resolve from the server's current time and `activeFrom` stays empty for such a fact. |
 | `relativeStanding` | `undefined` | `{ importance?, decay? }`; see [Relative standing](#relative-standing). |
 
 #### Relative standing
@@ -225,7 +225,7 @@ Time inputs (`eventOccurredAt`, `fromTime`, `toTime`, `validAt`) and time fields
 
 - The SDK sends the time inputs as the strings you pass. It never converts them to `Date`, and it returns the response fields in the same string form. Convert with `new Date(value)` when you need a `Date`.
 - A request value with a fraction of a second is truncated to whole seconds by the server, not rejected.
-- Any value in another form is rejected with HTTP 400 and code `INVALID_INSTANT`. The SDK throws `SmriteaBadRequestError` with `code === 'INVALID_INSTANT'`.
+- A UTC offset (`+00:00` included) or any value in another form is rejected with HTTP 400 and code `INVALID_INSTANT`. The SDK throws `SmriteaBadRequestError` with `code === 'INVALID_INSTANT'`.
 
 ```typescript
 import { SmriteaBadRequestError } from 'smritea-sdk';

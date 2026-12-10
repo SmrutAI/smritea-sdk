@@ -29,13 +29,13 @@ public sealed class SearchOptions
     /// <summary>Gets the graph traversal depth (1-5); null uses the system default.</summary>
     public int? GraphDepth { get; private set; }
 
-    /// <summary>Gets the start of the Time filter, as canonical Instant text (RFC 3339, UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-06-01T00:00:00Z</c>). Returns memories whose Validity window overlaps [FromTime, infinity). Can be used alone (open-ended). With ToTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
+    /// <summary>Gets the start of the Time filter, as canonical Instant text (RFC 3339, UTC, suffix <c>Z</c>, whole seconds, for example <c>2026-01-01T00:00:00Z</c>). Returns memories whose Validity window overlaps [FromTime, infinity). Can be used alone (open-ended). With ToTime the range is [FromTime, ToTime], and FromTime must be on or before ToTime. Cannot be combined with ValidAt. A fraction is truncated; a UTC offset (<c>+00:00</c> included) or other malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
     public string? FromTime { get; private set; }
 
-    /// <summary>Gets the end of the Time filter, as canonical Instant text (inclusive). Returns memories whose Validity window overlaps (-infinity, ToTime]. Can be used alone (open-ended). With FromTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
+    /// <summary>Gets the end of the Time filter, as canonical Instant text (inclusive), for example <c>2026-06-30T23:59:59Z</c>. Returns memories whose Validity window overlaps (-infinity, ToTime]. Can be used alone (open-ended). With FromTime the range is [FromTime, ToTime]. Cannot be combined with ValidAt. A fraction is truncated; a UTC offset (<c>+00:00</c> included) or other malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
     public string? ToTime { get; private set; }
 
-    /// <summary>Gets the Instant for the Time filter that selects memories whose Validity window contains exactly this Instant, as canonical Instant text. Cannot be combined with FromTime or ToTime. A fraction is truncated; malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
+    /// <summary>Gets the Instant for the Time filter that selects memories whose Validity window contains exactly this Instant, as canonical Instant text, for example <c>2026-06-01T09:30:00Z</c>. A memory with no start and no end matches every ValidAt. Cannot be combined with FromTime or ToTime. A fraction is truncated; a UTC offset (<c>+00:00</c> included) or other malformed text is rejected with code <c>INVALID_INSTANT</c>.</summary>
     public string? ValidAt { get; private set; }
 
     /// <summary>Gets the search method override. Accepted values: "quick_search", "deep_search", "context_aware_search".</summary>

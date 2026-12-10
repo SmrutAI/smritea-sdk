@@ -78,12 +78,12 @@ public final class SearchOptions {
   /**
    * Sets the start of a Time filter, as Instant text. Returns memories whose Validity window
    * overlaps [fromTime, infinity). Can be used alone (open-ended). With toTime the range is
-   * [fromTime, toTime]. Cannot be combined with validAt.
+   * [fromTime, toTime], and fromTime must be on or before toTime. Cannot be combined with validAt.
    *
    * <p>An Instant is RFC 3339 in UTC with the suffix Z and whole seconds, for example {@code
-   * 2026-06-01T00:00:00Z}. The SDK sends the string unchanged. The server truncates a fraction of a
-   * second, and rejects any other form with a {@link ai.smritea.sdk.errors.SmriteaBadRequestError}
-   * whose code is {@code INVALID_INSTANT}.
+   * 2026-01-01T00:00:00Z}. The SDK sends the string unchanged. The server truncates a fraction of a
+   * second, and rejects any other form, a UTC offset such as {@code +00:00} included, with a {@link
+   * ai.smritea.sdk.errors.SmriteaBadRequestError} whose code is {@code INVALID_INSTANT}.
    *
    * @param fromTime the start of the Time filter (Instant text)
    * @return this instance for chaining
@@ -96,8 +96,9 @@ public final class SearchOptions {
   /**
    * Sets the end of a Time filter, as Instant text (inclusive). Returns memories whose Validity
    * window overlaps (-infinity, toTime]. Can be used alone (open-ended). With fromTime the range is
-   * [fromTime, toTime]. Cannot be combined with validAt. The Instant form and the {@code
-   * INVALID_INSTANT} error are the same as for {@link #withFromTime(String)}.
+   * [fromTime, toTime]. Cannot be combined with validAt. For example {@code 2026-06-30T23:59:59Z}.
+   * The Instant form and the {@code INVALID_INSTANT} error are the same as for {@link
+   * #withFromTime(String)}.
    *
    * @param toTime the end of the Time filter (Instant text)
    * @return this instance for chaining
@@ -108,9 +109,10 @@ public final class SearchOptions {
   }
 
   /**
-   * Sets a Time filter at one Instant: memories whose Validity window contains it. Cannot be
-   * combined with fromTime or toTime. The Instant form and the {@code INVALID_INSTANT} error are
-   * the same as for {@link #withFromTime(String)}.
+   * Sets a Time filter at one Instant: memories whose Validity window contains it. A memory with no
+   * start and no end matches every validAt. Cannot be combined with fromTime or toTime. For example
+   * {@code 2026-06-01T09:30:00Z}. The Instant form and the {@code INVALID_INSTANT} error are the
+   * same as for {@link #withFromTime(String)}.
    *
    * @param validAt the Instant text to filter by
    * @return this instance for chaining

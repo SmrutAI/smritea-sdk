@@ -179,7 +179,7 @@ class AddExample {
 | `content` | `String` | required | Memory text |
 | `withScope(v)` | `MemoryScope` | `null` | Actor and conversation context (see the scope builder below) |
 | `withMetadata(v)` | `Map<String, Object>` | `null` | Key-value map; values must be string, integer or float |
-| `withEventOccurredAt(v)` | `String` | `null` | Reference time of the text, as an Instant string (see [Time values](#time-values)) |
+| `withEventOccurredAt(v)` | `String` | `null` | When the text happened, as an Instant string (see [Time values](#time-values)), for example `2026-05-20T18:05:00Z`. Relative words resolve from it. A fact with no date of its own gets it as the active-from time. When `null`, relative words resolve from the server's current time and the active-from time stays empty for such a fact. |
 | `withRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [RelativeStanding](#relativestanding)) |
 
 `MemoryScope.builder()` sets the scope fields. Every field is optional.
