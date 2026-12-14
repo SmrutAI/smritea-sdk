@@ -45,7 +45,8 @@ public final class SearchScope {
     /**
      * Sets the document ID filter.
      *
-     * @param documentId the document ID
+     * @param documentId a document id ({@code "doc_..."}) or your own document identifier, max 255
+     *     characters
      * @return this builder for chaining
      */
     public Builder documentId(String documentId) {

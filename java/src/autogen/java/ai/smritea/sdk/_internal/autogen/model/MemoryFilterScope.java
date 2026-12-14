@@ -92,7 +92,7 @@ public class MemoryFilterScope {
   }
 
   /**
-   * DocumentID filters memories to one document.
+   * DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the caller&#39;s document_identifier, up to 255 characters.
    * @return documentId
    */
   @javax.annotation.Nullable

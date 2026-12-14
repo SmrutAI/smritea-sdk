@@ -13,7 +13,8 @@ namespace Smritea.Sdk;
 public sealed class SearchScope
 {
     /// <summary>
-    /// Gets the document ID that restricts the search to the memories of one document. Max 64 characters.
+    /// Gets the document ID that restricts the search to the memories of one document.
+    /// It is a document id (<c>doc_...</c>) or your own document identifier. Max 255 characters.
     /// </summary>
     public string? DocumentId { get; private set; }
 
@@ -23,7 +24,7 @@ public sealed class SearchScope
     public string? SourceType { get; private set; }
 
     /// <summary>Sets the document ID.</summary>
-    /// <param name="documentId">The document identifier, as returned by the add calls.</param>
+    /// <param name="documentId">A document id, as returned by the add calls, or your own document identifier.</param>
     /// <returns>This <see cref="SearchScope"/> instance for fluent chaining.</returns>
     public SearchScope WithDocumentId(string documentId)
     {

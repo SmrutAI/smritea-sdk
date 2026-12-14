@@ -236,8 +236,9 @@ result = client.add(
         decay=Decay(function="exponential", rate_per_day=0.05),
     ),
 )
-print(result.document.document_id)  # doc_...
-print(result.document.state)
+if result.document:
+    print(result.document.document_id)  # doc_...
+    print(result.document.state)
 ```
 
 ```typescript
@@ -528,7 +529,7 @@ sends neither, the field is unset.
 
 | Field (Python) | Field (TypeScript) | Field (Go)          | Field (Java)    | Field (C#)          | Type   | Description                                                                  |
 |----------------|--------------------|---------------------|-----------------|---------------------|--------|------------------------------------------------------------------------------|
-| `document_id`  | `documentId`       | `WithDocumentID(v)` | `documentId(v)` | `WithDocumentId(v)` | string | Only memories of this document. Max 64 characters.                           |
+| `document_id`  | `documentId`       | `WithDocumentID(v)` | `documentId(v)` | `WithDocumentId(v)` | string | Only memories of this document. A `doc_...` id or your own identifier. Max 255. |
 | `source_type`  | `sourceType`       | `WithSourceType(v)` | `sourceType(v)` | `WithSourceType(v)` | string | `"conversation"` \| `"document"` \| `"api"`. Only memories created this way. |
 
 Build it with `SearchScope(...)` in Python, an object literal in TypeScript, `NewSearchScope()` in Go,

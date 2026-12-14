@@ -140,8 +140,9 @@ result = client.add(
         decay=Decay(function="exponential", rate_per_day=0.05),
     ),
 )
-print(result.document.document_id)  # doc_...
-print(result.document.state)
+if result.document:
+    print(result.document.document_id)  # doc_...
+    print(result.document.state)
 ```
 
 Returns a `DocumentCreationResult`. Its `document` field holds `document_id`, `document_identifier`,
@@ -279,7 +280,7 @@ Import them from `smritea`, for example `from smritea import Message, SearchScop
 
 | Field | Type | Description |
 |---|---|---|
-| `document_id` | str \| None | Restrict results to the memories of one document, max 64 characters. |
+| `document_id` | str \| None | Restrict results to the memories of one document. A `doc_...` id or your own document identifier. Max 255 characters. |
 | `source_type` | str \| None | `"conversation"` \| `"document"` \| `"api"`. Restrict results by how the memories were created. |
 
 **`RelativeStanding`** — importance and temporal decay of the stored content, passed as `relative_standing=` to `add()` and `add_conversation()`. Every field is optional.

@@ -37,7 +37,10 @@ export interface Message {
 
 /** Filter for `search`. Both fields are optional. */
 export interface SearchScope {
-  /** Restrict the search to the memories of one document. */
+  /**
+   * Restrict the search to the memories of one document.
+   * A document id (`doc_...`) or your own document identifier. Max 255 characters.
+   */
   documentId?: string;
   /** Restrict the search by how the memories were created. Accepted values: `"conversation"`, `"document"`, `"api"`. */
   sourceType?: 'conversation' | 'document' | 'api';

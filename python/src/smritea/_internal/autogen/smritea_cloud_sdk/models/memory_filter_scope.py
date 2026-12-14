@@ -28,7 +28,7 @@ class MemoryFilterScope(BaseModel):
     """
     MemoryFilterScope
     """ # noqa: E501
-    document_id: Optional[Annotated[str, Field(strict=True, max_length=64)]] = Field(default=None, description="DocumentID filters memories to one document.")
+    document_id: Optional[Annotated[str, Field(strict=True, max_length=255)]] = Field(default=None, description="DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the caller's document_identifier, up to 255 characters.")
     source_type: Optional[StrictStr] = Field(default=None, description="SourceType filters memories by how they were created.")
     __properties: ClassVar[List[str]] = ["document_id", "source_type"]
 

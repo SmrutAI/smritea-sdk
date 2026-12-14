@@ -87,7 +87,8 @@ class SearchScope(BaseModel):
     """Filters that narrow SmriteaClient.search() to one document or one source type."""
 
     document_id: str | None = None
-    """Restrict results to the memories of this document; max 64 characters."""
+    """Restrict results to the memories of one document.
+    A document id (``doc_...``) or your own document identifier; max 255 characters."""
 
     source_type: str | None = None
     """Restrict results by how the memories were created. Accepted values:

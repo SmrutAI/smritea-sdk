@@ -388,7 +388,7 @@ returns `null` when neither is present.
 
 | Builder method | Type | Description |
 |---|---|---|
-| `documentId(v)` | `String` | Only memories of this document |
+| `documentId(v)` | `String` | Only memories of this document. A `doc_...` id or your own document identifier. Max 255 characters. |
 | `sourceType(v)` | `String` | `"conversation"` \| `"document"` \| `"api"` |
 
 ## Time values

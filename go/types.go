@@ -75,6 +75,7 @@ func (m *Message) WithEventOccurredAt(t string) *Message { m.EventOccurredAt = &
 // an unset field does not filter.
 type SearchScope struct {
 	// DocumentID restricts results to the memories of one document.
+	// A document id ("doc_...") or your own document identifier. Max 255 characters.
 	DocumentID *string
 	// SourceType restricts results by how the memories were created.
 	// Accepted values: "conversation", "document", "api".

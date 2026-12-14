@@ -341,7 +341,7 @@ Each field is set through a chained method. A search never filters by actor.
 
 | Method | Type | Description |
 |---|---|---|
-| `WithDocumentId(v)` | `string` | Only memories of this document, max 64 characters. |
+| `WithDocumentId(v)` | `string` | Only memories of this document. A `doc_...` id or your own document identifier. Max 255 characters. |
 | `WithSourceType(v)` | `string` | `"conversation"` \| `"document"` \| `"api"` |
 
 ## `Memory` type reference

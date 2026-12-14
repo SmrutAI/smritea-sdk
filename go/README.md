@@ -530,7 +530,7 @@ unset field does not filter. Each field is set through a chained method.
 
 | Method | Type | Description |
 |---|---|---|
-| `WithDocumentID(v)` | `string` | Only memories of this document |
+| `WithDocumentID(v)` | `string` | Only memories of this document. A `doc_...` id or your own document identifier. Max 255 characters. |
 | `WithSourceType(v)` | `string` | `"conversation"` \| `"document"` \| `"api"` |
 
 ## `Memory` type reference

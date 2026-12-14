@@ -20,7 +20,8 @@ import { mapValues } from '../runtime';
  */
 export interface MemoryFilterScope {
     /**
-     * DocumentID filters memories to one document.
+     * DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the
+     * caller's document_identifier, up to 255 characters.
      * @type {string}
      * @memberof MemoryFilterScope
      */

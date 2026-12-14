@@ -20,7 +20,7 @@ var _ MappedNullable = &MemoryFilterScope{}
 
 // MemoryFilterScope struct for MemoryFilterScope
 type MemoryFilterScope struct {
-	// DocumentID filters memories to one document.
+	// DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the caller's document_identifier, up to 255 characters.
 	DocumentId *string `json:"document_id,omitempty"`
 	// SourceType filters memories by how they were created.
 	SourceType *string `json:"source_type,omitempty"`

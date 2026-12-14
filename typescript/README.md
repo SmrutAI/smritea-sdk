@@ -303,7 +303,7 @@ try {
 
 | Field | Type | Description |
 |---|---|---|
-| `documentId` | `string` | Return only memories of this document. |
+| `documentId` | `string` | Return only memories of this document. A `doc_...` id or your own document identifier. Max 255 characters. |
 | `sourceType` | `"conversation"` \| `"document"` \| `"api"` | Return only memories created this way. |
 
 ## RelativeStanding

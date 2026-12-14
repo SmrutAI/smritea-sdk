@@ -69,7 +69,7 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="MemoryFilterScope" /> class.
         /// </summary>
-        /// <param name="documentId">DocumentID filters memories to one document..</param>
+        /// <param name="documentId">DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the caller&#39;s document_identifier, up to 255 characters..</param>
         /// <param name="sourceType">SourceType filters memories by how they were created..</param>
         public MemoryFilterScope(string documentId = default, SourceTypeEnum? sourceType = default)
         {
@@ -78,9 +78,9 @@ namespace Smritea.Internal.Autogen.Model
         }
 
         /// <summary>
-        /// DocumentID filters memories to one document.
+        /// DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the caller&#39;s document_identifier, up to 255 characters.
         /// </summary>
-        /// <value>DocumentID filters memories to one document.</value>
+        /// <value>DocumentID filters memories to one document. It is a document reference: a documents.id (doc_...) or the caller&#39;s document_identifier, up to 255 characters.</value>
         [DataMember(Name = "document_id", EmitDefaultValue = false)]
         public string DocumentId { get; set; }
 
@@ -115,9 +115,9 @@ namespace Smritea.Internal.Autogen.Model
         IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
         {
             // DocumentId (string) maxLength
-            if (this.DocumentId != null && this.DocumentId.Length > 64)
+            if (this.DocumentId != null && this.DocumentId.Length > 255)
             {
-                yield return new ValidationResult("Invalid value for DocumentId, length must be less than 64.", new [] { "DocumentId" });
+                yield return new ValidationResult("Invalid value for DocumentId, length must be less than 255.", new [] { "DocumentId" });
             }
 
             yield break;
