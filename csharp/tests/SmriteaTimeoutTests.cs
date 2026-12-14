@@ -30,6 +30,7 @@ public class SmriteaTimeoutTests : IDisposable
     public enum Operation
     {
         Add,
+        AddConversation,
         Search,
         Get,
         Delete,
@@ -85,6 +86,7 @@ public class SmriteaTimeoutTests : IDisposable
         using var client = create();
 
         Assert.True(SmriteaClient.DefaultTimeout == client.RequestTimeout, name);
+        Assert.True(SmriteaClient.DefaultTimeout == client.DocumentRequestTimeout, name);
     }
 
     [Fact]
@@ -94,6 +96,7 @@ public class SmriteaTimeoutTests : IDisposable
         using var client = new SmriteaClient(ApiKey, AppId, "http://127.0.0.1:1", 2, null, httpClient);
 
         Assert.Equal(Timeout.InfiniteTimeSpan, client.RequestTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, client.DocumentRequestTimeout);
     }
 
     [Theory]
@@ -207,6 +210,7 @@ public class SmriteaTimeoutTests : IDisposable
         return operation switch
         {
             Operation.Add => client.AddAsync("hello", ct: ct),
+            Operation.AddConversation => client.AddConversationAsync(new[] { new Message("alice", "user", "hello") }, ct: ct),
             Operation.Search => client.SearchAsync("hello", ct: ct),
             Operation.Get => client.GetAsync("mem_1", ct),
             Operation.Delete => client.DeleteAsync("mem_1", ct),

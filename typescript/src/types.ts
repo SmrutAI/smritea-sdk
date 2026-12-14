@@ -8,52 +8,39 @@
 
 export type {
   CreateMemoryResponse as MemoryCreationResult,
+  DocumentCreateResponse as DocumentCreationResult,
   MemoryResponse as Memory,
   SearchMemoryResponse as SearchResult,
 } from './_internal/autogen/models/index.js';
-// MemoryCreationResult is the response from add(). Contains all memories
+// MemoryCreationResult is the response from addConversation(). Contains all memories
 // created from the extracted facts (memories[]), plus extraction metadata:
 // factsExtracted, skippedCount, updatedCount.
+// DocumentCreationResult is the response from add(). Its `document` field describes the
+// saved document: documentId, documentIdentifier, kind, state, contentOmitted, storageUrl.
 
-/**
- * Actor and conversation context for add/search, aligned with the OSS `MemoryScope` type
- * (maps to `commondto.MemoryScope` on the wire — not the internal OpenAPI struct name).
- */
-export interface MemoryScope {
-  /**
-   * Identifier for the actor (user, agent, or system) associated with this memory.
-   * Must be set together with `actorType`; max 64 characters.
-   */
-  actorId?: string;
-  /**
-   * Role of the actor. Accepted values: `"user"`, `"agent"`, `"system"`.
-   * Must be set together with `actorId`.
-   */
-  actorType?: 'user' | 'agent' | 'system';
-  /**
-   * Display name of the actor. Optional — used for human-readable labels;
-   * max 255 characters.
-   */
+/** One message of a conversation passed to `addConversation`. */
+export interface Message {
+  /** Identifier of the speaker. Required. */
+  actorId: string;
+  /** Role of the speaker. Required. Accepted values: `"user"`, `"agent"`, `"system"`. */
+  actorType: 'user' | 'agent' | 'system';
+  /** What the speaker said. Required. */
+  content: string;
+  /** Display name of the speaker. Optional. */
   actorName?: string;
   /**
-   * Conversation thread this memory belongs to or should be searched within;
-   * max 64 characters. Cannot be combined with `participantIds`: a search that
-   * sets both is rejected with HTTP 400.
+   * RFC 3339 datetime string, UTC, whole seconds (for example `2026-05-20T18:05:00Z`):
+   * when the message happened. Optional; defaults to the current time.
    */
-  conversationId?: string;
-  /**
-   * Origin of the memory. Accepted values: `"conversation"`, `"document"`, `"api"`.
-   * Defaults to `"api"` when omitted.
-   */
+  eventOccurredAt?: string;
+}
+
+/** Filter for `search`. Both fields are optional. */
+export interface SearchScope {
+  /** Restrict the search to the memories of one document. */
+  documentId?: string;
+  /** Restrict the search by how the memories were created. Accepted values: `"conversation"`, `"document"`, `"api"`. */
   sourceType?: 'conversation' | 'document' | 'api';
-  /**
-   * Search across conversations where **all** listed actors participated (AND semantics).
-   * The service expands this list into the matching conversation IDs before querying.
-   * One ID selects every conversation that actor took part in. Each ID must be 1–64 characters.
-   * Cannot be combined with `conversationId`: a search that sets both is rejected with HTTP 400.
-   * Only relevant for `search` — ignored on `add`.
-   */
-  participantIds?: string[];
 }
 
 /**
@@ -81,18 +68,28 @@ export interface RelativeStanding {
   decay?: Decay;
 }
 
+/** Options of `add`, which saves one document. */
 export interface AddOptions {
-  scope?: MemoryScope;
+  /** Caller-chosen identifier for the document. */
+  documentIdentifier?: string;
   metadata?: Record<string, unknown>;
-  /** When the content happened or was written, as an RFC 3339 Instant string in UTC with
-   * suffix Z and whole seconds (for example `2026-05-20T18:05:00Z`). Relative words in the
-   * content, such as "yesterday", are resolved from it. When an extracted fact states no date of
-   * its own, this time becomes the memory's `activeFrom`. When omitted, relative words resolve
-   * from the server's current time and `activeFrom` stays empty for such a fact. A fraction of a
-   * second is truncated; a UTC offset (`+00:00` included) or any other form is rejected with
-   * `INVALID_INSTANT`. */
-  eventOccurredAt?: string;
-  /** Importance and temporal decay configuration for this memory. */
+  /** Importance and temporal decay configuration for the memories of this document. */
+  relativeStanding?: RelativeStanding;
+}
+
+/**
+ * Options of `addConversation`, which saves a list of conversation messages.
+ *
+ * The instant of each message is `Message.eventOccurredAt`, an RFC 3339 Instant string in UTC with
+ * suffix Z and whole seconds (for example `2026-05-20T18:05:00Z`). Relative words in a message, such
+ * as "yesterday", are resolved from it. A fraction of a second is truncated; a UTC offset (`+00:00`
+ * included) or any other form is rejected with `INVALID_INSTANT`.
+ */
+export interface AddConversationOptions {
+  /** Caller-chosen identifier for the conversation's document. */
+  documentIdentifier?: string;
+  metadata?: Record<string, unknown>;
+  /** Importance and temporal decay configuration for the memories of this conversation. */
   relativeStanding?: RelativeStanding;
 }
 
@@ -106,7 +103,7 @@ export interface SearchOptions {
    * searches. Max 64 characters.
    */
   speakerActorId?: string;
-  scope?: MemoryScope;
+  scope?: SearchScope;
   /** Number of results. It must not exceed the server's top_n_max (default 20). Omit to use the app's top_n. */
   limit?: number;
   /** Graph traversal depth, 1-5; omit to use the system default. */

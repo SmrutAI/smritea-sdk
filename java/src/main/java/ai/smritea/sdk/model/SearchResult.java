@@ -1,5 +1,6 @@
 package ai.smritea.sdk.model;
 
+import ai.smritea.sdk._internal.autogen.model.MemoryResponseScope;
 import ai.smritea.sdk._internal.autogen.model.SearchMemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.SearchMemoryResult;
 
@@ -50,22 +51,19 @@ public final class SearchResult {
   }
 
   /**
-   * Returns the scope containing actor and conversation context, or null if not set. Access scope
-   * fields via the returned object:
+   * Returns the scope of the matched memory, or null if not set: the speaker ({@code actorId},
+   * {@code actorType}, {@code actorName}), the {@code documentId} and the {@code sourceType}.
+   * Access the fields via the returned object:
    *
    * <pre>{@code
-   * MemoryScope scope = result.getScope();
+   * MemoryResponseScope scope = result.getScope();
    * if (scope != null) {
    *     String actorId = scope.getActorId();
    * }
    * }</pre>
    */
-  public MemoryScope getScope() {
-    if (memory == null) {
-      return null;
-    }
-    ai.smritea.sdk._internal.autogen.model.MemoryScope scope = memory.getScope();
-    return scope != null ? new MemoryScope(scope) : null;
+  public MemoryResponseScope getScope() {
+    return memory != null ? memory.getScope() : null;
   }
 
   /** Convenience delegate: returns the memory content. */

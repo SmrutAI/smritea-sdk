@@ -20,13 +20,13 @@ import {
     RerankerTypeToJSON,
     RerankerTypeToJSONTyped,
 } from './RerankerType';
-import type { MemoryScope } from './MemoryScope';
+import type { MemoryFilterScope } from './MemoryFilterScope';
 import {
-    MemoryScopeFromJSON,
-    MemoryScopeFromJSONTyped,
-    MemoryScopeToJSON,
-    MemoryScopeToJSONTyped,
-} from './MemoryScope';
+    MemoryFilterScopeFromJSON,
+    MemoryFilterScopeFromJSONTyped,
+    MemoryFilterScopeToJSON,
+    MemoryFilterScopeToJSONTyped,
+} from './MemoryFilterScope';
 import type { SearchMethod } from './SearchMethod';
 import {
     SearchMethodFromJSON,
@@ -92,12 +92,12 @@ export interface SearchMemoryRequest {
      */
     rerankerType?: RerankerType;
     /**
-     * Scope groups actor, conversation, and source filtering fields.
-     * Zero-value fields mean "no filter" (searches across all).
-     * @type {MemoryScope}
+     * Scope groups document and source filtering fields. It carries no actor: request filters never select
+     * by actor. Zero-value fields mean "no filter" (searches across all).
+     * @type {MemoryFilterScope}
      * @memberof SearchMemoryRequest
      */
-    scope?: MemoryScope;
+    scope?: MemoryFilterScope;
     /**
      * SpeakerActorID identifies which actor is making this search request.
      * It is NEVER used for filtering — it does not narrow, exclude, or bias
@@ -165,7 +165,7 @@ export function SearchMemoryRequestFromJSONTyped(json: any, ignoreDiscriminator:
         'method': json['method'] == null ? undefined : SearchMethodFromJSON(json['method']),
         'query': json['query'],
         'rerankerType': json['reranker_type'] == null ? undefined : RerankerTypeFromJSON(json['reranker_type']),
-        'scope': json['scope'] == null ? undefined : MemoryScopeFromJSON(json['scope']),
+        'scope': json['scope'] == null ? undefined : MemoryFilterScopeFromJSON(json['scope']),
         'speakerActorId': json['speaker_actor_id'] == null ? undefined : json['speaker_actor_id'],
         'toTime': json['to_time'] == null ? undefined : json['to_time'],
         'validAt': json['valid_at'] == null ? undefined : json['valid_at'],
@@ -190,7 +190,7 @@ export function SearchMemoryRequestToJSONTyped(value?: SearchMemoryRequest | nul
         'method': SearchMethodToJSON(value['method']),
         'query': value['query'],
         'reranker_type': RerankerTypeToJSON(value['rerankerType']),
-        'scope': MemoryScopeToJSON(value['scope']),
+        'scope': MemoryFilterScopeToJSON(value['scope']),
         'speaker_actor_id': value['speakerActorId'],
         'to_time': value['toTime'],
         'valid_at': value['validAt'],

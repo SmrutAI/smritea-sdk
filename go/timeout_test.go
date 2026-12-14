@@ -202,6 +202,10 @@ func TestDefaultHTTPClient_TimesOut(t *testing.T) {
 			_, err := c.Add(context.Background(), "x", nil)
 			return err
 		}},
+		{name: "AddConversation", call: func(c *SmriteaClient) error {
+			_, err := c.AddConversation(context.Background(), []*Message{NewMessage("u1", "user", "x")}, nil)
+			return err
+		}},
 		{name: "Search", call: func(c *SmriteaClient) error {
 			_, err := c.Search(context.Background(), "q", nil)
 			return err

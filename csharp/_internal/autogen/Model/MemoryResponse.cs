@@ -44,9 +44,9 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="id">id.</param>
         /// <param name="metadata">metadata.</param>
         /// <param name="relativeStanding">relativeStanding.</param>
-        /// <param name="scope">Scope contains the memory&#39;s actor, conversation, and source context..</param>
+        /// <param name="scope">Scope contains the memory&#39;s speaker, document, and source..</param>
         /// <param name="updatedAt">UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC..</param>
-        public MemoryResponse(string activeFrom = default, string activeTo = default, string appId = default, string content = default, string createdAt = default, string id = default, Object metadata = default, RelativeStandingConfig relativeStanding = default, MemoryScope scope = default, string updatedAt = default)
+        public MemoryResponse(string activeFrom = default, string activeTo = default, string appId = default, string content = default, string createdAt = default, string id = default, Object metadata = default, RelativeStandingConfig relativeStanding = default, MemoryResponseScope scope = default, string updatedAt = default)
         {
             this.ActiveFrom = activeFrom;
             this.ActiveTo = activeTo;
@@ -121,11 +121,11 @@ namespace Smritea.Internal.Autogen.Model
         public RelativeStandingConfig RelativeStanding { get; set; }
 
         /// <summary>
-        /// Scope contains the memory&#39;s actor, conversation, and source context.
+        /// Scope contains the memory&#39;s speaker, document, and source.
         /// </summary>
-        /// <value>Scope contains the memory&#39;s actor, conversation, and source context.</value>
+        /// <value>Scope contains the memory&#39;s speaker, document, and source.</value>
         [DataMember(Name = "scope", EmitDefaultValue = false)]
-        public MemoryScope Scope { get; set; }
+        public MemoryResponseScope Scope { get; set; }
 
         /// <summary>
         /// UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.

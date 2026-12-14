@@ -10,7 +10,7 @@ import (
 // The SDK keeps every time input and output as the canonical Instant text it received. These tests
 // assert byte-for-byte equality, so no parsing, reformatting or time zone conversion can hide.
 
-func TestAdd_EventOccurredAt_SentAsCanonicalText(t *testing.T) {
+func TestAddConversation_EventOccurredAt_SentAsCanonicalText(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
@@ -23,17 +23,24 @@ func TestAdd_EventOccurredAt_SentAsCanonicalText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body := decodeBody(t, r)
-				if got := body["event_occurred_at"]; got != tt.in {
-					t.Errorf("event_occurred_at = %v, want %q", got, tt.in)
+				var got any
+				msgs, isList := body["messages"].([]any)
+				if isList && len(msgs) == 1 {
+					if msg, isObject := msgs[0].(map[string]any); isObject {
+						got = msg["event_occurred_at"]
+					}
+				}
+				if got != tt.in {
+					t.Errorf("messages[0].event_occurred_at = %v, want %q", got, tt.in)
 				}
 				writeJSON(w, http.StatusOK, memJSON("mem-instant", "content"))
 			})
 			client := newTestClient(t, handler, 0)
 
-			_, err := client.Add(context.Background(), "content",
-				NewAddOptions().WithEventOccurredAt(tt.in))
+			_, err := client.AddConversation(context.Background(),
+				[]*Message{NewMessage("u1", "user", "content").WithEventOccurredAt(tt.in)}, nil)
 			if err != nil {
-				t.Fatalf("Add: unexpected error: %v", err)
+				t.Fatalf("AddConversation: unexpected error: %v", err)
 			}
 		})
 	}
@@ -193,10 +200,10 @@ func TestInvalidInstant_MapsToBadRequestWithCode(t *testing.T) {
 		call func(client *SmriteaClient) error
 	}{
 		{
-			name: "EventOccurredAt on Add",
+			name: "EventOccurredAt on AddConversation",
 			call: func(client *SmriteaClient) error {
-				_, err := client.Add(context.Background(), "content",
-					NewAddOptions().WithEventOccurredAt("2026-06-01 10:00"))
+				_, err := client.AddConversation(context.Background(),
+					[]*Message{NewMessage("u1", "user", "content").WithEventOccurredAt("2026-06-01 10:00")}, nil)
 				return err
 			},
 		},

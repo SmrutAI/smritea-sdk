@@ -7,7 +7,7 @@ namespace Smritea.Sdk;
 /// <summary>
 /// Builder-style options for the SearchAsync method.
 /// Use fluent <c>With*</c> methods for ergonomic construction:
-/// <code>new SearchOptions().WithScope(new MemoryScope().WithActorId("alice")).WithLimit(10)</code>
+/// <code>new SearchOptions().WithScope(new SearchScope().WithSourceType("document")).WithLimit(10)</code>
 /// </summary>
 public sealed class SearchOptions
 {
@@ -20,8 +20,8 @@ public sealed class SearchOptions
     /// </summary>
     public string? SpeakerActorId { get; private set; }
 
-    /// <summary>Gets the scope containing actor and conversation context.</summary>
-    public MemoryScope? Scope { get; private set; }
+    /// <summary>Gets the scope that narrows the search to one document or one source type.</summary>
+    public SearchScope? Scope { get; private set; }
 
     /// <summary>Gets the number of results; null uses the app's top_n. The value must not exceed the server's top_n_max (default 20).</summary>
     public int? Limit { get; private set; }
@@ -64,10 +64,10 @@ public sealed class SearchOptions
         return this;
     }
 
-    /// <summary>Sets the scope containing actor and conversation context.</summary>
-    /// <param name="scope">The scope object grouping actor and conversation fields.</param>
+    /// <summary>Sets the scope that narrows the search to one document or one source type.</summary>
+    /// <param name="scope">The scope object grouping the document and source type filters.</param>
     /// <returns>The current instance for method chaining.</returns>
-    public SearchOptions WithScope(MemoryScope scope)
+    public SearchOptions WithScope(SearchScope scope)
     {
         this.Scope = scope;
         return this;

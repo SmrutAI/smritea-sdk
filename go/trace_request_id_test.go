@@ -169,6 +169,10 @@ func TestInvalidTraceID_EveryMethodRejectsWithoutRequest(t *testing.T) {
 			_, err := c.Add(ctx, "content", nil)
 			return err
 		}},
+		{name: "AddConversation", call: func(c *SmriteaClient) error {
+			_, err := c.AddConversation(ctx, []*Message{NewMessage("u1", "user", "content")}, nil)
+			return err
+		}},
 		{name: "Search", call: func(c *SmriteaClient) error {
 			_, err := c.Search(ctx, "query", nil)
 			return err

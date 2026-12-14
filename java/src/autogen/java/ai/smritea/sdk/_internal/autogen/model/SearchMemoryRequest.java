@@ -19,7 +19,7 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
-import ai.smritea.sdk._internal.autogen.model.MemoryScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryFilterScope;
 import ai.smritea.sdk._internal.autogen.model.RerankerType;
 import ai.smritea.sdk._internal.autogen.model.SearchMethod;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -80,7 +80,7 @@ public class SearchMemoryRequest {
 
   public static final String JSON_PROPERTY_SCOPE = "scope";
   @javax.annotation.Nullable
-  private MemoryScope scope;
+  private MemoryFilterScope scope;
 
   public static final String JSON_PROPERTY_SPEAKER_ACTOR_ID = "speaker_actor_id";
   @javax.annotation.Nullable
@@ -266,26 +266,26 @@ public class SearchMemoryRequest {
   }
 
 
-  public SearchMemoryRequest scope(@javax.annotation.Nullable MemoryScope scope) {
+  public SearchMemoryRequest scope(@javax.annotation.Nullable MemoryFilterScope scope) {
     this.scope = scope;
     return this;
   }
 
   /**
-   * Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \&quot;no filter\&quot; (searches across all).
+   * Scope groups document and source filtering fields. It carries no actor: request filters never select by actor. Zero-value fields mean \&quot;no filter\&quot; (searches across all).
    * @return scope
    */
   @javax.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_SCOPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public MemoryScope getScope() {
+  public MemoryFilterScope getScope() {
     return scope;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_SCOPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setScope(@javax.annotation.Nullable MemoryScope scope) {
+  public void setScope(@javax.annotation.Nullable MemoryFilterScope scope) {
     this.scope = scope;
   }
 

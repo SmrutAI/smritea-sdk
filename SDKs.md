@@ -25,6 +25,13 @@ Naming conventions across all five SDK implementations.
 | Client               | `SmriteaClient` | `SmriteaClient`       | `SmriteaClient` | `SmriteaClient`  | `SmriteaClient`  |
 | Add options          | `AddOptions`    | `AddOptions`          | `AddOptions`    | `AddOptions`     | `AddOptions`     |
 | Search options       | `SearchOptions` | `SearchOptions`       | `SearchOptions` | `SearchOptions`  | `SearchOptions`  |
+| Add-conversation options | `add_conversation` keyword arguments | `AddConversationOptions` | `AddConversationOptions` | `AddOptions` | `AddOptions` |
+| Conversation message | `Message`       | `Message`             | `Message`       | `Message`        | `Message`        |
+| Search scope         | `SearchScope`   | `SearchScope`         | `SearchScope`   | `SearchScope`    | `SearchScope`    |
+| Relative standing    | `RelativeStanding` | `RelativeStanding` | `RelativeStanding` | `RelativeStanding` | `RelativeStanding` |
+| Decay                | `Decay`         | `Decay`               | `Decay`         | `Decay`          | `Decay`          |
+| Document return type | `DocumentCreationResult` | `DocumentCreationResult` | `DocumentCreationResult` | `DocumentCreationResult` | `DocumentCreationResult` |
+| Conversation return type | `MemoryCreationResult` | `MemoryCreationResult` | `MemoryCreationResult` | `MemoryCreationResult` | `MemoryCreationResult` |
 | Memory return type   | `Memory`        | `Memory`              | `Memory`        | `Memory`         | `Memory`         |
 | SearchResult type    | `SearchResult`  | `SearchResult`        | `SearchResult`  | `SearchResult`   | `SearchResult`   |
 | Config / constructor | keyword args    | `SmriteaClientConfig` | `ClientConfig`  | constructor args | constructor args |
@@ -39,7 +46,8 @@ Naming conventions across all five SDK implementations.
 
 | Operation  | Python      | TypeScript | Go         | Java       | C#              |
 |------------|-------------|------------|------------|------------|-----------------|
-| Add memory | `add()`     | `add()`    | `Add()`    | `add()`    | `AddAsync()`    |
+| Add document | `add()`   | `add()`    | `Add()`    | `add()`    | `AddAsync()`    |
+| Add conversation | `add_conversation()` | `addConversation()` | `AddConversation()` | `addConversation()` | `AddConversationAsync()` |
 | Search     | `search()`  | `search()` | `Search()` | `search()` | `SearchAsync()` |
 | Get by ID  | `get()`     | `get()`    | `Get()`    | `get()`    | `GetAsync()`    |
 | Delete     | `delete()`  | `delete()` | `Delete()` | `delete()` | `DeleteAsync()` |
@@ -51,6 +59,13 @@ Naming conventions across all five SDK implementations.
 >
 > **Go note**: method names are `PascalCase` (exported). Python uses `snake_case`. TypeScript and
 > Java use `camelCase`. These are language-idiomatic and intentional.
+>
+> **`add()` and `add_conversation()`**: `add()` saves a document and returns `DocumentCreationResult`. It
+> takes `document_identifier`, `metadata` and `relative_standing`. `add_conversation()` saves a non-empty
+> list of `Message` (each with its own speaker) and returns `MemoryCreationResult`. An empty list is rejected
+> before any request with a bad-request error (code `INVALID_MESSAGES` in Go, Java and C#).
+>
+> **`search()` scope**: `SearchScope` holds `document_id` and `source_type`. It has no actor filter.
 >
 > **`get_all()` / `GetAll()` / `GetAllAsync()`**: all implementations raise
 > `NotImplementedError` / `UnsupportedOperationException` / `NotImplementedException` — the

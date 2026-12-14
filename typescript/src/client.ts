@@ -1,13 +1,19 @@
 import { Configuration, ResponseError } from './_internal/autogen/runtime.js';
+import { SDKDocumentApi } from './_internal/autogen/apis/SDKDocumentApi.js';
 import { SDKMemoryApi } from './_internal/autogen/apis/SDKMemoryApi.js';
 import { DecayConfigFunctionEnum, type DecayConfig } from './_internal/autogen/models/DecayConfig.js';
+import type { RelativeStandingConfig } from './_internal/autogen/models/RelativeStandingConfig.js';
 import { validateDecay } from './decay.js';
 import { DEFAULT_TIMEOUT_MS, createDefaultFetch } from './default-fetch.js';
 import type {
+  AddConversationOptions,
   AddOptions,
   Decay,
+  DocumentCreationResult,
   Memory,
   MemoryCreationResult,
+  Message,
+  RelativeStanding,
   SearchOptions,
   SearchResult,
   SmriteaClientConfig,
@@ -44,6 +50,17 @@ function toWireDecay(decay: Decay | undefined): DecayConfig | undefined {
   }
 }
 
+/** Map the public RelativeStanding onto the wire config. Absent input stays absent. */
+function toWireRelativeStanding(standing: RelativeStanding | undefined): RelativeStandingConfig | undefined {
+  if (standing === undefined) {
+    return undefined;
+  }
+  return {
+    importance: standing.importance,
+    decay: toWireDecay(standing.decay),
+  };
+}
+
 const RETRY_CAP_MS = 30_000;
 const TRACE_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
 const TRACE_ID_ERROR_MESSAGE =
@@ -52,6 +69,7 @@ const TRACE_ID_ERROR_MESSAGE =
 export class SmriteaClient {
   private readonly appId: string;
   private readonly api: SDKMemoryApi;
+  private readonly documentApi: SDKDocumentApi;
   private readonly maxRetries: number;
 
   constructor(config: SmriteaClientConfig) {
@@ -67,40 +85,55 @@ export class SmriteaClient {
       headers: config.traceId !== undefined ? { 'X-Trace-ID': config.traceId } : undefined,
     });
     this.api = new SDKMemoryApi(configuration);
+    this.documentApi = new SDKDocumentApi(configuration);
   }
 
-  async add(content: string, options?: AddOptions): Promise<MemoryCreationResult> {
-    if (options?.metadata !== undefined) {
-      const m = options.metadata;
-      if (typeof m !== 'object' || m === null || Array.isArray(m)) {
-        throw new SmriteaBadRequestError('metadata must be a plain object (dictionary)', 400);
-      }
+  /** Save one document. Calls POST /documents and returns the saved document. */
+  async add(content: string, options?: AddOptions): Promise<DocumentCreationResult> {
+    validateDecay(options?.relativeStanding?.decay);
+    this.validateMetadata(options?.metadata);
+
+    return this.withRetry(() =>
+      this.documentApi.sdkCreateDocument({
+        xAppID: this.appId,
+        request: {
+          content,
+          scope:
+            options?.documentIdentifier !== undefined
+              ? { documentIdentifier: options.documentIdentifier }
+              : undefined,
+          metadata: options?.metadata as never,
+          relativeStanding: toWireRelativeStanding(options?.relativeStanding),
+        },
+      }),
+    );
+  }
+
+  /** Save a conversation. Calls POST /memories with a non-empty list of messages. */
+  async addConversation(messages: Message[], options?: AddConversationOptions): Promise<MemoryCreationResult> {
+    if (!Array.isArray(messages) || messages.length === 0) {
+      throw new SmriteaBadRequestError('messages must be a non-empty list', 400);
     }
     validateDecay(options?.relativeStanding?.decay);
+    this.validateMetadata(options?.metadata);
 
     return this.withRetry(() =>
       this.api.createMemory({
         xAppID: this.appId,
         request: {
-          content,
-          scope: options?.scope
-            ? {
-                actorId: options.scope.actorId,
-                actorType: options.scope.actorType,
-                actorName: options.scope.actorName,
-                conversationId: options.scope.conversationId,
-                sourceType: options.scope.sourceType,
-                participantIds: options.scope.participantIds,
-              }
-            : {},
+          messages: messages.map((message) => ({
+            actorId: message.actorId,
+            actorType: message.actorType,
+            content: message.content,
+            actorName: message.actorName,
+            eventOccurredAt: message.eventOccurredAt,
+          })),
+          scope:
+            options?.documentIdentifier !== undefined
+              ? { documentIdentifier: options.documentIdentifier }
+              : undefined,
           metadata: options?.metadata as never,
-          eventOccurredAt: options?.eventOccurredAt,
-          relativeStanding: options?.relativeStanding
-            ? {
-                importance: options.relativeStanding.importance,
-                decay: toWireDecay(options.relativeStanding.decay),
-              }
-            : undefined,
+          relativeStanding: toWireRelativeStanding(options?.relativeStanding),
         },
       }),
     );
@@ -115,10 +148,7 @@ export class SmriteaClient {
           speakerActorId: options?.speakerActorId,
           scope: options?.scope
             ? {
-                actorId: options.scope.actorId,
-                actorType: options.scope.actorType,
-                conversationId: options.scope.conversationId,
-                participantIds: options.scope.participantIds,
+                documentId: options.scope.documentId,
                 sourceType: options.scope.sourceType,
               }
             : undefined,
@@ -160,6 +190,13 @@ export class SmriteaClient {
   // ------------------------------------------------------------------
   // Private helpers
   // ------------------------------------------------------------------
+
+  /** Reject metadata that is not a plain object, before any network call. */
+  private validateMetadata(metadata: Record<string, unknown> | undefined): void {
+    if (metadata !== undefined && (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))) {
+      throw new SmriteaBadRequestError('metadata must be a plain object (dictionary)', 400);
+    }
+  }
 
   /**
    * Execute fn, retrying on HTTP 429 up to maxRetries times.

@@ -19,7 +19,7 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
-import ai.smritea.sdk._internal.autogen.model.MemoryScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryResponseScope;
 import ai.smritea.sdk._internal.autogen.model.RelativeStandingConfig;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -82,7 +82,7 @@ public class MemoryResponse {
 
   public static final String JSON_PROPERTY_SCOPE = "scope";
   @javax.annotation.Nullable
-  private MemoryScope scope;
+  private MemoryResponseScope scope;
 
   public static final String JSON_PROPERTY_UPDATED_AT = "updated_at";
   @javax.annotation.Nullable
@@ -283,26 +283,26 @@ public class MemoryResponse {
   }
 
 
-  public MemoryResponse scope(@javax.annotation.Nullable MemoryScope scope) {
+  public MemoryResponse scope(@javax.annotation.Nullable MemoryResponseScope scope) {
     this.scope = scope;
     return this;
   }
 
   /**
-   * Scope contains the memory&#39;s actor, conversation, and source context.
+   * Scope contains the memory&#39;s speaker, document, and source.
    * @return scope
    */
   @javax.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_SCOPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public MemoryScope getScope() {
+  public MemoryResponseScope getScope() {
     return scope;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_SCOPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setScope(@javax.annotation.Nullable MemoryScope scope) {
+  public void setScope(@javax.annotation.Nullable MemoryResponseScope scope) {
     this.scope = scope;
   }
 

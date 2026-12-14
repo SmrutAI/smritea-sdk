@@ -62,15 +62,22 @@ const client = new SmriteaClient({
   appId: process.env.SMRITEA_APP_ID!,
 });
 
-// Store something about a user
-const created = await client.add('Alice is a vegetarian and loves hiking', {
-  scope: { actorId: 'alice', actorType: 'user' },
+// Save a document
+const saved = await client.add('Alice is a vegetarian and loves hiking', {
+  documentIdentifier: 'alice-profile',
 });
+console.log(saved.document?.documentId);
+
+// Save a conversation
+const created = await client.addConversation([
+  { actorId: 'alice', actorType: 'user', content: 'I am a vegetarian and I love hiking' },
+  { actorId: 'bot-1', actorType: 'agent', content: 'Noted, I will suggest vegetarian trail snacks' },
+]);
 console.log(created.memories?.[0]?.id); // mem_...
 
 // Retrieve it later in a different session
 const results = await client.search("What are Alice's food preferences?", {
-  scope: { actorId: 'alice', actorType: 'user' },
+  scope: { sourceType: 'conversation' },
 });
 for (const r of results) {
   console.log(r.score, r.memory?.content);
@@ -103,53 +110,55 @@ const client = new SmriteaClient({
 
 All methods are async and return Promises.
 
-### `add` — Store a memory
+### `add` — Save a document
 
 ```typescript
 const result = await client.add('User prefers concise replies', {
-  scope: {
-    actorId: 'alice',
-    actorType: 'user',
-    conversationId: 'conv_123',
-  },
+  documentIdentifier: 'reply-style',
   metadata: { source: 'chat' },
+  relativeStanding: { importance: 0.8, decay: { function: 'exponential', ratePerDay: 0.1 } },
 });
-console.log(result.memories?.[0]?.id); // mem_...
+console.log(result.document?.documentId, result.document?.state);
 ```
+
+Returns a `DocumentCreationResult`. Its `document` field has `documentId`, `documentIdentifier`, `kind`, `state`, `contentOmitted` and `storageUrl`.
 
 | Option | Default | Description |
 |---|---|---|
-| `scope.actorId` | `undefined` | Actor ID |
-| `scope.actorType` | `undefined` | `"user"` \| `"agent"` \| `"system"` |
-| `scope.actorName` | `undefined` | Display name |
-| `scope.conversationId` | `undefined` | Conversation context |
-| `scope.sourceType` | `undefined` | `"conversation"` \| `"document"` \| `"api"` |
-| `scope.participantIds` | `undefined` | Participants in the conversation |
+| `documentIdentifier` | `undefined` | Your own identifier for the document |
 | `metadata` | `undefined` | Arbitrary key-value object |
-| `eventOccurredAt` | `undefined` | Instant when the content happened, in the form described under [Time values](#time-values), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. A fact with no date of its own gets it as `activeFrom`. When omitted, relative words resolve from the server's current time and `activeFrom` stays empty for such a fact. |
-| `relativeStanding` | `undefined` | `{ importance?, decay? }`; see [Relative standing](#relative-standing). |
+| `relativeStanding` | `undefined` | Importance and temporal decay, see [`RelativeStanding`](#relativestanding) |
 
-#### Relative standing
+---
 
-`relativeStanding` sets how a memory ranks. `importance` is 0.0 to 1.0 (default 1.0). `decay` is the temporal decay, and its `function` decides which parameter is set:
+### `addConversation` — Save a conversation
 
 ```typescript
-await client.add('Alice moved to Berlin', {
-  relativeStanding: {
-    importance: 0.8,
-    decay: { function: 'exponential', ratePerDay: 0.05 },
-  },
-});
+const result = await client.addConversation(
+  [
+    { actorId: 'alice', actorType: 'user', content: 'Book me a flight to Pune', eventOccurredAt: '2026-05-20T18:05:00Z' },
+    { actorId: 'bot-1', actorType: 'agent', actorName: 'Travel Bot', content: 'Which day?' },
+  ],
+  { documentIdentifier: 'chat-42', metadata: { channel: 'support' } },
+);
+console.log(result.memories?.[0]?.id); // mem_...
 ```
 
-| `decay.function` | Parameter (required) | Must be | Weight at age `ageDays` |
-|---|---|---|---|
-| `'none'` | none | — | no decay |
-| `'exponential'` | `ratePerDay` | greater than 0 | `e^(-ratePerDay * ageDays)` |
-| `'linear'` | `zeroAfterDays` | greater than 0 | `max(0, 1 - ageDays / zeroAfterDays)` |
-| `'gaussian'` | `scaleDays` | greater than 0 | `e^(-(ageDays / scaleDays)^2)` |
+`messages` must hold at least one message. An empty list throws `SmriteaBadRequestError` before any request is sent.
 
-The `Decay` type is a union on `function`, so TypeScript rejects a missing parameter or a parameter that belongs to another function. Omit `decay` to use the app decay. An invalid decay object (unknown `function`, missing, non-finite or non-positive own parameter, or a foreign parameter) is rejected with a `TypeError` before any request is sent.
+| `Message` field | Required | Description |
+|---|---|---|
+| `actorId` | yes | Speaker identifier |
+| `actorType` | yes | `"user"` \| `"agent"` \| `"system"` |
+| `content` | yes | What the speaker said |
+| `actorName` | no | Display name of the speaker |
+| `eventOccurredAt` | no | Instant when the message happened, in the form described under [Time values](#time-values), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. When an extracted fact states no date of its own, this time becomes its `activeFrom`. When omitted, relative words resolve from the server's current time and `activeFrom` stays empty for such a fact. |
+
+| Option | Default | Description |
+|---|---|---|
+| `documentIdentifier` | `undefined` | Your own identifier for the conversation's document |
+| `metadata` | `undefined` | Arbitrary key-value object |
+| `relativeStanding` | `undefined` | Importance and temporal decay, see [`RelativeStanding`](#relativestanding) |
 
 ---
 
@@ -157,7 +166,7 @@ The `Decay` type is a union on `function`, so TypeScript rejects a missing param
 
 ```typescript
 const results = await client.search('dietary restrictions', {
-  scope: { actorId: 'alice', actorType: 'user' },
+  scope: { documentId: 'doc_123', sourceType: 'document' },
   limit: 5,
   method: 'deep_search',  // "quick_search" | "deep_search" | "context_aware_search"
 });
@@ -174,7 +183,7 @@ Results are ordered by relevance (descending). Each result exposes `score` (0.0�
 
 | Option | Default | Description |
 |---|---|---|
-| `scope` | `undefined` | Filter by `actorId`, `actorType`, `conversationId`, `sourceType` or `participantIds` |
+| `scope` | `undefined` | Filter by `documentId` or `sourceType`, see [`SearchScope`](#searchscope) |
 | `limit` | app default | Max results to return; at most the server's `top_n_max` |
 | `method` | app default | Search strategy |
 | `rerankerType` | app default | Applies to `deep_search` only |
@@ -212,7 +221,7 @@ await client.delete('mem_abc123');
 > Use `search()` with a broad query as a workaround:
 
 ```typescript
-const results = await client.search('', { scope: { actorId: 'alice', actorType: 'user' }, limit: 20 });
+const results = await client.search('', { scope: { sourceType: 'conversation' }, limit: 20 });
 ```
 
 `limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
@@ -268,7 +277,7 @@ Every `SmriteaError` and its subclasses expose `requestId`, the server's request
 import { SmriteaError } from 'smritea-sdk';
 
 try {
-  await client.add('Alice prefers morning meetings', { scope: { actorId: 'alice', actorType: 'user' } });
+  await client.add('Alice prefers morning meetings');
 } catch (e) {
   if (e instanceof SmriteaError) console.log(e.requestId);
 }
@@ -288,19 +297,43 @@ try {
 
 ---
 
-## MemoryScope
+## SearchScope
 
-`MemoryScope` groups the actor and conversation context passed as `scope` to `add` and `search`.
-Every field is optional.
+`SearchScope` is the `scope` filter passed to `search`. Every field is optional.
 
 | Field | Type | Description |
 |---|---|---|
-| `actorId` | `string` | Actor identifier, max 64 characters. Set together with `actorType`. |
-| `actorType` | `"user"` \| `"agent"` \| `"system"` | Actor role. Set together with `actorId`. |
-| `actorName` | `string` | Display name, max 255 characters. |
-| `conversationId` | `string` | Conversation thread, max 64 characters. Cannot be combined with `participantIds`. |
-| `sourceType` | `"conversation"` \| `"document"` \| `"api"` | Origin of the memory. |
-| `participantIds` | `string[]` | Finds memories from conversations in which all listed actors took part. Each ID is 1–64 characters. Cannot be combined with `conversationId`. Used by `search`. |
+| `documentId` | `string` | Return only memories of this document. |
+| `sourceType` | `"conversation"` \| `"document"` \| `"api"` | Return only memories created this way. |
+
+## RelativeStanding
+
+`RelativeStanding` sets how a memory ranks and how its relevance decays over time. It is passed as `relativeStanding` to `add` and `addConversation`. Every field is optional.
+
+```typescript
+await client.add('Alice moved to Berlin', {
+  relativeStanding: {
+    importance: 0.8,
+    decay: { function: 'exponential', ratePerDay: 0.05 },
+  },
+});
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `importance` | `number` | 0.0–1.0 (default 1.0). Higher ranks higher in search. |
+| `decay` | `Decay` | Temporal decay. Omit to use the app decay. |
+
+`Decay` is a union on `function`, so TypeScript rejects a missing parameter or a parameter that belongs to another function. Its `function` decides which parameter is set:
+
+| `decay.function` | Parameter (required) | Must be | Weight at age `ageDays` |
+|---|---|---|---|
+| `'none'` | none | — | no decay |
+| `'exponential'` | `ratePerDay` | greater than 0 | `e^(-ratePerDay * ageDays)` |
+| `'linear'` | `zeroAfterDays` | greater than 0 | `max(0, 1 - ageDays / zeroAfterDays)` |
+| `'gaussian'` | `scaleDays` | greater than 0 | `e^(-(ageDays / scaleDays)^2)` |
+
+An invalid decay object (unknown `function`, missing, non-finite or non-positive own parameter, or a foreign parameter) is rejected with a `TypeError` before any request is sent.
 
 ## `Memory` type reference
 
@@ -311,9 +344,9 @@ All fields use `camelCase`.
 | `id` | `string` | Memory ID (`mem_...`) |
 | `appId` | `string` | App this memory belongs to |
 | `content` | `string` | Memory text |
-| `scope` | `MemoryScope?` | Actor and conversation context. Its parameters are listed in the [scope parameters table](#memoryscope). |
+| `scope` | `object?` | `actorId`, `actorType` and `actorName` of the speaker of this memory, plus `documentId` and `sourceType`. |
 | `metadata` | `object?` | Arbitrary key-value pairs |
-| `relativeStanding` | `RelativeStanding?` | Importance and temporal decay; see [Relative standing](#relative-standing). |
+| `relativeStanding` | `object?` | Importance and temporal decay configuration, see [`RelativeStanding`](#relativestanding). |
 | `activeFrom` | `string` | Instant (see [Time values](#time-values)) when the memory becomes valid |
 | `activeTo` | `string?` | Instant when the memory expires |
 | `createdAt` | `string` | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |

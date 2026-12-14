@@ -18,22 +18,26 @@ from smritea.exceptions import (
 )
 from smritea.types import (
     Decay,
+    DocumentCreationResult,
     Memory,
     MemoryCreationResult,
-    MemoryScope,
+    Message,
     RelativeStanding,
     SearchResult,
+    SearchScope,
 )
 
 __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
     "SmriteaClient",
     "Decay",
+    "DocumentCreationResult",
     "Memory",
     "MemoryCreationResult",
-    "MemoryScope",
+    "Message",
     "RelativeStanding",
     "SearchResult",
+    "SearchScope",
     "SmriteaError",
     "SmriteaBadRequestError",
     "SmriteaUnauthorizedError",

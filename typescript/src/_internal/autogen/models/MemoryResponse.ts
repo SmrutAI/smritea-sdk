@@ -20,13 +20,13 @@ import {
     RelativeStandingConfigToJSON,
     RelativeStandingConfigToJSONTyped,
 } from './RelativeStandingConfig';
-import type { MemoryScope } from './MemoryScope';
+import type { MemoryResponseScope } from './MemoryResponseScope';
 import {
-    MemoryScopeFromJSON,
-    MemoryScopeFromJSONTyped,
-    MemoryScopeToJSON,
-    MemoryScopeToJSONTyped,
-} from './MemoryScope';
+    MemoryResponseScopeFromJSON,
+    MemoryResponseScopeFromJSONTyped,
+    MemoryResponseScopeToJSON,
+    MemoryResponseScopeToJSONTyped,
+} from './MemoryResponseScope';
 
 /**
  * 
@@ -89,11 +89,11 @@ export interface MemoryResponse {
      */
     relativeStanding?: RelativeStandingConfig;
     /**
-     * Scope contains the memory's actor, conversation, and source context.
-     * @type {MemoryScope}
+     * Scope contains the memory's speaker, document, and source.
+     * @type {MemoryResponseScope}
      * @memberof MemoryResponse
      */
-    scope?: MemoryScope;
+    scope?: MemoryResponseScope;
     /**
      * UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it.
      * Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three
@@ -129,7 +129,7 @@ export function MemoryResponseFromJSONTyped(json: any, ignoreDiscriminator: bool
         'id': json['id'] == null ? undefined : json['id'],
         'metadata': json['metadata'] == null ? undefined : json['metadata'],
         'relativeStanding': json['relative_standing'] == null ? undefined : RelativeStandingConfigFromJSON(json['relative_standing']),
-        'scope': json['scope'] == null ? undefined : MemoryScopeFromJSON(json['scope']),
+        'scope': json['scope'] == null ? undefined : MemoryResponseScopeFromJSON(json['scope']),
         'updatedAt': json['updated_at'] == null ? undefined : json['updated_at'],
     };
 }
@@ -153,7 +153,7 @@ export function MemoryResponseToJSONTyped(value?: MemoryResponse | null, ignoreD
         'id': value['id'],
         'metadata': value['metadata'],
         'relative_standing': RelativeStandingConfigToJSON(value['relativeStanding']),
-        'scope': MemoryScopeToJSON(value['scope']),
+        'scope': MemoryResponseScopeToJSON(value['scope']),
         'updated_at': value['updatedAt'],
     };
 }

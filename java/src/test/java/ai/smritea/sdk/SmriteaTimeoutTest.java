@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
 import ai.smritea.sdk.errors.SmriteaError;
+import ai.smritea.sdk.model.Message;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
@@ -229,6 +230,14 @@ class SmriteaTimeoutTest {
             stall ->
                 Stream.of(
                     Arguments.of("add", stall, (Consumer<SmriteaClient>) c -> c.add("hello", null)),
+                    Arguments.of(
+                        "addConversation",
+                        stall,
+                        (Consumer<SmriteaClient>)
+                            c ->
+                                c.addConversation(
+                                    List.of(Message.builder("alice", "user", "hello").build()),
+                                    null)),
                     Arguments.of(
                         "search", stall, (Consumer<SmriteaClient>) c -> c.search("hello", null)),
                     Arguments.of("get", stall, (Consumer<SmriteaClient>) c -> c.get("mem_1")),

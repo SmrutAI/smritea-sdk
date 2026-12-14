@@ -13,7 +13,8 @@ using Smritea.Internal.Autogen.Model;
 /// <summary>
 /// Entry point for all smritea memory operations.
 /// Create one instance per application and reuse it across calls.
-/// All methods delegate to the auto-generated <see cref="SDKMemoryApi"/> for HTTP handling.
+/// All methods delegate to the auto-generated <see cref="SDKMemoryApi"/> and <see cref="SDKDocumentApi"/>
+/// for HTTP handling.
 /// Implements <see cref="IDisposable"/> to release the underlying API client resources.
 /// </summary>
 public class SmriteaClient : IDisposable
@@ -33,10 +34,14 @@ public class SmriteaClient : IDisposable
     private const double RetryCap = 30.0;
     private const int TraceIdMinLength = 8;
     private const int TraceIdMaxLength = 100;
+    private const int BadRequestStatus = 400;
+    private const string InvalidMessagesCode = "INVALID_MESSAGES";
+    private const string InvalidMessagesText = "messages must be a non-empty list";
 
     private readonly string appId;
     private readonly int maxRetries;
-    private readonly SDKMemoryApi api;
+    private readonly SDKMemoryApi memoryApi;
+    private readonly SDKDocumentApi documentApi;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SmriteaClient"/> class.
@@ -111,82 +116,59 @@ public class SmriteaClient : IDisposable
             config.DefaultHeaders["X-Trace-ID"] = traceId;
         }
 
-        this.api = httpClient is null ? new SDKMemoryApi(config) : new SDKMemoryApi(httpClient, config);
+        this.memoryApi = httpClient is null ? new SDKMemoryApi(config) : new SDKMemoryApi(httpClient, config);
+        this.documentApi = httpClient is null ? new SDKDocumentApi(config) : new SDKDocumentApi(httpClient, config);
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SmriteaClient"/> class.
-    /// Internal constructor for testing. Allows injecting a pre-configured <see cref="SDKMemoryApi"/>
-    /// backed by a test HTTP client (e.g. pointed at WireMock).
+    /// Internal constructor for testing. Allows injecting pre-configured <see cref="SDKMemoryApi"/> and
+    /// <see cref="SDKDocumentApi"/> instances backed by a test HTTP client (e.g. pointed at WireMock).
     /// </summary>
     /// <param name="appId">Application ID injected into every request.</param>
     /// <param name="maxRetries">Maximum number of retries on HTTP 429 (minimum 0).</param>
-    /// <param name="api">The pre-configured SDKMemoryApi instance.</param>
-    internal SmriteaClient(string appId, int maxRetries, SDKMemoryApi api)
+    /// <param name="memoryApi">The pre-configured SDKMemoryApi instance.</param>
+    /// <param name="documentApi">The pre-configured SDKDocumentApi instance.</param>
+    internal SmriteaClient(string appId, int maxRetries, SDKMemoryApi memoryApi, SDKDocumentApi documentApi)
     {
         this.appId = appId;
         this.maxRetries = Math.Max(0, maxRetries);
-        this.api = api;
+        this.memoryApi = memoryApi;
+        this.documentApi = documentApi;
     }
 
     /// <summary>
-    /// Gets the per-exchange request timeout set on the generated API client:
+    /// Gets the per-exchange request timeout set on the generated API clients:
     /// <see cref="Timeout.InfiniteTimeSpan"/> when the caller supplied an <see cref="HttpClient"/>.
     /// </summary>
-    internal TimeSpan RequestTimeout => this.api.Configuration.Timeout;
+    internal TimeSpan RequestTimeout => this.memoryApi.Configuration.Timeout;
 
     /// <summary>
-    /// Stores a new memory with the given content. The optional <paramref name="opts"/>
-    /// control which actor the memory is attributed to, metadata, and conversation scoping.
+    /// Gets the per-exchange request timeout set on the generated document API client. It always equals
+    /// <see cref="RequestTimeout"/>, because both generated clients are built from the same configuration.
     /// </summary>
-    /// <param name="content">The memory content text to store.</param>
-    /// <param name="opts">Optional add options for actor attribution, metadata, and conversation scoping.</param>
+    internal TimeSpan DocumentRequestTimeout => this.documentApi.Configuration.Timeout;
+
+    /// <summary>
+    /// Stores a document: the full text of a file, a page or a note. The server splits it, extracts the
+    /// facts and keeps them as memories of that document. The optional <paramref name="opts"/> set the
+    /// document identifier, metadata and relative standing.
+    /// </summary>
+    /// <param name="content">The document text to store.</param>
+    /// <param name="opts">Optional document identifier, metadata and relative standing.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A <see cref="Task{TResult}"/> resolving to a <see cref="MemoryCreationResult"/> containing all
-    /// memories created from the extracted facts, plus metadata (factsExtracted, skippedCount,
-    /// updatedCount).</returns>
-    public async Task<MemoryCreationResult> AddAsync(string content, AddOptions? opts = null, CancellationToken ct = default)
+    /// <returns>A <see cref="Task{TResult}"/> resolving to a <see cref="DocumentCreationResult"/> that carries
+    /// the stored document (its ID, identifier, kind and state).</returns>
+    public async Task<DocumentCreationResult> AddAsync(string content, AddOptions? opts = null, CancellationToken ct = default)
     {
-        var request = new CreateMemoryRequest(content: content, scope: new Smritea.Internal.Autogen.Model.MemoryScope());
+        // Must use the named-argument constructor form: the autogen constructor rejects a null content.
+        var request = new DocumentCreateRequest(content: content);
 
         if (opts is not null)
         {
-            if (opts.Scope is not null)
+            if (opts.DocumentIdentifier is not null)
             {
-                var scope = new Smritea.Internal.Autogen.Model.MemoryScope();
-                if (opts.Scope.ActorId is not null)
-                {
-                    scope.ActorId = opts.Scope.ActorId;
-                }
-
-                if (opts.Scope.ActorType is not null)
-                {
-                    scope.ActorType = Enum.Parse<Smritea.Internal.Autogen.Model.MemoryScope.ActorTypeEnum>(
-                        opts.Scope.ActorType, ignoreCase: true);
-                }
-
-                if (opts.Scope.ActorName is not null)
-                {
-                    scope.ActorName = opts.Scope.ActorName;
-                }
-
-                if (opts.Scope.ConversationId is not null)
-                {
-                    scope.ConversationId = opts.Scope.ConversationId;
-                }
-
-                if (opts.Scope.SourceType is not null)
-                {
-                    scope.SourceType = Enum.Parse<Smritea.Internal.Autogen.Model.MemoryScope.SourceTypeEnum>(
-                        opts.Scope.SourceType, ignoreCase: true);
-                }
-
-                if (opts.Scope.ParticipantIds is not null && opts.Scope.ParticipantIds.Count > 0)
-                {
-                    scope.ParticipantIds = opts.Scope.ParticipantIds.ToList();
-                }
-
-                request.Scope = scope;
+                request.Scope = new DocumentCreateScope(documentIdentifier: opts.DocumentIdentifier);
             }
 
             if (opts.Metadata is not null)
@@ -194,31 +176,9 @@ public class SmriteaClient : IDisposable
                 request.Metadata = opts.Metadata;
             }
 
-            if (opts.EventOccurredAt is not null)
-            {
-                request.EventOccurredAt = opts.EventOccurredAt;
-            }
-
             if (opts.RelativeStanding is not null)
             {
-                var rs = new RelativeStandingConfig();
-                if (opts.RelativeStanding.Importance.HasValue)
-                {
-                    rs.Importance = (decimal)opts.RelativeStanding.Importance.Value;
-
-                    // The generated field is a non-nullable decimal: mark it as chosen so an explicit 0 is still sent.
-                    // TODO: Remove the IsSet flag assignment, RelativeStandingConfigConverter and the partial class
-                    // once the generator emits nullable value types (decimal?) for optional fields. The public SDK
-                    // contract (RelativeStanding and its With* builders) must stay unchanged for SDK users.
-                    rs.ImportanceIsSet = true;
-                }
-
-                if (opts.RelativeStanding.Decay is not null)
-                {
-                    rs.Decay = MapDecay(opts.RelativeStanding.Decay);
-                }
-
-                request.RelativeStanding = rs;
+                request.RelativeStanding = ToRelativeStandingConfig(opts.RelativeStanding);
             }
         }
 
@@ -227,7 +187,82 @@ public class SmriteaClient : IDisposable
             {
                 try
                 {
-                    var resp = await this.api.CreateMemoryAsync(this.appId, request, token);
+                    var resp = await this.documentApi.SdkCreateDocumentAsync(this.appId, request, token);
+                    if (resp is null)
+                    {
+                        throw new SmriteaDeserializationException(
+                            "Server returned null for CreateDocument. The response body could not be deserialized.");
+                    }
+
+                    return resp;
+                }
+                catch (ApiException e)
+                {
+                    throw MapError(e);
+                }
+            },
+            ct);
+    }
+
+    /// <summary>
+    /// Stores a conversation: an ordered list of messages, each with its speaker. The server extracts the
+    /// facts and keeps them as memories. The optional <paramref name="opts"/> set the document identifier
+    /// of the conversation, metadata and relative standing.
+    /// </summary>
+    /// <param name="messages">The messages of the conversation, in order. At least one.</param>
+    /// <param name="opts">Optional document identifier, metadata and relative standing.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A <see cref="Task{TResult}"/> resolving to a <see cref="MemoryCreationResult"/> containing all
+    /// memories created from the extracted facts, plus metadata (factsExtracted, skippedCount,
+    /// updatedCount).</returns>
+    /// <exception cref="SmriteaBadRequestException">Thrown, before any request is sent, with HTTP status 400 and code
+    /// <c>INVALID_MESSAGES</c> when <paramref name="messages"/> is null, empty, or holds a null element.</exception>
+    /// <exception cref="ArgumentException">Thrown, before any request is sent, when a message has an actor type that
+    /// is not <c>user</c>, <c>agent</c> or <c>system</c>.</exception>
+    public async Task<MemoryCreationResult> AddConversationAsync(IReadOnlyList<Message> messages, AddOptions? opts = null, CancellationToken ct = default)
+    {
+        if (messages is null || messages.Count == 0 || messages.Any(message => message is null))
+        {
+            throw new SmriteaBadRequestException(InvalidMessagesText, BadRequestStatus, InvalidMessagesCode, false);
+        }
+
+        var inputs = new List<MemoryMessageInput>(messages.Count);
+        foreach (var message in messages)
+        {
+            inputs.Add(new MemoryMessageInput(
+                actorId: message.ActorId,
+                actorName: message.ActorName,
+                actorType: ParseWireEnum<MemoryMessageInput.ActorTypeEnum>(message.ActorType),
+                content: message.Content,
+                eventOccurredAt: message.EventOccurredAt));
+        }
+
+        var request = new CreateMemoryRequest(messages: inputs);
+
+        if (opts is not null)
+        {
+            if (opts.DocumentIdentifier is not null)
+            {
+                request.Scope = new MemoryCreateScope(documentIdentifier: opts.DocumentIdentifier);
+            }
+
+            if (opts.Metadata is not null)
+            {
+                request.Metadata = opts.Metadata;
+            }
+
+            if (opts.RelativeStanding is not null)
+            {
+                request.RelativeStanding = ToRelativeStandingConfig(opts.RelativeStanding);
+            }
+        }
+
+        return await this.ExecuteWithRetryAsync(
+            async token =>
+            {
+                try
+                {
+                    var resp = await this.memoryApi.CreateMemoryAsync(this.appId, request, token);
                     if (resp is null)
                     {
                         throw new SmriteaDeserializationException(
@@ -269,35 +304,13 @@ public class SmriteaClient : IDisposable
 
             if (opts.Scope is not null)
             {
-                var scope = new Smritea.Internal.Autogen.Model.MemoryScope();
-                if (opts.Scope.ActorId is not null)
-                {
-                    scope.ActorId = opts.Scope.ActorId;
-                }
-
-                if (opts.Scope.ActorType is not null)
-                {
-                    scope.ActorType = Enum.Parse<Smritea.Internal.Autogen.Model.MemoryScope.ActorTypeEnum>(
-                        opts.Scope.ActorType, ignoreCase: true);
-                }
-
-                if (opts.Scope.ConversationId is not null)
-                {
-                    scope.ConversationId = opts.Scope.ConversationId;
-                }
-
+                MemoryFilterScope.SourceTypeEnum? sourceType = null;
                 if (opts.Scope.SourceType is not null)
                 {
-                    scope.SourceType = Enum.Parse<Smritea.Internal.Autogen.Model.MemoryScope.SourceTypeEnum>(
-                        opts.Scope.SourceType, ignoreCase: true);
+                    sourceType = ParseWireEnum<MemoryFilterScope.SourceTypeEnum>(opts.Scope.SourceType);
                 }
 
-                if (opts.Scope.ParticipantIds is not null && opts.Scope.ParticipantIds.Count > 0)
-                {
-                    scope.ParticipantIds = opts.Scope.ParticipantIds.ToList();
-                }
-
-                request.Scope = scope;
+                request.Scope = new MemoryFilterScope(documentId: opts.Scope.DocumentId, sourceType: sourceType);
             }
 
             if (opts.Limit is not null)
@@ -346,7 +359,7 @@ public class SmriteaClient : IDisposable
             {
                 try
                 {
-                    var resp = await this.api.SearchMemoriesAsync(this.appId, request, token);
+                    var resp = await this.memoryApi.SearchMemoriesAsync(this.appId, request, token);
                     var memories = resp.Memories;
                     if (memories is null || memories.Count == 0)
                     {
@@ -377,7 +390,7 @@ public class SmriteaClient : IDisposable
             {
                 try
                 {
-                    var resp = await this.api.GetMemoryAsync(this.appId, memoryId, token);
+                    var resp = await this.memoryApi.GetMemoryAsync(this.appId, memoryId, token);
                     if (resp is null)
                     {
                         throw new SmriteaDeserializationException(
@@ -408,7 +421,7 @@ public class SmriteaClient : IDisposable
             {
                 try
                 {
-                    await this.api.DeleteMemoryAsync(this.appId, memoryId, token);
+                    await this.memoryApi.DeleteMemoryAsync(this.appId, memoryId, token);
                     return 0; // dummy return for generic retry helper
                 }
                 catch (ApiException e)
@@ -430,10 +443,11 @@ public class SmriteaClient : IDisposable
             "GetAllAsync() is not yet available. The list memories endpoint is pending server-side implementation.");
     }
 
-    /// <summary>Disposes the underlying <see cref="SDKMemoryApi"/> and its HTTP resources.</summary>
+    /// <summary>Disposes the underlying <see cref="SDKMemoryApi"/> and <see cref="SDKDocumentApi"/> and their HTTP resources.</summary>
     public void Dispose()
     {
-        this.api.Dispose();
+        this.memoryApi.Dispose();
+        this.documentApi.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -452,6 +466,35 @@ public class SmriteaClient : IDisposable
     internal static TimeSpan ResolveTimeout(HttpClient? httpClient, TimeSpan defaultTimeout)
     {
         return httpClient is null ? defaultTimeout : Timeout.InfiniteTimeSpan;
+    }
+
+    /// <summary>
+    /// Maps the public <see cref="RelativeStanding"/> onto the generated <see cref="RelativeStandingConfig"/>.
+    /// Only the fields the caller set are copied, so the server applies its own default to the others.
+    /// </summary>
+    /// <param name="standing">The caller's relative standing.</param>
+    /// <returns>The generated model to put on a request.</returns>
+    /// <exception cref="ArgumentException">Thrown when the decay of <paramref name="standing"/> fails <see cref="Decay.Validate"/>.</exception>
+    private static RelativeStandingConfig ToRelativeStandingConfig(RelativeStanding standing)
+    {
+        var config = new RelativeStandingConfig();
+        if (standing.Importance.HasValue)
+        {
+            config.Importance = (decimal)standing.Importance.Value;
+
+            // The generated field is a non-nullable decimal: mark it as chosen so an explicit 0 is still sent.
+            // TODO: Remove the IsSet flag assignment, RelativeStandingConfigConverter and the partial class
+            // once the generator emits nullable value types (decimal?) for optional fields. The public SDK
+            // contract (RelativeStanding and its With* builders) must stay unchanged for SDK users.
+            config.ImportanceIsSet = true;
+        }
+
+        if (standing.Decay is not null)
+        {
+            config.Decay = MapDecay(standing.Decay);
+        }
+
+        return config;
     }
 
     /// <summary>

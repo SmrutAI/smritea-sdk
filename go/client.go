@@ -25,6 +25,13 @@ const retryCap = 30 * time.Second
 
 const msgInvalidTraceID = "trace_id must be 8-100 characters of A-Z, a-z, 0-9, dot, underscore, colon or hyphen"
 
+// ErrCodeInvalidMessages is the Code of the SmriteaBadRequestError returned when the messages
+// passed to AddConversation are empty or contain a nil element. It is set locally and no
+// request is sent.
+const ErrCodeInvalidMessages = "INVALID_MESSAGES"
+
+const msgInvalidMessages = "messages must be a non-empty list of non-nil messages"
+
 // SmriteaClient is the entry point for all smritea memory operations.
 // Create one instance per application and reuse it across calls.
 // All methods are safe for concurrent use.
@@ -32,6 +39,7 @@ type SmriteaClient struct {
 	appID      string
 	maxRetries int
 	api        *autogen.SDKMemoryAPIService
+	docs       *autogen.SDKDocumentAPIService
 	cfg        *autogen.Configuration
 	// initErr is set by NewClient when ClientConfig.TraceID is invalid. It is a
 	// *SmriteaBadRequestError with HTTP status 400. Every method returns it before
@@ -99,6 +107,7 @@ func NewClient(cfg ClientConfig) *SmriteaClient {
 		appID:      cfg.AppID,
 		maxRetries: maxRetries,
 		api:        apiClient.SDKMemoryAPI,
+		docs:       apiClient.SDKDocumentAPI,
 		cfg:        configuration,
 		initErr:    initErr,
 	}
@@ -129,8 +138,8 @@ func isValidTraceID(id string) bool {
 
 // toRelativeStandingConfig maps the public RelativeStanding onto the generated request type.
 // It returns nil when rs is nil, so no relative_standing key is sent. Each decay parameter is
-// copied as the caller set it; the SDK adds or drops no parameter. Add runs validateDecay first,
-// so only a valid decay reaches this function.
+// copied as the caller set it; the SDK adds or drops no parameter. Callers run
+// validateRelativeStanding first, so only a valid decay reaches this function.
 func toRelativeStandingConfig(rs *RelativeStanding) *autogen.RelativeStandingConfig {
 	if rs == nil {
 		return nil
@@ -147,46 +156,46 @@ func toRelativeStandingConfig(rs *RelativeStanding) *autogen.RelativeStandingCon
 	return cfg
 }
 
-// Add stores a new memory with the given content. The optional AddOptions
-// control which actor the memory is attributed to, metadata, and conversation
-// scoping. Returns a MemoryCreationResult containing all memories created from
-// the extracted facts, plus metadata (FactsExtracted, SkippedCount, UpdatedCount).
-func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*MemoryCreationResult, error) {
+// validateRelativeStanding rejects an invalid Decay before any request is sent. A nil
+// RelativeStanding or a nil Decay is valid. See validateDecay.
+func validateRelativeStanding(rs *RelativeStanding) error {
+	if rs == nil {
+		return nil
+	}
+	return validateDecay(rs.Decay)
+}
+
+// Add saves one document with the given content. The optional AddOptions set the document
+// identifier, metadata and relative standing. Returns a DocumentCreationResult whose
+// GetDocument() describes the saved document. A Decay that fails validation returns a
+// *SmriteaBadRequestError (Code ErrCodeInvalidDecay) and sends no request.
+func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*DocumentCreationResult, error) {
 	if c.initErr != nil {
 		return nil, c.initErr
 	}
 
-	if opts != nil && opts.RelativeStanding != nil {
-		if err := validateDecay(opts.RelativeStanding.Decay); err != nil {
+	if opts != nil {
+		if err := validateRelativeStanding(opts.RelativeStanding); err != nil {
 			return nil, err
 		}
 	}
 
-	req := autogen.CreateMemoryRequest{
+	req := autogen.DocumentCreateRequest{
 		Content: content,
-		Scope:   autogen.MemoryScope{},
 	}
 
 	if opts != nil {
-		if opts.Scope != nil {
-			req.Scope = autogen.MemoryScope{
-				ActorId:        opts.Scope.ActorID,
-				ActorType:      opts.Scope.ActorType,
-				ActorName:      opts.Scope.ActorName,
-				ConversationId: opts.Scope.ConversationID,
-				SourceType:     opts.Scope.SourceType,
-				ParticipantIds: opts.Scope.ParticipantIDs,
-			}
+		if opts.DocumentIdentifier != nil {
+			req.Scope = &autogen.DocumentCreateScope{DocumentIdentifier: opts.DocumentIdentifier}
 		}
 		if opts.Metadata != nil {
 			req.Metadata = opts.Metadata
 		}
-		req.EventOccurredAt = opts.EventOccurredAt
 		req.RelativeStanding = toRelativeStandingConfig(opts.RelativeStanding)
 	}
 
-	return withRetry[*MemoryCreationResult](ctx, c.maxRetries, func() (*MemoryCreationResult, error) {
-		result, httpResp, err := c.api.CreateMemory(ctx).XAppID(c.appID).Request(req).Execute()
+	return withRetry[*DocumentCreationResult](ctx, c.maxRetries, func() (*DocumentCreationResult, error) {
+		result, httpResp, err := c.docs.SdkCreateDocument(ctx).XAppID(c.appID).Request(req).Execute()
 		if wErr := wrapHTTPError(httpResp, err); wErr != nil {
 			return nil, wErr
 		}
@@ -194,9 +203,91 @@ func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOption
 	})
 }
 
+// AddConversation stores a conversation. messages must be non-empty and hold no
+// nil element; otherwise it returns a *SmriteaBadRequestError (HTTP 400, Code
+// ErrCodeInvalidMessages) and sends no request. The optional
+// AddConversationOptions set the document identifier, metadata and relative
+// standing. A Decay that fails validation returns a *SmriteaBadRequestError (Code
+// ErrCodeInvalidDecay) and sends no request. Returns a MemoryCreationResult containing all
+// memories created from the extracted facts, plus metadata (FactsExtracted, SkippedCount,
+// UpdatedCount).
+func (c *SmriteaClient) AddConversation(
+	ctx context.Context,
+	messages []*Message,
+	opts *AddConversationOptions,
+) (*MemoryCreationResult, error) {
+	if c.initErr != nil {
+		return nil, c.initErr
+	}
+
+	inputs, err := toAutogenMessages(messages)
+	if err != nil {
+		return nil, err
+	}
+
+	if opts != nil {
+		if err := validateRelativeStanding(opts.RelativeStanding); err != nil {
+			return nil, err
+		}
+	}
+
+	req := autogen.CreateMemoryRequest{
+		Messages: inputs,
+	}
+
+	if opts != nil {
+		if opts.DocumentIdentifier != nil {
+			req.Scope = &autogen.MemoryCreateScope{DocumentIdentifier: opts.DocumentIdentifier}
+		}
+		if opts.Metadata != nil {
+			req.Metadata = opts.Metadata
+		}
+		req.RelativeStanding = toRelativeStandingConfig(opts.RelativeStanding)
+	}
+
+	return withRetry[*MemoryCreationResult](ctx, c.maxRetries, func() (*MemoryCreationResult, error) {
+		result, httpResp, callErr := c.api.CreateMemory(ctx).XAppID(c.appID).Request(req).Execute()
+		if wErr := wrapHTTPError(httpResp, callErr); wErr != nil {
+			return nil, wErr
+		}
+		return result, nil
+	})
+}
+
+// toAutogenMessages converts the public messages to the generated request type.
+// It returns a *SmriteaBadRequestError when messages is empty or holds a nil element.
+func toAutogenMessages(messages []*Message) ([]autogen.MemoryMessageInput, error) {
+	if len(messages) == 0 {
+		return nil, newInvalidMessagesError()
+	}
+	inputs := make([]autogen.MemoryMessageInput, 0, len(messages))
+	for i := range messages {
+		m := messages[i]
+		if m == nil {
+			return nil, newInvalidMessagesError()
+		}
+		inputs = append(inputs, autogen.MemoryMessageInput{
+			ActorId:         m.ActorID,
+			ActorType:       m.ActorType,
+			Content:         m.Content,
+			ActorName:       m.ActorName,
+			EventOccurredAt: m.EventOccurredAt,
+		})
+	}
+	return inputs, nil
+}
+
+func newInvalidMessagesError() error {
+	return &SmriteaBadRequestError{SmriteaError: SmriteaError{
+		Message:    msgInvalidMessages,
+		Code:       ErrCodeInvalidMessages,
+		HTTPStatus: http.StatusBadRequest,
+	}}
+}
+
 // Search retrieves memories ranked by relevance to the given query.
-// The optional SearchOptions control actor scoping, result count,
-// graph traversal depth, and conversation scope.
+// The optional SearchOptions control the document and source type scope,
+// result count, and graph traversal depth.
 // Returns an empty (non-nil) slice when no memories match.
 func (c *SmriteaClient) Search(ctx context.Context, query string, opts *SearchOptions) ([]*SearchResult, error) {
 	if c.initErr != nil {
@@ -210,12 +301,9 @@ func (c *SmriteaClient) Search(ctx context.Context, query string, opts *SearchOp
 
 	if opts != nil {
 		if opts.Scope != nil {
-			req.Scope = &autogen.MemoryScope{
-				ActorId:        opts.Scope.ActorID,
-				ActorType:      opts.Scope.ActorType,
-				ConversationId: opts.Scope.ConversationID,
-				SourceType:     opts.Scope.SourceType,
-				ParticipantIds: opts.Scope.ParticipantIDs,
+			req.Scope = &autogen.MemoryFilterScope{
+				DocumentId: opts.Scope.DocumentID,
+				SourceType: opts.Scope.SourceType,
 			}
 		}
 		// SearchOptions uses *int32 to match the autogen types directly.

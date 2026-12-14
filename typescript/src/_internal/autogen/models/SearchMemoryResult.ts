@@ -13,13 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
-import type { MemoryScope } from './MemoryScope';
+import type { MemoryResponseScope } from './MemoryResponseScope';
 import {
-    MemoryScopeFromJSON,
-    MemoryScopeFromJSONTyped,
-    MemoryScopeToJSON,
-    MemoryScopeToJSONTyped,
-} from './MemoryScope';
+    MemoryResponseScopeFromJSON,
+    MemoryResponseScopeFromJSONTyped,
+    MemoryResponseScopeToJSON,
+    MemoryResponseScopeToJSONTyped,
+} from './MemoryResponseScope';
 
 /**
  * 
@@ -62,11 +62,11 @@ export interface SearchMemoryResult {
      */
     metadata?: object;
     /**
-     * Scope contains the memory's actor, conversation, and source context.
-     * @type {MemoryScope}
+     * Scope contains the memory's speaker, document, and source.
+     * @type {MemoryResponseScope}
      * @memberof SearchMemoryResult
      */
-    scope?: MemoryScope;
+    scope?: MemoryResponseScope;
 }
 
 /**
@@ -91,7 +91,7 @@ export function SearchMemoryResultFromJSONTyped(json: any, ignoreDiscriminator: 
         'content': json['content'] == null ? undefined : json['content'],
         'id': json['id'] == null ? undefined : json['id'],
         'metadata': json['metadata'] == null ? undefined : json['metadata'],
-        'scope': json['scope'] == null ? undefined : MemoryScopeFromJSON(json['scope']),
+        'scope': json['scope'] == null ? undefined : MemoryResponseScopeFromJSON(json['scope']),
     };
 }
 
@@ -111,7 +111,7 @@ export function SearchMemoryResultToJSONTyped(value?: SearchMemoryResult | null,
         'content': value['content'],
         'id': value['id'],
         'metadata': value['metadata'],
-        'scope': MemoryScopeToJSON(value['scope']),
+        'scope': MemoryResponseScopeToJSON(value['scope']),
     };
 }
 

@@ -18,12 +18,13 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from smritea._internal.autogen.smritea_cloud_sdk.models.entity_extraction_overrides import EntityExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.fact_extraction_overrides import FactExtractionOverrides
-from smritea._internal.autogen.smritea_cloud_sdk.models.memory_scope import MemoryScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_create_scope import MemoryCreateScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_message_input import MemoryMessageInput
 from smritea._internal.autogen.smritea_cloud_sdk.models.persona_extraction_config import PersonaExtractionConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.relative_standing_config import RelativeStandingConfig
 from typing import Optional, Set
@@ -33,15 +34,14 @@ class CreateMemoryRequest(BaseModel):
     """
     CreateMemoryRequest
     """ # noqa: E501
-    content: Annotated[str, Field(min_length=1, strict=True)] = Field(description="Content is the memory content (required, min 1 char)")
     entity_extraction_overrides: Optional[EntityExtractionOverrides] = Field(default=None, description="EntityExtractionOverrides is the per-request entity extraction override (nil = none). Only model is read today (it has no effect); reflection passes are set only in app config.")
-    event_occurred_at: Optional[StrictStr] = Field(default=None, description="EventOccurredAt is when the content happened or was written (optional). Relative words in the content, such as \"yesterday\" or \"last year\", are resolved from this time. When an extracted fact states no date of its own, active_from of the stored memory is set to this time. When omitted, relative words are resolved from the server's current time and active_from stays empty for such a fact. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026, 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.")
     fact_extraction_overrides: Optional[FactExtractionOverrides] = Field(default=None, description="FactExtractionOverrides is the per-request fact extraction override (nil = none). Only model is read today (it has no effect); reflection passes are set only in app config.")
+    messages: Annotated[List[MemoryMessageInput], Field(min_length=1)] = Field(description="Messages are the conversation messages to ingest, in order (at least one).")
     metadata: Optional[Dict[str, Any]] = Field(default=None, description="Metadata contains flexible memory metadata (optional)")
     persona_extraction_overrides: Optional[PersonaExtractionConfig] = Field(default=None, description="PersonaExtractionOverrides overrides App-level persona extraction config (nil = use App defaults). Only non-zero fields in overrides replace app-level values. This is a stub for v1 - the actual LLM-based persona extraction is deferred to a future task.")
     relative_standing: Optional[RelativeStandingConfig] = Field(default=None, description="RelativeStanding groups importance and temporal decay parameters. If nil on input, the app decay applies, else the system decay (services.memory.relative_standing).")
-    scope: MemoryScope = Field(description="Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage).")
-    __properties: ClassVar[List[str]] = ["content", "entity_extraction_overrides", "event_occurred_at", "fact_extraction_overrides", "metadata", "persona_extraction_overrides", "relative_standing", "scope"]
+    scope: Optional[MemoryCreateScope] = Field(default=None, description="Scope is the request scope: the optional document identifier of the conversation's document.")
+    __properties: ClassVar[List[str]] = ["entity_extraction_overrides", "fact_extraction_overrides", "messages", "metadata", "persona_extraction_overrides", "relative_standing", "scope"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -88,6 +88,13 @@ class CreateMemoryRequest(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of fact_extraction_overrides
         if self.fact_extraction_overrides:
             _dict['fact_extraction_overrides'] = self.fact_extraction_overrides.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in messages (list)
+        _items = []
+        if self.messages:
+            for _item_messages in self.messages:
+                if _item_messages:
+                    _items.append(_item_messages.to_dict())
+            _dict['messages'] = _items
         # override the default output from pydantic by calling `to_dict()` of persona_extraction_overrides
         if self.persona_extraction_overrides:
             _dict['persona_extraction_overrides'] = self.persona_extraction_overrides.to_dict()
@@ -109,14 +116,13 @@ class CreateMemoryRequest(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "content": obj.get("content"),
             "entity_extraction_overrides": EntityExtractionOverrides.from_dict(obj["entity_extraction_overrides"]) if obj.get("entity_extraction_overrides") is not None else None,
-            "event_occurred_at": obj.get("event_occurred_at"),
             "fact_extraction_overrides": FactExtractionOverrides.from_dict(obj["fact_extraction_overrides"]) if obj.get("fact_extraction_overrides") is not None else None,
+            "messages": [MemoryMessageInput.from_dict(_item) for _item in obj["messages"]] if obj.get("messages") is not None else None,
             "metadata": obj.get("metadata"),
             "persona_extraction_overrides": PersonaExtractionConfig.from_dict(obj["persona_extraction_overrides"]) if obj.get("persona_extraction_overrides") is not None else None,
             "relative_standing": RelativeStandingConfig.from_dict(obj["relative_standing"]) if obj.get("relative_standing") is not None else None,
-            "scope": MemoryScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None
+            "scope": MemoryCreateScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None
         })
         return _obj
 

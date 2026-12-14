@@ -21,7 +21,8 @@ import java.util.Map;
 import java.util.HashMap;
 import ai.smritea.sdk._internal.autogen.model.EntityExtractionOverrides;
 import ai.smritea.sdk._internal.autogen.model.FactExtractionOverrides;
-import ai.smritea.sdk._internal.autogen.model.MemoryScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryCreateScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryMessageInput;
 import ai.smritea.sdk._internal.autogen.model.PersonaExtractionConfig;
 import ai.smritea.sdk._internal.autogen.model.RelativeStandingConfig;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -29,7 +30,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
@@ -38,10 +41,9 @@ import ai.smritea.sdk._internal.autogen.ApiClient;
  * CreateMemoryRequest
  */
 @JsonPropertyOrder({
-  CreateMemoryRequest.JSON_PROPERTY_CONTENT,
   CreateMemoryRequest.JSON_PROPERTY_ENTITY_EXTRACTION_OVERRIDES,
-  CreateMemoryRequest.JSON_PROPERTY_EVENT_OCCURRED_AT,
   CreateMemoryRequest.JSON_PROPERTY_FACT_EXTRACTION_OVERRIDES,
+  CreateMemoryRequest.JSON_PROPERTY_MESSAGES,
   CreateMemoryRequest.JSON_PROPERTY_METADATA,
   CreateMemoryRequest.JSON_PROPERTY_PERSONA_EXTRACTION_OVERRIDES,
   CreateMemoryRequest.JSON_PROPERTY_RELATIVE_STANDING,
@@ -49,21 +51,17 @@ import ai.smritea.sdk._internal.autogen.ApiClient;
 })
 @javax.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.20.0")
 public class CreateMemoryRequest {
-  public static final String JSON_PROPERTY_CONTENT = "content";
-  @javax.annotation.Nonnull
-  private String content;
-
   public static final String JSON_PROPERTY_ENTITY_EXTRACTION_OVERRIDES = "entity_extraction_overrides";
   @javax.annotation.Nullable
   private EntityExtractionOverrides entityExtractionOverrides;
 
-  public static final String JSON_PROPERTY_EVENT_OCCURRED_AT = "event_occurred_at";
-  @javax.annotation.Nullable
-  private String eventOccurredAt;
-
   public static final String JSON_PROPERTY_FACT_EXTRACTION_OVERRIDES = "fact_extraction_overrides";
   @javax.annotation.Nullable
   private FactExtractionOverrides factExtractionOverrides;
+
+  public static final String JSON_PROPERTY_MESSAGES = "messages";
+  @javax.annotation.Nonnull
+  private List<MemoryMessageInput> messages = new ArrayList<>();
 
   public static final String JSON_PROPERTY_METADATA = "metadata";
   @javax.annotation.Nullable
@@ -78,35 +76,11 @@ public class CreateMemoryRequest {
   private RelativeStandingConfig relativeStanding;
 
   public static final String JSON_PROPERTY_SCOPE = "scope";
-  @javax.annotation.Nonnull
-  private MemoryScope scope;
+  @javax.annotation.Nullable
+  private MemoryCreateScope scope;
 
   public CreateMemoryRequest() { 
   }
-
-  public CreateMemoryRequest content(@javax.annotation.Nonnull String content) {
-    this.content = content;
-    return this;
-  }
-
-  /**
-   * Content is the memory content (required, min 1 char)
-   * @return content
-   */
-  @javax.annotation.Nonnull
-  @JsonProperty(value = JSON_PROPERTY_CONTENT, required = true)
-  @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public String getContent() {
-    return content;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_CONTENT, required = true)
-  @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public void setContent(@javax.annotation.Nonnull String content) {
-    this.content = content;
-  }
-
 
   public CreateMemoryRequest entityExtractionOverrides(@javax.annotation.Nullable EntityExtractionOverrides entityExtractionOverrides) {
     this.entityExtractionOverrides = entityExtractionOverrides;
@@ -132,30 +106,6 @@ public class CreateMemoryRequest {
   }
 
 
-  public CreateMemoryRequest eventOccurredAt(@javax.annotation.Nullable String eventOccurredAt) {
-    this.eventOccurredAt = eventOccurredAt;
-    return this;
-  }
-
-  /**
-   * EventOccurredAt is when the content happened or was written (optional). Relative words in the content, such as \&quot;yesterday\&quot; or \&quot;last year\&quot;, are resolved from this time. When an extracted fact states no date of its own, active_from of the stored memory is set to this time. When omitted, relative words are resolved from the server&#39;s current time and active_from stays empty for such a fact. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026, 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
-   * @return eventOccurredAt
-   */
-  @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_EVENT_OCCURRED_AT, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getEventOccurredAt() {
-    return eventOccurredAt;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_EVENT_OCCURRED_AT, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setEventOccurredAt(@javax.annotation.Nullable String eventOccurredAt) {
-    this.eventOccurredAt = eventOccurredAt;
-  }
-
-
   public CreateMemoryRequest factExtractionOverrides(@javax.annotation.Nullable FactExtractionOverrides factExtractionOverrides) {
     this.factExtractionOverrides = factExtractionOverrides;
     return this;
@@ -177,6 +127,38 @@ public class CreateMemoryRequest {
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
   public void setFactExtractionOverrides(@javax.annotation.Nullable FactExtractionOverrides factExtractionOverrides) {
     this.factExtractionOverrides = factExtractionOverrides;
+  }
+
+
+  public CreateMemoryRequest messages(@javax.annotation.Nonnull List<MemoryMessageInput> messages) {
+    this.messages = messages;
+    return this;
+  }
+
+  public CreateMemoryRequest addMessagesItem(MemoryMessageInput messagesItem) {
+    if (this.messages == null) {
+      this.messages = new ArrayList<>();
+    }
+    this.messages.add(messagesItem);
+    return this;
+  }
+
+  /**
+   * Messages are the conversation messages to ingest, in order (at least one).
+   * @return messages
+   */
+  @javax.annotation.Nonnull
+  @JsonProperty(value = JSON_PROPERTY_MESSAGES, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public List<MemoryMessageInput> getMessages() {
+    return messages;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_MESSAGES, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setMessages(@javax.annotation.Nonnull List<MemoryMessageInput> messages) {
+    this.messages = messages;
   }
 
 
@@ -252,26 +234,26 @@ public class CreateMemoryRequest {
   }
 
 
-  public CreateMemoryRequest scope(@javax.annotation.Nonnull MemoryScope scope) {
+  public CreateMemoryRequest scope(@javax.annotation.Nullable MemoryCreateScope scope) {
     this.scope = scope;
     return this;
   }
 
   /**
-   * Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage).
+   * Scope is the request scope: the optional document identifier of the conversation&#39;s document.
    * @return scope
    */
-  @javax.annotation.Nonnull
-  @JsonProperty(value = JSON_PROPERTY_SCOPE, required = true)
-  @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public MemoryScope getScope() {
+  @javax.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_SCOPE, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public MemoryCreateScope getScope() {
     return scope;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_SCOPE, required = true)
-  @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public void setScope(@javax.annotation.Nonnull MemoryScope scope) {
+  @JsonProperty(value = JSON_PROPERTY_SCOPE, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setScope(@javax.annotation.Nullable MemoryCreateScope scope) {
     this.scope = scope;
   }
 
@@ -288,10 +270,9 @@ public class CreateMemoryRequest {
       return false;
     }
     CreateMemoryRequest createMemoryRequest = (CreateMemoryRequest) o;
-    return Objects.equals(this.content, createMemoryRequest.content) &&
-        Objects.equals(this.entityExtractionOverrides, createMemoryRequest.entityExtractionOverrides) &&
-        Objects.equals(this.eventOccurredAt, createMemoryRequest.eventOccurredAt) &&
+    return Objects.equals(this.entityExtractionOverrides, createMemoryRequest.entityExtractionOverrides) &&
         Objects.equals(this.factExtractionOverrides, createMemoryRequest.factExtractionOverrides) &&
+        Objects.equals(this.messages, createMemoryRequest.messages) &&
         Objects.equals(this.metadata, createMemoryRequest.metadata) &&
         Objects.equals(this.personaExtractionOverrides, createMemoryRequest.personaExtractionOverrides) &&
         Objects.equals(this.relativeStanding, createMemoryRequest.relativeStanding) &&
@@ -300,17 +281,16 @@ public class CreateMemoryRequest {
 
   @Override
   public int hashCode() {
-    return Objects.hash(content, entityExtractionOverrides, eventOccurredAt, factExtractionOverrides, metadata, personaExtractionOverrides, relativeStanding, scope);
+    return Objects.hash(entityExtractionOverrides, factExtractionOverrides, messages, metadata, personaExtractionOverrides, relativeStanding, scope);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class CreateMemoryRequest {\n");
-    sb.append("    content: ").append(toIndentedString(content)).append("\n");
     sb.append("    entityExtractionOverrides: ").append(toIndentedString(entityExtractionOverrides)).append("\n");
-    sb.append("    eventOccurredAt: ").append(toIndentedString(eventOccurredAt)).append("\n");
     sb.append("    factExtractionOverrides: ").append(toIndentedString(factExtractionOverrides)).append("\n");
+    sb.append("    messages: ").append(toIndentedString(messages)).append("\n");
     sb.append("    metadata: ").append(toIndentedString(metadata)).append("\n");
     sb.append("    personaExtractionOverrides: ").append(toIndentedString(personaExtractionOverrides)).append("\n");
     sb.append("    relativeStanding: ").append(toIndentedString(relativeStanding)).append("\n");
@@ -362,24 +342,24 @@ public class CreateMemoryRequest {
 
     StringJoiner joiner = new StringJoiner("&");
 
-    // add `content` to the URL query string
-    if (getContent() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%scontent%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getContent()))));
-    }
-
     // add `entity_extraction_overrides` to the URL query string
     if (getEntityExtractionOverrides() != null) {
       joiner.add(getEntityExtractionOverrides().toUrlQueryString(prefix + "entity_extraction_overrides" + suffix));
     }
 
-    // add `event_occurred_at` to the URL query string
-    if (getEventOccurredAt() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sevent_occurred_at%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getEventOccurredAt()))));
-    }
-
     // add `fact_extraction_overrides` to the URL query string
     if (getFactExtractionOverrides() != null) {
       joiner.add(getFactExtractionOverrides().toUrlQueryString(prefix + "fact_extraction_overrides" + suffix));
+    }
+
+    // add `messages` to the URL query string
+    if (getMessages() != null) {
+      for (int i = 0; i < getMessages().size(); i++) {
+        if (getMessages().get(i) != null) {
+          joiner.add(getMessages().get(i).toUrlQueryString(String.format(java.util.Locale.ROOT, "%smessages%s%s", prefix, suffix,
+          "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix))));
+        }
+      }
     }
 
     // add `metadata` to the URL query string

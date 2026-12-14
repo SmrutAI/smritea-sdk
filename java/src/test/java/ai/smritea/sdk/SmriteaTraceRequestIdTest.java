@@ -3,8 +3,8 @@ package ai.smritea.sdk;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
-import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.DocumentCreateResponse;
+import ai.smritea.sdk._internal.autogen.model.DocumentView;
 import ai.smritea.sdk.errors.SmriteaError;
 import ai.smritea.sdk.errors.SmriteaTooManyRequestsError;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @WireMockTest
 class SmriteaTraceRequestIdTest {
 
-  private static final String ADD_PATH = "/api/v1/sdk/memories";
+  private static final String ADD_PATH = "/api/v1/sdk/documents";
   private static final String INVALID_TRACE_ID_MESSAGE =
       "trace_id must be 8-100 characters of A-Z, a-z, 0-9, dot, underscore, colon or hyphen";
   private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -37,14 +37,13 @@ class SmriteaTraceRequestIdTest {
         "abcdefg", "a".repeat(101), "abc defgh", "", "abcdefgh\n", "abcdefgh\0", "abcdefgé");
   }
 
-  private static String memCreateJson(String id, String content) {
-    CreateMemoryResponse resp =
-        new CreateMemoryResponse()
-            .addMemoriesItem(new MemoryResponse().id(id).content(content).appId("app-test"));
+  private static String docCreateJson(String documentId) {
+    DocumentCreateResponse resp =
+        new DocumentCreateResponse().document(new DocumentView().documentId(documentId));
     try {
       return MAPPER.writeValueAsString(resp);
     } catch (Exception e) {
-      throw new RuntimeException("memCreateJson failed", e);
+      throw new RuntimeException("docCreateJson failed", e);
     }
   }
 
@@ -64,7 +63,7 @@ class SmriteaTraceRequestIdTest {
   @ParameterizedTest(name = "valid trace id #{index}")
   @MethodSource("validTraceIds")
   void testTraceId_ValidValueSentAsHeader(String traceId, WireMockRuntimeInfo wm) {
-    stubFor(post(ADD_PATH).willReturn(okJson(memCreateJson("mem-trace", "content"))));
+    stubFor(post(ADD_PATH).willReturn(okJson(docCreateJson("doc-trace"))));
 
     clientFor(wm, traceId).add("x", null);
 
@@ -74,7 +73,7 @@ class SmriteaTraceRequestIdTest {
   @ParameterizedTest(name = "null trace id sends no header")
   @NullSource
   void testTraceId_NullSendsNoHeader(String traceId, WireMockRuntimeInfo wm) {
-    stubFor(post(ADD_PATH).willReturn(okJson(memCreateJson("mem-null", "content"))));
+    stubFor(post(ADD_PATH).willReturn(okJson(docCreateJson("doc-null"))));
 
     clientFor(wm, traceId).add("x", null);
 

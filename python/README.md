@@ -20,7 +20,8 @@ generated:
 | [Quickstart](#quickstart) | Quickstart |
 | [Constructor](#constructor) | Constructor |
 | [Methods](#methods) | Methods |
-| [MemoryScope](#memoryscope) | Actor and conversation context passed as `scope=` |
+| [Input types](#input-types) | `Message`, `SearchScope`, `RelativeStanding` and `Decay` |
+| [Instant strings](#instant-strings) | The text form of every time field |
 | [Error handling](#error-handling) | Error handling |
 | [`Memory` type reference](#memory-type-reference) | Memory type reference |
 
@@ -57,20 +58,26 @@ export SMRITEA_APP_ID="app_..."
 
 ```python
 import os
-from smritea import MemoryScope, SmriteaClient
+from smritea import Message, SmriteaClient
 
 client = SmriteaClient(
     api_key=os.environ["SMRITEA_API_KEY"],
     app_id=os.environ["SMRITEA_APP_ID"],
 )
 
-alice = MemoryScope(actor_id="alice", actor_type="user")
+# Store a document
+client.add("Alice is a vegetarian and loves hiking")
 
-# Store something about a user
-client.add("Alice is a vegetarian and loves hiking", scope=alice)
+# Store a conversation
+client.add_conversation(
+    [
+        Message(actor_id="alice", actor_type="user", content="I switched to a vegan diet last week"),
+        Message(actor_id="bot-1", actor_type="agent", content="Noted, I will suggest vegan recipes"),
+    ]
+)
 
 # Retrieve it later in a different session
-results = client.search("What are Alice's food preferences?", scope=alice)
+results = client.search("What are Alice's food preferences?")
 for r in results:
     if r.memory:
         print(f"{r.score:.2f}  {r.memory.content}")
@@ -119,42 +126,84 @@ client = SmriteaClient(
 
 ## Methods
 
-### `add` — Store a memory
+### `add` — Store a document
 
 ```python
-from smritea import MemoryScope
+from smritea import Decay, RelativeStanding
 
 result = client.add(
-    "User prefers concise replies",
-    scope=MemoryScope(
-        actor_id="alice",           # explicit actor ID
-        actor_type="user",          # "user" | "agent" | "system"
-        conversation_id="conv_123", # optional
+    "Meeting notes: the team agreed to ship the beta on Friday.",
+    document_identifier="notes-2026-05-20",  # optional
+    metadata={"source": "wiki"},              # optional
+    relative_standing=RelativeStanding(       # optional
+        importance=0.8,
+        decay=Decay(function="exponential", rate_per_day=0.05),
     ),
-    metadata={"source": "chat"},    # optional
+)
+print(result.document.document_id)  # doc_...
+print(result.document.state)
+```
+
+Returns a `DocumentCreationResult`. Its `document` field holds `document_id`, `document_identifier`,
+`kind`, `state`, `content_omitted` and `storage_url`.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `content` | required | Document text |
+| `document_identifier` | `None` | Your own identifier for the document. When omitted, the service generates one. |
+| `metadata` | `None` | Arbitrary key-value dict; values must be strings, integers or floats |
+| `relative_standing` | `None` | `RelativeStanding` object with `importance` and `decay`. See [Input types](#input-types). |
+
+---
+
+### `add_conversation` — Store a conversation
+
+```python
+from smritea import Message
+
+result = client.add_conversation(
+    [
+        Message(
+            actor_id="alice",                      # required, 1-64 characters
+            actor_type="user",                     # required: "user" | "agent" | "system"
+            content="I moved to Berlin last month",  # required
+            actor_name="Alice Smith",              # optional
+            event_occurred_at="2026-05-20T18:05:00Z",  # optional, RFC 3339
+        ),
+        Message(actor_id="bot-1", actor_type="agent", content="Welcome to Berlin!"),
+    ],
+    document_identifier="chat-42",  # optional
+    metadata={"channel": "chat"},   # optional
 )
 for memory in result.memories or []:
     print(memory.id)  # mem_...
 ```
 
+Returns a `MemoryCreationResult` with all memories created from the extracted facts
+(`result.memories`), plus `facts_extracted`, `skipped_count` and `updated_count`.
+
 | Parameter | Default | Description |
 |---|---|---|
-| `content` | required | Memory text |
-| `scope` | `None` | `MemoryScope` object carrying the actor and conversation context. Its fields are listed in [MemoryScope](#memoryscope). `add()` sends all of them. |
+| `messages` | required | Non-empty list of `Message` objects, in conversation order. An empty list raises `SmriteaBadRequestError` before any request is sent. See [Input types](#input-types). |
+| `document_identifier` | `None` | Your own identifier for the conversation's document |
 | `metadata` | `None` | Arbitrary key-value dict; values must be strings, integers or floats |
-| `event_occurred_at` | `None` | Instant string of when the content happened (see [Instant strings](#instant-strings)), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. A fact with no date of its own gets it as `active_from`. When omitted, relative words resolve from the server's current time and `active_from` stays empty for such a fact. |
-| `relative_standing` | `None` | `RelativeStanding` object with `importance` and `decay`. See [RelativeStanding](#relativestanding). |
+| `relative_standing` | `None` | `RelativeStanding` object with `importance` and `decay`. See [Input types](#input-types). |
+
+The time of each message is set per message, with `Message.event_occurred_at` (see
+[Instant strings](#instant-strings)). Relative words such as "yesterday" resolve from it. A fact with
+no date of its own gets it as `active_from`. When it is omitted, relative words resolve from the
+server's current time and `active_from` stays empty for such a fact.
 
 ---
 
 ### `search` — Semantic search
 
 ```python
-from smritea import MemoryScope
+from smritea import SearchScope
 
 results = client.search(
     "dietary restrictions",
-    scope=MemoryScope(actor_id="alice", actor_type="user"),
+    scope=SearchScope(source_type="conversation"),
     limit=5,
 )
 for r in results:
@@ -167,7 +216,7 @@ Results are ordered by relevance (descending). Each result exposes `score` (0.0�
 | Parameter | Default | Description |
 |---|---|---|
 | `query` | required | Search text |
-| `scope` | `None` | `MemoryScope` object. `search()` uses `actor_id`, `actor_type`, `conversation_id`, `participant_ids` and `source_type` as filters; `actor_name` is not sent. See [MemoryScope](#memoryscope). |
+| `scope` | `None` | `SearchScope` object that restricts results to one document (`document_id`) or one source type (`source_type`). See [Input types](#input-types). |
 | `speaker_actor_id` | `None` | Identifies who is asking. It never filters results; it is used for query augmentation and audit. Max 64 characters. |
 | `limit` | app default | Number of results. Must not exceed the server's `top_n_max` (default 20). Omit to use the app's `top_n`. |
 | `graph_depth` | `None` | Graph traversal depth override, 1–5 |
@@ -205,28 +254,65 @@ client.delete("mem_abc123")
 > Use `search()` with a broad query as a workaround:
 
 ```python
-from smritea import MemoryScope
-
-results = client.search("", scope=MemoryScope(actor_id="alice", actor_type="user"), limit=20)
+results = client.search("", limit=20)
 ```
 
 `limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
 
 ---
 
-## MemoryScope
+## Input types
 
-`MemoryScope` groups the actor and conversation context passed as `scope=` to `add()` and `search()`.
-Every field is optional. Import it with `from smritea import MemoryScope`.
+Import them from `smritea`, for example `from smritea import Message, SearchScope`.
+
+**`Message`** — one message of a conversation, passed in the list given to `add_conversation()`.
 
 | Field | Type | Description |
 |---|---|---|
-| `actor_id` | str \| None | Actor identifier, max 64 characters. Set together with `actor_type`. |
-| `actor_type` | str \| None | `"user"` \| `"agent"` \| `"system"`. Set together with `actor_id`. |
-| `actor_name` | str \| None | Display name, max 255 characters. `add()` sends it; `search()` does not. |
-| `conversation_id` | str \| None | Conversation thread, max 64 characters. Cannot be combined with `participant_ids`: a search that sets both is rejected with HTTP 400. |
-| `source_type` | str \| None | `"conversation"` \| `"document"` \| `"api"`. Both `add()` and `search()` send it. Defaults to `"api"` when omitted. |
-| `participant_ids` | list[str] \| None | Finds memories from conversations in which **all** listed actors took part. One ID selects every conversation that actor took part in. Each ID is 1–64 characters. Cannot be combined with `conversation_id`. Used by `search()`; `add()` also sends it. |
+| `actor_id` | str | Required. Speaker identifier, 1–64 characters. |
+| `actor_type` | str | Required. `"user"` \| `"agent"` \| `"system"`. |
+| `content` | str | Required. Message text. |
+| `actor_name` | str \| None | Display name of the speaker, max 255 characters. |
+| `event_occurred_at` | str \| None | Instant string (see [Instant strings](#instant-strings)), for example `2026-05-20T18:05:00Z`, of when the message happened. Used to resolve relative expressions such as "yesterday". Defaults to now. |
+
+**`SearchScope`** — filters passed as `scope=` to `search()`. Every field is optional.
+
+| Field | Type | Description |
+|---|---|---|
+| `document_id` | str \| None | Restrict results to the memories of one document, max 64 characters. |
+| `source_type` | str \| None | `"conversation"` \| `"document"` \| `"api"`. Restrict results by how the memories were created. |
+
+**`RelativeStanding`** — importance and temporal decay of the stored content, passed as `relative_standing=` to `add()` and `add_conversation()`. Every field is optional.
+
+| Field | Type | Description |
+|---|---|---|
+| `importance` | float \| None | 0.0–1.0. Higher ranks higher in search. Server default: 1.0. |
+| `decay` | `Decay` \| None | How the relevance of the content fades with age. When omitted, the app decay applies, else the system decay. |
+
+```python
+from smritea import Decay, RelativeStanding
+
+client.add(
+    "The Q3 launch is on 2026-09-01",
+    relative_standing=RelativeStanding(
+        importance=0.8,
+        decay=Decay(function="exponential", rate_per_day=0.05),
+    ),
+)
+```
+
+**`Decay`** — holds the curve shape and exactly the one parameter that belongs to it. Every other
+parameter must stay `None`, and the parameter must be greater than 0.
+
+| `function` | Parameter to set | Weight at age `age_days` |
+|---|---|---|
+| `"none"` | none | no decay |
+| `"exponential"` | `rate_per_day` (> 0) | `e^(-rate_per_day * age_days)` |
+| `"linear"` | `zero_after_days` (> 0) | `max(0, 1 - age_days / zero_after_days)` |
+| `"gaussian"` | `scale_days` (> 0) | `e^(-(age_days / scale_days)^2)` |
+
+A missing parameter, a parameter of another function, or a value that is not greater than 0 raises
+`pydantic.ValidationError` (a `ValueError`) when you build the `Decay`, before any request is sent.
 
 ---
 
@@ -245,48 +331,11 @@ Instant: RFC 3339, UTC, suffix `Z`, whole seconds, for example `2026-06-01T00:00
 
 ---
 
-## RelativeStanding
-
-`RelativeStanding` sets the importance and the temporal decay of a memory. Pass it as
-`relative_standing=` to `add()`. Import it with `from smritea import RelativeStanding, Decay`.
-
-```python
-from smritea import Decay, RelativeStanding
-
-client.add(
-    "The Q3 launch is on 2026-09-01",
-    relative_standing=RelativeStanding(
-        importance=0.8,
-        decay=Decay(function="exponential", rate_per_day=0.05),
-    ),
-)
-```
-
-| Field | Type | Description |
-|---|---|---|
-| `importance` | float \| None | 0.0–1.0. Higher ranks higher in search. Server default: 1.0. |
-| `decay` | `Decay` \| None | Temporal decay. When omitted, the app decay applies, else the system decay. |
-
-`Decay` holds the curve shape and exactly the one parameter that belongs to it. Every other
-parameter must stay `None`.
-
-| `function` | Parameter to set | Weight at age `age_days` |
-|---|---|---|
-| `"exponential"` | `rate_per_day` (> 0) | `e^(-rate_per_day * age_days)` |
-| `"linear"` | `zero_after_days` (> 0) | `max(0, 1 - age_days / zero_after_days)` |
-| `"gaussian"` | `scale_days` (> 0) | `e^(-(age_days / scale_days)^2)` |
-| `"none"` | none | no decay |
-
-A missing parameter, a parameter of another function, or a value that is not greater than 0 raises
-`pydantic.ValidationError` (a `ValueError`) when you build the `Decay`, before any request is sent.
-
----
-
 ## Error handling
 
 ```python
 from smritea import (
-    MemoryScope,
+    SearchScope,
     SmriteaClient,
     SmriteaUnauthorizedError,
     SmriteaNotFoundError,
@@ -297,7 +346,7 @@ from smritea import (
 )
 
 try:
-    results = client.search("preferences", scope=MemoryScope(actor_id="alice", actor_type="user"))
+    results = client.search("preferences", scope=SearchScope(source_type="conversation"))
 except SmriteaUnauthorizedError:
     print("Check your API key")
 except SmriteaTooManyRequestsError as e:
@@ -347,9 +396,9 @@ except SmriteaError as e:
 | `id` | str | Memory ID (`mem_...`) |
 | `app_id` | str | App this memory belongs to |
 | `content` | str | Memory text |
-| `scope` | object \| None | Actor and conversation context. Its parameters are listed in the [scope parameters table](#memoryscope). |
+| `scope` | object \| None | Origin of the memory: `actor_id`, `actor_type` and `actor_name` of its speaker, plus `document_id` and `source_type`. |
 | `metadata` | dict \| None | Arbitrary key-value pairs |
-| `relative_standing` | object \| None | Importance and temporal decay configuration. See [RelativeStanding](#relativestanding). |
+| `relative_standing` | object \| None | Importance and temporal decay configuration. See [Input types](#input-types). |
 | `active_from` | str \| None | Instant string: start of the Validity window; `None` is a Timeless start. See [Instant strings](#instant-strings). |
 | `active_to` | str \| None | Instant string: end of the Validity window; `None` means still valid. |
 | `created_at` | str | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |

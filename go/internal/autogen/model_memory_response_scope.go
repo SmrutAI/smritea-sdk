@@ -15,39 +15,42 @@ import (
 	"encoding/json"
 )
 
-// checks if the MemoryScope type satisfies the MappedNullable interface at compile time
-var _ MappedNullable = &MemoryScope{}
+// checks if the MemoryResponseScope type satisfies the MappedNullable interface at compile time
+var _ MappedNullable = &MemoryResponseScope{}
 
-// MemoryScope struct for MemoryScope
-type MemoryScope struct {
+// MemoryResponseScope struct for MemoryResponseScope
+type MemoryResponseScope struct {
+	// ActorID is the speaker's identifier.
 	ActorId *string `json:"actor_id,omitempty"`
+	// ActorName is the speaker's display name.
 	ActorName *string `json:"actor_name,omitempty"`
+	// ActorType is the speaker's type: user, agent or system.
 	ActorType *string `json:"actor_type,omitempty"`
-	ConversationId *string `json:"conversation_id,omitempty"`
-	// ParticipantIDs selects conversations by the actors that took part in them. One ID selects every conversation that actor took part in. Several IDs select conversations where ALL of them took part (AND semantics). Duplicate IDs are ignored. null and [] mean the same as not sent. Cannot be combined with a non-empty ConversationID (search is rejected with 400 VALIDATION_FAILED). Ignored by add (not stored).
-	ParticipantIds []string `json:"participant_ids,omitempty"`
+	// DocumentID is the document the memory belongs to, when it has one.
+	DocumentId *string `json:"document_id,omitempty"`
+	// SourceType is how the memory was created: conversation, document or api.
 	SourceType *string `json:"source_type,omitempty"`
 }
 
-// NewMemoryScope instantiates a new MemoryScope object
+// NewMemoryResponseScope instantiates a new MemoryResponseScope object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewMemoryScope() *MemoryScope {
-	this := MemoryScope{}
+func NewMemoryResponseScope() *MemoryResponseScope {
+	this := MemoryResponseScope{}
 	return &this
 }
 
-// NewMemoryScopeWithDefaults instantiates a new MemoryScope object
+// NewMemoryResponseScopeWithDefaults instantiates a new MemoryResponseScope object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewMemoryScopeWithDefaults() *MemoryScope {
-	this := MemoryScope{}
+func NewMemoryResponseScopeWithDefaults() *MemoryResponseScope {
+	this := MemoryResponseScope{}
 	return &this
 }
 
 // GetActorId returns the ActorId field value if set, zero value otherwise.
-func (o *MemoryScope) GetActorId() string {
+func (o *MemoryResponseScope) GetActorId() string {
 	if o == nil || IsNil(o.ActorId) {
 		var ret string
 		return ret
@@ -57,7 +60,7 @@ func (o *MemoryScope) GetActorId() string {
 
 // GetActorIdOk returns a tuple with the ActorId field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MemoryScope) GetActorIdOk() (*string, bool) {
+func (o *MemoryResponseScope) GetActorIdOk() (*string, bool) {
 	if o == nil || IsNil(o.ActorId) {
 		return nil, false
 	}
@@ -65,7 +68,7 @@ func (o *MemoryScope) GetActorIdOk() (*string, bool) {
 }
 
 // HasActorId returns a boolean if a field has been set.
-func (o *MemoryScope) HasActorId() bool {
+func (o *MemoryResponseScope) HasActorId() bool {
 	if o != nil && !IsNil(o.ActorId) {
 		return true
 	}
@@ -74,12 +77,12 @@ func (o *MemoryScope) HasActorId() bool {
 }
 
 // SetActorId gets a reference to the given string and assigns it to the ActorId field.
-func (o *MemoryScope) SetActorId(v string) {
+func (o *MemoryResponseScope) SetActorId(v string) {
 	o.ActorId = &v
 }
 
 // GetActorName returns the ActorName field value if set, zero value otherwise.
-func (o *MemoryScope) GetActorName() string {
+func (o *MemoryResponseScope) GetActorName() string {
 	if o == nil || IsNil(o.ActorName) {
 		var ret string
 		return ret
@@ -89,7 +92,7 @@ func (o *MemoryScope) GetActorName() string {
 
 // GetActorNameOk returns a tuple with the ActorName field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MemoryScope) GetActorNameOk() (*string, bool) {
+func (o *MemoryResponseScope) GetActorNameOk() (*string, bool) {
 	if o == nil || IsNil(o.ActorName) {
 		return nil, false
 	}
@@ -97,7 +100,7 @@ func (o *MemoryScope) GetActorNameOk() (*string, bool) {
 }
 
 // HasActorName returns a boolean if a field has been set.
-func (o *MemoryScope) HasActorName() bool {
+func (o *MemoryResponseScope) HasActorName() bool {
 	if o != nil && !IsNil(o.ActorName) {
 		return true
 	}
@@ -106,12 +109,12 @@ func (o *MemoryScope) HasActorName() bool {
 }
 
 // SetActorName gets a reference to the given string and assigns it to the ActorName field.
-func (o *MemoryScope) SetActorName(v string) {
+func (o *MemoryResponseScope) SetActorName(v string) {
 	o.ActorName = &v
 }
 
 // GetActorType returns the ActorType field value if set, zero value otherwise.
-func (o *MemoryScope) GetActorType() string {
+func (o *MemoryResponseScope) GetActorType() string {
 	if o == nil || IsNil(o.ActorType) {
 		var ret string
 		return ret
@@ -121,7 +124,7 @@ func (o *MemoryScope) GetActorType() string {
 
 // GetActorTypeOk returns a tuple with the ActorType field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MemoryScope) GetActorTypeOk() (*string, bool) {
+func (o *MemoryResponseScope) GetActorTypeOk() (*string, bool) {
 	if o == nil || IsNil(o.ActorType) {
 		return nil, false
 	}
@@ -129,7 +132,7 @@ func (o *MemoryScope) GetActorTypeOk() (*string, bool) {
 }
 
 // HasActorType returns a boolean if a field has been set.
-func (o *MemoryScope) HasActorType() bool {
+func (o *MemoryResponseScope) HasActorType() bool {
 	if o != nil && !IsNil(o.ActorType) {
 		return true
 	}
@@ -138,76 +141,44 @@ func (o *MemoryScope) HasActorType() bool {
 }
 
 // SetActorType gets a reference to the given string and assigns it to the ActorType field.
-func (o *MemoryScope) SetActorType(v string) {
+func (o *MemoryResponseScope) SetActorType(v string) {
 	o.ActorType = &v
 }
 
-// GetConversationId returns the ConversationId field value if set, zero value otherwise.
-func (o *MemoryScope) GetConversationId() string {
-	if o == nil || IsNil(o.ConversationId) {
+// GetDocumentId returns the DocumentId field value if set, zero value otherwise.
+func (o *MemoryResponseScope) GetDocumentId() string {
+	if o == nil || IsNil(o.DocumentId) {
 		var ret string
 		return ret
 	}
-	return *o.ConversationId
+	return *o.DocumentId
 }
 
-// GetConversationIdOk returns a tuple with the ConversationId field value if set, nil otherwise
+// GetDocumentIdOk returns a tuple with the DocumentId field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MemoryScope) GetConversationIdOk() (*string, bool) {
-	if o == nil || IsNil(o.ConversationId) {
+func (o *MemoryResponseScope) GetDocumentIdOk() (*string, bool) {
+	if o == nil || IsNil(o.DocumentId) {
 		return nil, false
 	}
-	return o.ConversationId, true
+	return o.DocumentId, true
 }
 
-// HasConversationId returns a boolean if a field has been set.
-func (o *MemoryScope) HasConversationId() bool {
-	if o != nil && !IsNil(o.ConversationId) {
+// HasDocumentId returns a boolean if a field has been set.
+func (o *MemoryResponseScope) HasDocumentId() bool {
+	if o != nil && !IsNil(o.DocumentId) {
 		return true
 	}
 
 	return false
 }
 
-// SetConversationId gets a reference to the given string and assigns it to the ConversationId field.
-func (o *MemoryScope) SetConversationId(v string) {
-	o.ConversationId = &v
-}
-
-// GetParticipantIds returns the ParticipantIds field value if set, zero value otherwise.
-func (o *MemoryScope) GetParticipantIds() []string {
-	if o == nil || IsNil(o.ParticipantIds) {
-		var ret []string
-		return ret
-	}
-	return o.ParticipantIds
-}
-
-// GetParticipantIdsOk returns a tuple with the ParticipantIds field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *MemoryScope) GetParticipantIdsOk() ([]string, bool) {
-	if o == nil || IsNil(o.ParticipantIds) {
-		return nil, false
-	}
-	return o.ParticipantIds, true
-}
-
-// HasParticipantIds returns a boolean if a field has been set.
-func (o *MemoryScope) HasParticipantIds() bool {
-	if o != nil && !IsNil(o.ParticipantIds) {
-		return true
-	}
-
-	return false
-}
-
-// SetParticipantIds gets a reference to the given []string and assigns it to the ParticipantIds field.
-func (o *MemoryScope) SetParticipantIds(v []string) {
-	o.ParticipantIds = v
+// SetDocumentId gets a reference to the given string and assigns it to the DocumentId field.
+func (o *MemoryResponseScope) SetDocumentId(v string) {
+	o.DocumentId = &v
 }
 
 // GetSourceType returns the SourceType field value if set, zero value otherwise.
-func (o *MemoryScope) GetSourceType() string {
+func (o *MemoryResponseScope) GetSourceType() string {
 	if o == nil || IsNil(o.SourceType) {
 		var ret string
 		return ret
@@ -217,7 +188,7 @@ func (o *MemoryScope) GetSourceType() string {
 
 // GetSourceTypeOk returns a tuple with the SourceType field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MemoryScope) GetSourceTypeOk() (*string, bool) {
+func (o *MemoryResponseScope) GetSourceTypeOk() (*string, bool) {
 	if o == nil || IsNil(o.SourceType) {
 		return nil, false
 	}
@@ -225,7 +196,7 @@ func (o *MemoryScope) GetSourceTypeOk() (*string, bool) {
 }
 
 // HasSourceType returns a boolean if a field has been set.
-func (o *MemoryScope) HasSourceType() bool {
+func (o *MemoryResponseScope) HasSourceType() bool {
 	if o != nil && !IsNil(o.SourceType) {
 		return true
 	}
@@ -234,11 +205,11 @@ func (o *MemoryScope) HasSourceType() bool {
 }
 
 // SetSourceType gets a reference to the given string and assigns it to the SourceType field.
-func (o *MemoryScope) SetSourceType(v string) {
+func (o *MemoryResponseScope) SetSourceType(v string) {
 	o.SourceType = &v
 }
 
-func (o MemoryScope) MarshalJSON() ([]byte, error) {
+func (o MemoryResponseScope) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
 		return []byte{}, err
@@ -246,7 +217,7 @@ func (o MemoryScope) MarshalJSON() ([]byte, error) {
 	return json.Marshal(toSerialize)
 }
 
-func (o MemoryScope) ToMap() (map[string]interface{}, error) {
+func (o MemoryResponseScope) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	if !IsNil(o.ActorId) {
 		toSerialize["actor_id"] = o.ActorId
@@ -257,11 +228,8 @@ func (o MemoryScope) ToMap() (map[string]interface{}, error) {
 	if !IsNil(o.ActorType) {
 		toSerialize["actor_type"] = o.ActorType
 	}
-	if !IsNil(o.ConversationId) {
-		toSerialize["conversation_id"] = o.ConversationId
-	}
-	if !IsNil(o.ParticipantIds) {
-		toSerialize["participant_ids"] = o.ParticipantIds
+	if !IsNil(o.DocumentId) {
+		toSerialize["document_id"] = o.DocumentId
 	}
 	if !IsNil(o.SourceType) {
 		toSerialize["source_type"] = o.SourceType
@@ -269,38 +237,38 @@ func (o MemoryScope) ToMap() (map[string]interface{}, error) {
 	return toSerialize, nil
 }
 
-type NullableMemoryScope struct {
-	value *MemoryScope
+type NullableMemoryResponseScope struct {
+	value *MemoryResponseScope
 	isSet bool
 }
 
-func (v NullableMemoryScope) Get() *MemoryScope {
+func (v NullableMemoryResponseScope) Get() *MemoryResponseScope {
 	return v.value
 }
 
-func (v *NullableMemoryScope) Set(val *MemoryScope) {
+func (v *NullableMemoryResponseScope) Set(val *MemoryResponseScope) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableMemoryScope) IsSet() bool {
+func (v NullableMemoryResponseScope) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableMemoryScope) Unset() {
+func (v *NullableMemoryResponseScope) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableMemoryScope(val *MemoryScope) *NullableMemoryScope {
-	return &NullableMemoryScope{value: val, isSet: true}
+func NewNullableMemoryResponseScope(val *MemoryResponseScope) *NullableMemoryResponseScope {
+	return &NullableMemoryResponseScope{value: val, isSet: true}
 }
 
-func (v NullableMemoryScope) MarshalJSON() ([]byte, error) {
+func (v NullableMemoryResponseScope) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableMemoryScope) UnmarshalJSON(src []byte) error {
+func (v *NullableMemoryResponseScope) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }

@@ -34,8 +34,8 @@ type SearchMemoryRequest struct {
 	Query string `json:"query"`
 	// RerankerType overrides the reranker for this request (optional). If nil, uses app config reranker. Only applies to deep_search method.
 	RerankerType *RerankerType `json:"reranker_type,omitempty"`
-	// Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \"no filter\" (searches across all).
-	Scope *MemoryScope `json:"scope,omitempty"`
+	// Scope groups document and source filtering fields. It carries no actor: request filters never select by actor. Zero-value fields mean \"no filter\" (searches across all).
+	Scope *MemoryFilterScope `json:"scope,omitempty"`
 	// SpeakerActorID identifies which actor is making this search request. It is NEVER used for filtering — it does not narrow, exclude, or bias which memories are returned. It exists purely for identification: audit logging, telemetry, and any future personalization/access-control hook that needs to know \"who is asking\" independent of \"which memories to include.\" That second concern (result filtering) is entirely owned by Scope below. Deliberately top-level, not nested inside Scope, so it can never be confused with — or accidentally coupled to — the filter fields. Optional: omit if the caller has no meaningful requester identity (e.g. an anonymous or system-initiated search).
 	SpeakerActorId *string `json:"speaker_actor_id,omitempty"`
 	// ToTime is the end of a range, inclusive. It returns memories whose Validity window overlaps the range [from_time, to_time]: memories that started on or before to_time. Use it alone for a range with no start. Cannot be combined with valid_at. When from_time is also sent, from_time must be on or before to_time. Send an Instant: UTC, whole seconds, YYYY-MM-DDTHH:MM:SSZ. The example 2026-06-30T23:59:59Z is the last second of 30 June 2026, UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
@@ -281,9 +281,9 @@ func (o *SearchMemoryRequest) SetRerankerType(v RerankerType) {
 }
 
 // GetScope returns the Scope field value if set, zero value otherwise.
-func (o *SearchMemoryRequest) GetScope() MemoryScope {
+func (o *SearchMemoryRequest) GetScope() MemoryFilterScope {
 	if o == nil || IsNil(o.Scope) {
-		var ret MemoryScope
+		var ret MemoryFilterScope
 		return ret
 	}
 	return *o.Scope
@@ -291,7 +291,7 @@ func (o *SearchMemoryRequest) GetScope() MemoryScope {
 
 // GetScopeOk returns a tuple with the Scope field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *SearchMemoryRequest) GetScopeOk() (*MemoryScope, bool) {
+func (o *SearchMemoryRequest) GetScopeOk() (*MemoryFilterScope, bool) {
 	if o == nil || IsNil(o.Scope) {
 		return nil, false
 	}
@@ -307,8 +307,8 @@ func (o *SearchMemoryRequest) HasScope() bool {
 	return false
 }
 
-// SetScope gets a reference to the given MemoryScope and assigns it to the Scope field.
-func (o *SearchMemoryRequest) SetScope(v MemoryScope) {
+// SetScope gets a reference to the given MemoryFilterScope and assigns it to the Scope field.
+func (o *SearchMemoryRequest) SetScope(v MemoryFilterScope) {
 	o.Scope = &v
 }
 

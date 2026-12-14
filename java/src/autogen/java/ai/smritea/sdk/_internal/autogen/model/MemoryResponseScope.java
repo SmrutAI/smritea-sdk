@@ -24,26 +24,23 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 import ai.smritea.sdk._internal.autogen.ApiClient;
 /**
- * MemoryScope
+ * MemoryResponseScope
  */
 @JsonPropertyOrder({
-  MemoryScope.JSON_PROPERTY_ACTOR_ID,
-  MemoryScope.JSON_PROPERTY_ACTOR_NAME,
-  MemoryScope.JSON_PROPERTY_ACTOR_TYPE,
-  MemoryScope.JSON_PROPERTY_CONVERSATION_ID,
-  MemoryScope.JSON_PROPERTY_PARTICIPANT_IDS,
-  MemoryScope.JSON_PROPERTY_SOURCE_TYPE
+  MemoryResponseScope.JSON_PROPERTY_ACTOR_ID,
+  MemoryResponseScope.JSON_PROPERTY_ACTOR_NAME,
+  MemoryResponseScope.JSON_PROPERTY_ACTOR_TYPE,
+  MemoryResponseScope.JSON_PROPERTY_DOCUMENT_ID,
+  MemoryResponseScope.JSON_PROPERTY_SOURCE_TYPE
 })
 @javax.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.20.0")
-public class MemoryScope {
+public class MemoryResponseScope {
   public static final String JSON_PROPERTY_ACTOR_ID = "actor_id";
   @javax.annotation.Nullable
   private String actorId;
@@ -52,106 +49,28 @@ public class MemoryScope {
   @javax.annotation.Nullable
   private String actorName;
 
-  /**
-   * Gets or Sets actorType
-   */
-  public enum ActorTypeEnum {
-    USER(String.valueOf("user")),
-    
-    AGENT(String.valueOf("agent")),
-    
-    SYSTEM(String.valueOf("system"));
-
-    private String value;
-
-    ActorTypeEnum(String value) {
-      this.value = value;
-    }
-
-    @JsonValue
-    public String getValue() {
-      return value;
-    }
-
-    @Override
-    public String toString() {
-      return String.valueOf(value);
-    }
-
-    @JsonCreator
-    public static ActorTypeEnum fromValue(String value) {
-      for (ActorTypeEnum b : ActorTypeEnum.values()) {
-        if (b.value.equals(value)) {
-          return b;
-        }
-      }
-      throw new IllegalArgumentException("Unexpected value '" + value + "'");
-    }
-  }
-
   public static final String JSON_PROPERTY_ACTOR_TYPE = "actor_type";
   @javax.annotation.Nullable
-  private ActorTypeEnum actorType;
+  private String actorType;
 
-  public static final String JSON_PROPERTY_CONVERSATION_ID = "conversation_id";
+  public static final String JSON_PROPERTY_DOCUMENT_ID = "document_id";
   @javax.annotation.Nullable
-  private String conversationId;
-
-  public static final String JSON_PROPERTY_PARTICIPANT_IDS = "participant_ids";
-  @javax.annotation.Nullable
-  private List<String> participantIds = new ArrayList<>();
-
-  /**
-   * Gets or Sets sourceType
-   */
-  public enum SourceTypeEnum {
-    CONVERSATION(String.valueOf("conversation")),
-    
-    DOCUMENT(String.valueOf("document")),
-    
-    API(String.valueOf("api"));
-
-    private String value;
-
-    SourceTypeEnum(String value) {
-      this.value = value;
-    }
-
-    @JsonValue
-    public String getValue() {
-      return value;
-    }
-
-    @Override
-    public String toString() {
-      return String.valueOf(value);
-    }
-
-    @JsonCreator
-    public static SourceTypeEnum fromValue(String value) {
-      for (SourceTypeEnum b : SourceTypeEnum.values()) {
-        if (b.value.equals(value)) {
-          return b;
-        }
-      }
-      throw new IllegalArgumentException("Unexpected value '" + value + "'");
-    }
-  }
+  private String documentId;
 
   public static final String JSON_PROPERTY_SOURCE_TYPE = "source_type";
   @javax.annotation.Nullable
-  private SourceTypeEnum sourceType;
+  private String sourceType;
 
-  public MemoryScope() { 
+  public MemoryResponseScope() { 
   }
 
-  public MemoryScope actorId(@javax.annotation.Nullable String actorId) {
+  public MemoryResponseScope actorId(@javax.annotation.Nullable String actorId) {
     this.actorId = actorId;
     return this;
   }
 
   /**
-   * Get actorId
+   * ActorID is the speaker&#39;s identifier.
    * @return actorId
    */
   @javax.annotation.Nullable
@@ -169,13 +88,13 @@ public class MemoryScope {
   }
 
 
-  public MemoryScope actorName(@javax.annotation.Nullable String actorName) {
+  public MemoryResponseScope actorName(@javax.annotation.Nullable String actorName) {
     this.actorName = actorName;
     return this;
   }
 
   /**
-   * Get actorName
+   * ActorName is the speaker&#39;s display name.
    * @return actorName
    */
   @javax.annotation.Nullable
@@ -193,112 +112,80 @@ public class MemoryScope {
   }
 
 
-  public MemoryScope actorType(@javax.annotation.Nullable ActorTypeEnum actorType) {
+  public MemoryResponseScope actorType(@javax.annotation.Nullable String actorType) {
     this.actorType = actorType;
     return this;
   }
 
   /**
-   * Get actorType
+   * ActorType is the speaker&#39;s type: user, agent or system.
    * @return actorType
    */
   @javax.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_ACTOR_TYPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public ActorTypeEnum getActorType() {
+  public String getActorType() {
     return actorType;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_ACTOR_TYPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setActorType(@javax.annotation.Nullable ActorTypeEnum actorType) {
+  public void setActorType(@javax.annotation.Nullable String actorType) {
     this.actorType = actorType;
   }
 
 
-  public MemoryScope conversationId(@javax.annotation.Nullable String conversationId) {
-    this.conversationId = conversationId;
+  public MemoryResponseScope documentId(@javax.annotation.Nullable String documentId) {
+    this.documentId = documentId;
     return this;
   }
 
   /**
-   * Get conversationId
-   * @return conversationId
+   * DocumentID is the document the memory belongs to, when it has one.
+   * @return documentId
    */
   @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_CONVERSATION_ID, required = false)
+  @JsonProperty(value = JSON_PROPERTY_DOCUMENT_ID, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getConversationId() {
-    return conversationId;
+  public String getDocumentId() {
+    return documentId;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_CONVERSATION_ID, required = false)
+  @JsonProperty(value = JSON_PROPERTY_DOCUMENT_ID, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setConversationId(@javax.annotation.Nullable String conversationId) {
-    this.conversationId = conversationId;
+  public void setDocumentId(@javax.annotation.Nullable String documentId) {
+    this.documentId = documentId;
   }
 
 
-  public MemoryScope participantIds(@javax.annotation.Nullable List<String> participantIds) {
-    this.participantIds = participantIds;
-    return this;
-  }
-
-  public MemoryScope addParticipantIdsItem(String participantIdsItem) {
-    if (this.participantIds == null) {
-      this.participantIds = new ArrayList<>();
-    }
-    this.participantIds.add(participantIdsItem);
-    return this;
-  }
-
-  /**
-   * ParticipantIDs selects conversations by the actors that took part in them. One ID selects every conversation that actor took part in. Several IDs select conversations where ALL of them took part (AND semantics). Duplicate IDs are ignored. null and [] mean the same as not sent. Cannot be combined with a non-empty ConversationID (search is rejected with 400 VALIDATION_FAILED). Ignored by add (not stored).
-   * @return participantIds
-   */
-  @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_PARTICIPANT_IDS, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public List<String> getParticipantIds() {
-    return participantIds;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_PARTICIPANT_IDS, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setParticipantIds(@javax.annotation.Nullable List<String> participantIds) {
-    this.participantIds = participantIds;
-  }
-
-
-  public MemoryScope sourceType(@javax.annotation.Nullable SourceTypeEnum sourceType) {
+  public MemoryResponseScope sourceType(@javax.annotation.Nullable String sourceType) {
     this.sourceType = sourceType;
     return this;
   }
 
   /**
-   * Get sourceType
+   * SourceType is how the memory was created: conversation, document or api.
    * @return sourceType
    */
   @javax.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_SOURCE_TYPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public SourceTypeEnum getSourceType() {
+  public String getSourceType() {
     return sourceType;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_SOURCE_TYPE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setSourceType(@javax.annotation.Nullable SourceTypeEnum sourceType) {
+  public void setSourceType(@javax.annotation.Nullable String sourceType) {
     this.sourceType = sourceType;
   }
 
 
   /**
-   * Return true if this MemoryScope object is equal to o.
+   * Return true if this MemoryResponseScope object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -308,29 +195,27 @@ public class MemoryScope {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    MemoryScope memoryScope = (MemoryScope) o;
-    return Objects.equals(this.actorId, memoryScope.actorId) &&
-        Objects.equals(this.actorName, memoryScope.actorName) &&
-        Objects.equals(this.actorType, memoryScope.actorType) &&
-        Objects.equals(this.conversationId, memoryScope.conversationId) &&
-        Objects.equals(this.participantIds, memoryScope.participantIds) &&
-        Objects.equals(this.sourceType, memoryScope.sourceType);
+    MemoryResponseScope memoryResponseScope = (MemoryResponseScope) o;
+    return Objects.equals(this.actorId, memoryResponseScope.actorId) &&
+        Objects.equals(this.actorName, memoryResponseScope.actorName) &&
+        Objects.equals(this.actorType, memoryResponseScope.actorType) &&
+        Objects.equals(this.documentId, memoryResponseScope.documentId) &&
+        Objects.equals(this.sourceType, memoryResponseScope.sourceType);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(actorId, actorName, actorType, conversationId, participantIds, sourceType);
+    return Objects.hash(actorId, actorName, actorType, documentId, sourceType);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class MemoryScope {\n");
+    sb.append("class MemoryResponseScope {\n");
     sb.append("    actorId: ").append(toIndentedString(actorId)).append("\n");
     sb.append("    actorName: ").append(toIndentedString(actorName)).append("\n");
     sb.append("    actorType: ").append(toIndentedString(actorType)).append("\n");
-    sb.append("    conversationId: ").append(toIndentedString(conversationId)).append("\n");
-    sb.append("    participantIds: ").append(toIndentedString(participantIds)).append("\n");
+    sb.append("    documentId: ").append(toIndentedString(documentId)).append("\n");
     sb.append("    sourceType: ").append(toIndentedString(sourceType)).append("\n");
     sb.append("}");
     return sb.toString();
@@ -394,18 +279,9 @@ public class MemoryScope {
       joiner.add(String.format(java.util.Locale.ROOT, "%sactor_type%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getActorType()))));
     }
 
-    // add `conversation_id` to the URL query string
-    if (getConversationId() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sconversation_id%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getConversationId()))));
-    }
-
-    // add `participant_ids` to the URL query string
-    if (getParticipantIds() != null) {
-      for (int i = 0; i < getParticipantIds().size(); i++) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%sparticipant_ids%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
-            ApiClient.urlEncode(ApiClient.valueToString(getParticipantIds().get(i)))));
-      }
+    // add `document_id` to the URL query string
+    if (getDocumentId() != null) {
+      joiner.add(String.format(java.util.Locale.ROOT, "%sdocument_id%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getDocumentId()))));
     }
 
     // add `source_type` to the URL query string

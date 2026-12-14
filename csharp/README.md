@@ -19,7 +19,7 @@ generated:
 | [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
 | [Quickstart](#quickstart) | Quickstart |
 | [Constructor](#constructor) | Constructor |
-| [Methods](#methods) | Methods |
+| [Methods](#methods) | `AddAsync`, `AddConversationAsync`, `SearchAsync`, `GetAsync`, `DeleteAsync` |
 | [Error handling](#error-handling) | Error handling |
 | [`Memory` type reference](#memory-type-reference) | Memory type reference |
 
@@ -62,15 +62,19 @@ var client = new SmriteaClient(
     appId: Environment.GetEnvironmentVariable("SMRITEA_APP_ID")!
 );
 
-// Store something about a user
-var result = await client.AddAsync("Alice is a vegetarian and loves hiking",
-    new AddOptions().WithScope(
-        new MemoryScope().WithActorId("alice").WithActorType("user")));
+// Store a document (a note, a page, a file's text)
+var doc = await client.AddAsync("Alice is a vegetarian and loves hiking");
+Console.WriteLine(doc.Document.DocumentId); // doc_...
+
+// Store a conversation
+await client.AddConversationAsync(new[]
+{
+    new Message("alice", "user", "I stopped eating meat last year"),
+    new Message("assistant-1", "agent", "Noted, I will suggest vegetarian recipes"),
+});
 
 // Retrieve it later
-var results = await client.SearchAsync("What are Alice's food preferences?",
-    new SearchOptions().WithScope(
-        new MemoryScope().WithActorId("alice").WithActorType("user")));
+var results = await client.SearchAsync("What are Alice's food preferences?");
 foreach (var r in results)
     Console.WriteLine($"{r.Score:F2}  {r.Memory.Content}");
 ```
@@ -108,40 +112,43 @@ is constructed. Leave it unset to send no `X-Trace-ID` header.
 
 ## Methods
 
-### `AddAsync` — Store a memory
+### `AddAsync` — Store a document
 
 ```csharp
 using Smritea.Sdk;
 
 var result = await client.AddAsync("User prefers concise replies",
     new AddOptions()
-        .WithScope(new MemoryScope()
-            .WithActorId("alice")                                      // explicit actor ID
-            .WithActorType("user")                                     // "user" | "agent" | "system"
-            .WithConversationId("conv_123"))                           // optional
-        .WithMetadata(new Dictionary<string, object> { ["source"] = "chat" }));  // optional
-Console.WriteLine(result.Memories[0].Id); // mem_...
+        .WithDocumentIdentifier("support-notes-2026")                                   // optional
+        .WithMetadata(new Dictionary<string, object> { ["source"] = "chat" })           // optional
+        .WithRelativeStanding(new RelativeStanding()                                    // optional
+            .WithImportance(0.8f)
+            .WithDecay(new Decay().WithFunction("exponential").WithRatePerDay(0.05f))));
+Console.WriteLine(result.Document.DocumentId); // doc_...
 ```
 
-`AddAsync` returns a `MemoryCreationResult`. One call can store several facts, so read each one from `Memories`.
+`AddAsync` returns a `DocumentCreationResult`. Its `Document` holds `DocumentId`, `DocumentIdentifier`, `Kind`,
+`State`, `ContentOmitted` and `StorageUrl`.
 
 | `AddOptions` method | Type | Default | Description |
 |---|---|---|---|
-| `WithScope(v)` | `MemoryScope` | `null` | Actor and conversation context (see the scope methods below) |
+| `WithDocumentIdentifier(v)` | `string` | generated | Your own identifier for the document |
 | `WithMetadata(v)` | `Dictionary<string, object>` | `null` | Key-value dictionary; values must be string, integer or float |
-| `WithEventOccurredAt(v)` | `string` | `null` | The Instant the event in the text happened, as Instant text (see [Instant text](#instant-text)), for example `2026-05-20T18:05:00Z`. Relative words resolve from it. A fact with no date of its own gets it as `ActiveFrom`. When `null`, relative words resolve from the server's current time and `ActiveFrom` stays empty for such a fact. |
 | `WithRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [Relative standing](#relative-standing)) |
+
+`AddAsync` takes no actor and no event time: a document is saved whole. To attribute text to a speaker or to
+give it a time, store it with `AddConversationAsync`.
 
 ### Instant text
 
-Every time input, and the `ActiveFrom` and `ActiveTo` outputs, is a `string` that carries the canonical Instant
+Every time input (`SearchOptions` time filters, `Message.WithEventOccurredAt`), and the `ActiveFrom` and `ActiveTo` outputs, is a `string` that carries the canonical Instant
 text: RFC 3339, UTC, suffix `Z`, whole seconds, for example `2026-06-01T00:00:00Z`. The SDK sends and returns the text as given and never converts it
 to `DateTime` or `DateTimeOffset`. A fraction of a second is truncated by the server, not rejected. Text that is
 not an Instant, a UTC offset (`+00:00` included) among it, is rejected with HTTP 400 and the code `INVALID_INSTANT` (a `SmriteaBadRequestException`).
 
 ### Relative standing
 
-`RelativeStanding` sets the importance of a memory and how its relevance decays as it ages. The `Decay` object
+`RelativeStanding` sets the importance of what you store and how its relevance decays as it ages. The `Decay` object
 holds the decay function and exactly the one parameter that belongs to it:
 
 | `Function` | Parameter | Meaning |
@@ -164,16 +171,33 @@ On the wire this is `{"importance": 0.9, "decay": {"function": "exponential", "r
 missing parameter, a parameter that belongs to another function, or a value that is not a finite number greater
 than 0 throws `ArgumentException` before any request is sent. An omitted importance uses the server default of 1.0.
 
-`new MemoryScope()` sets the scope fields through chained methods. Every field is optional.
+---
 
-| `MemoryScope` method | Type | Description |
+### `AddConversationAsync` — Store a conversation
+
+```csharp
+using Smritea.Sdk;
+
+var result = await client.AddConversationAsync(
+    new[]
+    {
+        new Message("alice", "user", "I moved to Berlin in March").WithActorName("Alice")
+            .WithEventOccurredAt("2026-05-20T18:05:00Z"),
+        new Message("assistant-1", "agent", "Congratulations on the move"),
+    },
+    new AddOptions().WithDocumentIdentifier("chat-42"));   // optional
+Console.WriteLine(result.Memories[0].Id); // mem_...
+```
+
+`AddConversationAsync` returns a `MemoryCreationResult`. One call can store several facts, so read each one from
+`Memories`. It takes the same `AddOptions` as `AddAsync`. `AddConversationAsync` rejects a null list, an empty list, or a list
+with a null element with a `SmriteaBadRequestException` (HTTP status 400, code `INVALID_MESSAGES`), before any request is sent.
+
+| `Message` member | Type | Description |
 |---|---|---|
-| `WithActorId(v)` | `string` | Actor ID. Pair it with `WithActorType`. |
-| `WithActorType(v)` | `string` | `"user"` \| `"agent"` \| `"system"` |
-| `WithActorName(v)` | `string` | Display name |
-| `WithConversationId(v)` | `string` | Conversation ID. Cannot be combined with participant IDs. |
-| `WithSourceType(v)` | `string` | `"conversation"` \| `"document"` \| `"api"` |
-| `WithParticipantIds(v)` | `IReadOnlyList<string>` | Search only: every listed actor took part. Cannot be combined with a conversation ID. |
+| `new Message(actorId, actorType, content)` | `string`, `string`, `string` | Required. `actorType` is `"user"` \| `"agent"` \| `"system"`. |
+| `WithActorName(v)` | `string` | Display name of the speaker |
+| `WithEventOccurredAt(v)` | `string` | When the message happened, as [Instant text](#instant-text). Relative words in the message resolve from it. |
 
 All methods accept an optional `CancellationToken` as the last parameter.
 
@@ -186,7 +210,7 @@ using Smritea.Sdk;
 
 var results = await client.SearchAsync("dietary restrictions",
     new SearchOptions()
-        .WithScope(new MemoryScope().WithActorId("alice").WithActorType("user"))
+        .WithScope(new SearchScope().WithSourceType("conversation"))
         .WithLimit(5));
 foreach (var r in results)
     Console.WriteLine($"{r.Score}  {r.Memory.Content}");
@@ -197,7 +221,7 @@ Results are ordered by relevance (descending). Each result exposes `Score` (0.0�
 | `SearchOptions` method | Type | Default | Description |
 |---|---|---|---|
 | `query` | `string` | required | Search text |
-| `WithScope(v)` | `MemoryScope` | `null` | Filter by actor, conversation, source type or participants |
+| `WithScope(v)` | `SearchScope` | `null` | Filter by document ID or source type (see [`SearchScope`](#searchscope)) |
 | `WithLimit(v)` | `int` | app default | Max results to return; at most the server's `top_n_max` |
 | `WithGraphDepth(v)` | `int` | `null` | Graph traversal depth, 1 to 5 |
 | `WithFromTime(v)` | `string` | `null` | Start of the Time filter, as [Instant text](#instant-text). Cannot be combined with `WithValidAt`. |
@@ -238,9 +262,7 @@ await client.DeleteAsync("mem_abc123");
 using Smritea.Sdk;
 
 var results = await client.SearchAsync("",
-    new SearchOptions()
-        .WithScope(new MemoryScope().WithActorId("alice").WithActorType("user"))
-        .WithLimit(20));
+    new SearchOptions().WithLimit(20));
 ```
 
 `limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
@@ -255,8 +277,7 @@ using Smritea.Sdk;
 try
 {
     var results = await client.SearchAsync("preferences",
-        new SearchOptions().WithScope(
-            new MemoryScope().WithActorId("alice").WithActorType("user")));
+        new SearchOptions().WithScope(new SearchScope().WithSourceType("document")));
 }
 catch (SmriteaUnauthorizedException)
 {
@@ -313,19 +334,15 @@ catch (SmriteaException e)
 
 ---
 
-## MemoryScope
+## SearchScope
 
-`new MemoryScope()` builds the actor and conversation context passed to `WithScope(...)` on `AddOptions` and
-`SearchOptions`. Every field is optional. Each field is set through a chained method.
+`new SearchScope()` builds the filter passed to `WithScope(...)` on `SearchOptions`. Every field is optional.
+Each field is set through a chained method. A search never filters by actor.
 
 | Method | Type | Description |
 |---|---|---|
-| `WithActorId(v)` | `string` | Actor identifier, max 64 characters. Pair it with `WithActorType`. |
-| `WithActorType(v)` | `string` | `"user"` \| `"agent"` \| `"system"` |
-| `WithActorName(v)` | `string` | Display name, max 255 characters. |
-| `WithConversationId(v)` | `string` | Conversation thread, max 64 characters. Cannot be combined with `WithParticipantIds`. |
+| `WithDocumentId(v)` | `string` | Only memories of this document, max 64 characters. |
 | `WithSourceType(v)` | `string` | `"conversation"` \| `"document"` \| `"api"` |
-| `WithParticipantIds(v)` | `IReadOnlyList<string>` | Finds memories from conversations in which all listed actors took part. Each ID is 1–64 characters. Cannot be combined with `WithConversationId`. Used by search. |
 
 ## `Memory` type reference
 
@@ -334,7 +351,7 @@ catch (SmriteaException e)
 | `Id` | `string?` | Memory ID (`mem_...`) |
 | `AppId` | `string?` | App this memory belongs to |
 | `Content` | `string?` | Memory text |
-| `Scope` | `MemoryScope?` | Actor and conversation context. Its methods are listed in the [scope parameters table](#memoryscope). |
+| `Scope` | `MemoryResponseScope?` | Who said it and where it came from: `ActorId`, `ActorType`, `ActorName`, `DocumentId`, `SourceType`. |
 | `Metadata` | `Dictionary<string, object>?` | Arbitrary key-value pairs |
 | `RelativeStanding` | `RelativeStandingConfig?` | Importance and temporal decay configuration. Its `Decay` holds the function and its one parameter. |
 | `ActiveFrom` | `string?` | Start of the Validity window, as [Instant text](#instant-text) |

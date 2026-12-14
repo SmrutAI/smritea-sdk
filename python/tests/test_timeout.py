@@ -15,7 +15,7 @@ from urllib3.exceptions import ConnectTimeoutError, ProtocolError, ReadTimeoutEr
 from urllib3.response import HTTPResponse
 
 import smritea
-from smritea import DEFAULT_TIMEOUT_SECONDS, SmriteaClient
+from smritea import DEFAULT_TIMEOUT_SECONDS, Message, SmriteaClient
 from smritea._http_client import (
     _default_pool_manager,
     _NoTimeoutRetry,
@@ -169,6 +169,12 @@ class RecordingPoolManager(urllib3.PoolManager):
 
 _OPERATIONS = [
     ('add', lambda c: c.add('content')),
+    (
+        'add_conversation',
+        lambda c: c.add_conversation(
+            [Message(actor_id='alice', actor_type='user', content='content')]
+        ),
+    ),
     ('search', lambda c: c.search('query')),
     ('get', lambda c: c.get('mem_1')),
     ('delete', lambda c: c.delete('mem_1')),

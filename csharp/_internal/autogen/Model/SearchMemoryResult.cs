@@ -41,8 +41,8 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="content">Content is the memory text — the core payload for search consumers..</param>
         /// <param name="id">ID is the memory identifier, needed for follow-up operations (update/delete)..</param>
         /// <param name="metadata">Metadata contains caller-defined key-value pairs (omitted when empty)..</param>
-        /// <param name="scope">Scope contains the memory&#39;s actor, conversation, and source context..</param>
-        public SearchMemoryResult(string activeFrom = default, string activeTo = default, string content = default, string id = default, Object metadata = default, MemoryScope scope = default)
+        /// <param name="scope">Scope contains the memory&#39;s speaker, document, and source..</param>
+        public SearchMemoryResult(string activeFrom = default, string activeTo = default, string content = default, string id = default, Object metadata = default, MemoryResponseScope scope = default)
         {
             this.ActiveFrom = activeFrom;
             this.ActiveTo = activeTo;
@@ -94,11 +94,11 @@ namespace Smritea.Internal.Autogen.Model
         public Object Metadata { get; set; }
 
         /// <summary>
-        /// Scope contains the memory&#39;s actor, conversation, and source context.
+        /// Scope contains the memory&#39;s speaker, document, and source.
         /// </summary>
-        /// <value>Scope contains the memory&#39;s actor, conversation, and source context.</value>
+        /// <value>Scope contains the memory&#39;s speaker, document, and source.</value>
         [DataMember(Name = "scope", EmitDefaultValue = false)]
-        public MemoryScope Scope { get; set; }
+        public MemoryResponseScope Scope { get; set; }
 
         /// <summary>
         /// Returns the string presentation of the object

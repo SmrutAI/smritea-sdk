@@ -50,24 +50,26 @@ export SMRITEA_APP_ID="app_..."
 
 ```python
 import os
-from smritea import MemoryScope, SmriteaClient
+from smritea import Message, SmriteaClient
 
 client = SmriteaClient(
     api_key=os.environ["SMRITEA_API_KEY"],
     app_id=os.environ["SMRITEA_APP_ID"],
 )
 
-# Store something about a user
-client.add(
-    "Alice is a vegetarian and loves hiking",
-    scope=MemoryScope(actor_id="alice", actor_type="user"),
+# Store a document
+client.add("Alice is a vegetarian and loves hiking")
+
+# Store a conversation
+client.add_conversation(
+    [
+        Message(actor_id="alice", actor_type="user", content="I switched to a vegan diet last week"),
+        Message(actor_id="bot-1", actor_type="agent", content="Noted, I will suggest vegan recipes"),
+    ]
 )
 
 # Retrieve it later in a different session
-results = client.search(
-    "What are Alice's food preferences?",
-    scope=MemoryScope(actor_id="alice", actor_type="user"),
-)
+results = client.search("What are Alice's food preferences?")
 for r in results:
     if r.memory:
         print(f"{r.score:.2f}  {r.memory.content}")
@@ -83,14 +85,22 @@ const client = new SmriteaClient({
   appId: process.env.SMRITEA_APP_ID!,
 });
 
-// Store something about a user
-await client.add('Alice is a vegetarian and loves hiking', {
-  scope: { actorId: 'alice', actorType: 'user' },
+// Save a document
+const saved = await client.add('Alice is a vegetarian and loves hiking', {
+  documentIdentifier: 'alice-profile',
 });
+console.log(saved.document?.documentId);
 
-// Retrieve it later
+// Save a conversation
+const created = await client.addConversation([
+  { actorId: 'alice', actorType: 'user', content: 'I am a vegetarian and I love hiking' },
+  { actorId: 'bot-1', actorType: 'agent', content: 'Noted, I will suggest vegetarian trail snacks' },
+]);
+console.log(created.memories?.[0]?.id); // mem_...
+
+// Retrieve it later in a different session
 const results = await client.search("What are Alice's food preferences?", {
-  scope: { actorId: 'alice', actorType: 'user' },
+  scope: { sourceType: 'conversation' },
 });
 for (const r of results) {
   console.log(r.score?.toFixed(2), r.memory?.content);
@@ -118,28 +128,31 @@ func main() {
 
     ctx := context.Background()
 
-    // Store something about a user
-    client.Add(ctx, "Alice is a vegetarian and loves hiking",
-        smritea.NewAddOptions().WithScope(
-            smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")))
+    // Store a conversation
+    client.AddConversation(ctx, []*smritea.Message{
+        smritea.NewMessage("alice", "user", "I am a vegetarian and I love hiking"),
+        smritea.NewMessage("assistant", "agent", "Noted, I will remember that"),
+    }, nil)
+
+    // Or store a document
+    client.Add(ctx, "Alice is a vegetarian and loves hiking", nil)
 
     // Retrieve it later
-    results, _ := client.Search(ctx, "What are Alice's food preferences?",
-        smritea.NewSearchOptions().WithScope(
-            smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")))
+    results, _ := client.Search(ctx, "What are Alice's food preferences?", nil)
     for _, r := range results {
-        fmt.Printf("%v  %v\n", *r.Score, *r.Memory.Content)
+        fmt.Printf("%v  %v\n", r.Score, r.Memory.Content)
     }
 }
-
-func strPtr(s string) *string { return &s }
 ```
 
 **Java**
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
-import ai.smritea.sdk.model.*;
+import ai.smritea.sdk.model.DocumentCreationResult;
+import ai.smritea.sdk.model.MemoryCreationResult;
+import ai.smritea.sdk.model.Message;
+import ai.smritea.sdk.model.SearchResult;
 import java.util.List;
 
 public class Quickstart {
@@ -149,15 +162,15 @@ public class Quickstart {
             System.getenv("SMRITEA_APP_ID")
         );
 
-        // Store something about a user
-        MemoryCreationResult result = client.add("Alice is a vegetarian and loves hiking",
-            new AddOptions().withScope(
-                MemoryScope.builder().actorId("alice").actorType("user").build()));
+        // Store a document
+        DocumentCreationResult document = client.add("Alice is a vegetarian and loves hiking", null);
+
+        // Store a conversation
+        MemoryCreationResult conversation = client.addConversation(
+            List.of(Message.builder("alice", "user", "I am a vegetarian").build()), null);
 
         // Retrieve it later
-        List<SearchResult> results = client.search("What are Alice's food preferences?",
-            new SearchOptions().withScope(
-                MemoryScope.builder().actorId("alice").actorType("user").build()));
+        List<SearchResult> results = client.search("What are Alice's food preferences?", null);
         for (SearchResult r : results) {
             System.out.printf("%.2f  %s%n", r.getScore(), r.getContent());
         }
@@ -175,15 +188,19 @@ var client = new SmriteaClient(
     appId: Environment.GetEnvironmentVariable("SMRITEA_APP_ID")!
 );
 
-// Store something about a user
-var result = await client.AddAsync("Alice is a vegetarian and loves hiking",
-    new AddOptions().WithScope(
-        new MemoryScope().WithActorId("alice").WithActorType("user")));
+// Store a document (a note, a page, a file's text)
+var doc = await client.AddAsync("Alice is a vegetarian and loves hiking");
+Console.WriteLine(doc.Document.DocumentId); // doc_...
+
+// Store a conversation
+await client.AddConversationAsync(new[]
+{
+    new Message("alice", "user", "I stopped eating meat last year"),
+    new Message("assistant-1", "agent", "Noted, I will suggest vegetarian recipes"),
+});
 
 // Retrieve it later
-var results = await client.SearchAsync("What are Alice's food preferences?",
-    new SearchOptions().WithScope(
-        new MemoryScope().WithActorId("alice").WithActorType("user")));
+var results = await client.SearchAsync("What are Alice's food preferences?");
 foreach (var r in results)
     Console.WriteLine($"{r.Score:F2}  {r.Memory.Content}");
 ```
@@ -192,20 +209,90 @@ foreach (var r in results)
 
 ## Methods
 
-### `add` — Store a memory
+| Method              | Python             | TypeScript        | Go                | Java              | C#                     |
+|---------------------|--------------------|-------------------|-------------------|-------------------|------------------------|
+| Save a document     | `add`              | `add`             | `Add`             | `add`             | `AddAsync`             |
+| Save a conversation | `add_conversation` | `addConversation` | `AddConversation` | `addConversation` | `AddConversationAsync` |
+| Search              | `search`           | `search`          | `Search`          | `search`          | `SearchAsync`          |
+| Get by ID           | `get`              | `get`             | `Get`             | `get`             | `GetAsync`             |
+| Delete              | `delete`           | `delete`          | `Delete`          | `delete`          | `DeleteAsync`          |
+| List all            | `get_all`          | `getAll`          | `GetAll`          | `getAll`          | `GetAllAsync`          |
+
+### `add` — Save a document
+
+`add` saves one piece of text as a document. It has no speaker and no event time. To save what people said, use
+[`add_conversation`](#add_conversation--save-a-conversation).
 
 ```python
 # Python
-from smritea import MemoryScope
+from smritea import Decay, RelativeStanding
 
 result = client.add(
-    "User prefers concise replies",
-    scope=MemoryScope(
-        actor_id="alice",              # explicit actor ID
-        actor_type="user",             # "user" | "agent" | "system"
-        conversation_id="conv_123",    # optional — links memory to a conversation
+    "Meeting notes: the team agreed to ship the beta on Friday.",
+    document_identifier="notes-2026-05-20",  # optional
+    metadata={"source": "wiki"},              # optional
+    relative_standing=RelativeStanding(       # optional
+        importance=0.8,
+        decay=Decay(function="exponential", rate_per_day=0.05),
     ),
-    metadata={"source": "chat"},       # optional arbitrary key-value pairs
+)
+print(result.document.document_id)  # doc_...
+print(result.document.state)
+```
+
+```typescript
+// TypeScript
+const result = await client.add('User prefers concise replies', {
+  documentIdentifier: 'reply-style',
+  metadata: { source: 'chat' },
+  relativeStanding: { importance: 0.8, decay: { function: 'exponential', ratePerDay: 0.1 } },
+});
+console.log(result.document?.documentId, result.document?.state);
+```
+
+`add` returns a `DocumentCreationResult`. Its `document` field holds the stored document.
+
+| Document field (Python) | Field (TypeScript)   | Field (Go)           | Field (Java)              | Field (C#)           | Description                    |
+|-------------------------|----------------------|----------------------|---------------------------|----------------------|--------------------------------|
+| `document_id`           | `documentId`         | `DocumentId`         | `getDocumentId()`         | `DocumentId`         | Document ID (`doc_...`)        |
+| `document_identifier`   | `documentIdentifier` | `DocumentIdentifier` | `getDocumentIdentifier()` | `DocumentIdentifier` | The identifier of the document |
+| `kind`                  | `kind`               | `Kind`               | `getKind()`               | `Kind`               | Kind of document               |
+| `state`                 | `state`              | `State`              | `getState()`              | `State`              | State of the document          |
+| `content_omitted`       | `contentOmitted`     | `ContentOmitted`     | `getContentOmitted()`     | `ContentOmitted`     | Content-omitted flag           |
+| `storage_url`           | `storageUrl`         | `StorageUrl`         | `getStorageUrl()`         | `StorageUrl`         | Storage URL of the document    |
+
+**Full signature**
+
+| Parameter (Python)    | Parameter (TypeScript) | Parameter (Go)           | Parameter (Java)         | Parameter (C#)           | Default   | Description                                                                    |
+|-----------------------|------------------------|--------------------------|--------------------------|--------------------------|-----------|--------------------------------------------------------------------------------|
+| `content`             | `content`              | `content`                | `content`                | `content`                | required  | Document text                                                                  |
+| `document_identifier` | `documentIdentifier`   | `WithDocumentIdentifier` | `withDocumentIdentifier` | `WithDocumentIdentifier` | generated | Your own identifier for the document                                           |
+| `metadata`            | `metadata`             | `WithMetadata`           | `withMetadata`           | `WithMetadata`           | `None`    | Arbitrary key-value dict / object. Values must be strings, integers or floats. |
+| `relative_standing`   | `relativeStanding`     | `WithRelativeStanding`   | `withRelativeStanding`   | `WithRelativeStanding`   | `None`    | Importance and decay. See [`RelativeStanding`](#relativestanding-and-decay).   |
+
+---
+
+### `add_conversation` — Save a conversation
+
+`add_conversation` saves a list of messages. Each message has its own speaker.
+
+```python
+# Python
+from smritea import Message
+
+result = client.add_conversation(
+    [
+        Message(
+            actor_id="alice",                      # required, 1-64 characters
+            actor_type="user",                     # required: "user" | "agent" | "system"
+            content="I moved to Berlin last month",  # required
+            actor_name="Alice Smith",              # optional
+            event_occurred_at="2026-05-20T18:05:00Z",  # optional, RFC 3339
+        ),
+        Message(actor_id="bot-1", actor_type="agent", content="Welcome to Berlin!"),
+    ],
+    document_identifier="chat-42",  # optional
+    metadata={"channel": "chat"},   # optional
 )
 for memory in result.memories or []:
     print(memory.id)  # mem_...
@@ -213,29 +300,42 @@ for memory in result.memories or []:
 
 ```typescript
 // TypeScript
-const result = await client.add('User prefers concise replies', {
-  scope: {
-    actorId: 'alice',
-    actorType: 'user',
-    conversationId: 'conv_123',
-  },
-  metadata: { source: 'chat' },
-});
+const result = await client.addConversation(
+  [
+    { actorId: 'alice', actorType: 'user', content: 'Book me a flight to Pune', eventOccurredAt: '2026-05-20T18:05:00Z' },
+    { actorId: 'bot-1', actorType: 'agent', actorName: 'Travel Bot', content: 'Which day?' },
+  ],
+  { documentIdentifier: 'chat-42', metadata: { channel: 'support' } },
+);
 console.log(result.memories?.[0]?.id); // mem_...
 ```
 
+`add_conversation` returns a `MemoryCreationResult` with the memories created from the extracted facts, plus the
+extraction counts.
+
+The client rejects an empty `messages` list before it sends any request. It raises a bad-request error
+(`SmriteaBadRequestError` / `SmriteaBadRequestException`). In Go, Java and C# its code is `INVALID_MESSAGES`.
+
 **Full signature**
 
-| Parameter (Python) | Parameter (TypeScript) | Parameter (Go) | Parameter (Java) | Parameter (C#) | Default  | Description                             |
-|--------------------|------------------------|----------------|------------------|----------------|----------|-----------------------------------------|
-| `content`          | `content`              | `content`      | `content`        | `content`      | required | Memory text                             |
-| `scope.actor_id`   | `scope.actorId`        | `Scope.ActorID` | `scope.actorId` | `Scope.ActorId` | `None`  | Actor ID                                |
-| `scope.actor_type` | `scope.actorType`      | `Scope.ActorType` | `scope.actorType` | `Scope.ActorType` | `None` | `"user"` \| `"agent"` \| `"system"`     |
-| `scope.actor_name` | `scope.actorName`      | `Scope.ActorName` | `scope.actorName` | `Scope.ActorName` | `None` | Display name                            |
-| `metadata`         | `metadata`             | `Metadata`     | `metadata`       | `Metadata`     | `None`   | Arbitrary key-value dict / object       |
-| `scope.conversation_id` | `scope.conversationId` | `Scope.ConversationID` | `scope.conversationId` | `Scope.ConversationId` | `None` | Conversation context                    |
+| Parameter (Python)    | Parameter (TypeScript) | Parameter (Go)           | Parameter (Java)         | Parameter (C#)           | Default   | Description                                                                  |
+|-----------------------|------------------------|--------------------------|--------------------------|--------------------------|-----------|------------------------------------------------------------------------------|
+| `messages`            | `messages`             | `messages`               | `messages`               | `messages`               | required  | Non-empty list of `Message`, in conversation order                           |
+| `document_identifier` | `documentIdentifier`   | `WithDocumentIdentifier` | `withDocumentIdentifier` | `WithDocumentIdentifier` | generated | Your own identifier for the conversation's document                          |
+| `metadata`            | `metadata`             | `WithMetadata`           | `withMetadata`           | `WithMetadata`           | `None`    | Arbitrary key-value dict / object                                            |
+| `relative_standing`   | `relativeStanding`     | `WithRelativeStanding`   | `withRelativeStanding`   | `WithRelativeStanding`   | `None`    | Importance and decay. See [`RelativeStanding`](#relativestanding-and-decay). |
 
-Responses return `scope.conversation_id` in the service's normalized form (`cnv_` + 16 hex chars); filters accept either form.
+Go takes the options as `AddConversationOptions` (`NewAddConversationOptions()`). Java and C# reuse `AddOptions`.
+
+**`Message` fields**
+
+| Field (Python)      | Field (TypeScript) | Go                              | Java                                 | C#                               | Required | Description                                                                                          |
+|---------------------|--------------------|---------------------------------|--------------------------------------|----------------------------------|----------|------------------------------------------------------------------------------------------------------|
+| `actor_id`          | `actorId`          | `NewMessage(actorID, ...)`      | `Message.builder(actorId, ...)`      | `new Message(actorId, ...)`      | yes      | Speaker identifier, 1–64 characters                                                                  |
+| `actor_type`        | `actorType`        | `NewMessage(.., actorType, ..)` | `Message.builder(.., actorType, ..)` | `new Message(.., actorType, ..)` | yes      | `"user"` \| `"agent"` \| `"system"`                                                                  |
+| `content`           | `content`          | `NewMessage(.., content)`       | `Message.builder(.., content)`       | `new Message(.., content)`       | yes      | What the speaker said                                                                                |
+| `actor_name`        | `actorName`        | `WithActorName(v)`              | `actorName(v)`                       | `WithActorName(v)`               | no       | Display name of the speaker, max 255 characters                                                      |
+| `event_occurred_at` | `eventOccurredAt`  | `WithEventOccurredAt(v)`        | `eventOccurredAt(v)`                 | `WithEventOccurredAt(v)`         | no       | Instant when the message happened: RFC 3339, UTC, whole seconds, for example `2026-05-20T18:05:00Z`. Used to resolve words such as "yesterday". Defaults to now. |
 
 ---
 
@@ -243,11 +343,11 @@ Responses return `scope.conversation_id` in the service's normalized form (`cnv_
 
 ```python
 # Python
-from smritea import MemoryScope
+from smritea import SearchScope
 
 results = client.search(
     "dietary restrictions",
-    scope=MemoryScope(actor_id="alice", actor_type="user"),
+    scope=SearchScope(source_type="conversation"),
     limit=5,
     method="deep_search",   # optional: "quick_search" | "deep_search" | "context_aware_search"
 )
@@ -259,7 +359,7 @@ for r in results:
 ```typescript
 // TypeScript
 const results = await client.search('dietary restrictions', {
-  scope: { actorId: 'alice', actorType: 'user' },
+  scope: { documentId: 'doc_123', sourceType: 'document' },
   limit: 5,
   method: 'deep_search',
 });
@@ -278,17 +378,14 @@ Results are ordered by relevance (descending). Each result exposes `score` (floa
 
 **Full signature**
 
-| Parameter (Python) | Parameter (TypeScript) | Parameter (Go) | Parameter (Java) | Parameter (C#) | Default     | Description                    |
-|--------------------|------------------------|----------------|------------------|----------------|-------------|--------------------------------|
-| `query`            | `query`                | `query`        | `query`          | `query`        | required    | Search text                    |
-| `scope.actor_id`   | `scope.actorId`        | `Scope.ActorID` | `scope.actorId` | `Scope.ActorId` | `None`     | Filter by actor ID             |
-| `scope.actor_type` | `scope.actorType`      | `Scope.ActorType` | `scope.actorType` | `Scope.ActorType` | `None`   | Filter by actor type           |
-| `limit`            | `limit`                | `Limit`        | `limit`          | `Limit`        | app default | Max results to return          |
-| `method`           | `method`               | `Method`       | `method`         | `Method`       | app default | Search strategy                |
-| `graph_depth`      | `graphDepth`           | `GraphDepth`   | `graphDepth`     | `GraphDepth`   | `None`      | Graph traversal depth override |
-| `scope.conversation_id` | `scope.conversationId` | `Scope.ConversationID` | `scope.conversationId` | `Scope.ConversationId` | `None` | Conversation context           |
-
-Responses return `scope.conversation_id` in the service's normalized form (`cnv_` + 16 hex chars); filters accept either form.
+| Parameter (Python) | Parameter (TypeScript) | Parameter (Go)       | Parameter (Java)     | Parameter (C#)       | Default     | Description                                                           |
+|--------------------|------------------------|----------------------|----------------------|----------------------|-------------|-----------------------------------------------------------------------|
+| `query`            | `query`                | `query`              | `query`              | `query`              | required    | Search text                                                           |
+| `scope`            | `scope`                | `WithScope`          | `withScope`          | `WithScope`          | `None`      | Filter by document or source type. See [`SearchScope`](#searchscope). |
+| `speaker_actor_id` | `speakerActorId`       | `WithSpeakerActorID` | `withSpeakerActorId` | `WithSpeakerActorId` | `None`      | Who is asking. Never filters results.                                 |
+| `limit`            | `limit`                | `WithLimit`          | `withLimit`          | `WithLimit`          | app default | Max results to return; at most the server's `top_n_max`               |
+| `method`           | `method`               | `WithMethod`         | `withMethod`         | `WithMethod`         | app default | Search strategy                                                       |
+| `graph_depth`      | `graphDepth`           | `WithGraphDepth`     | `withGraphDepth`     | `WithGraphDepth`     | `None`      | Graph traversal depth override, 1 to 5                                |
 
 ---
 
@@ -331,7 +428,7 @@ Raises / throws `SmriteaNotFoundError` if the ID does not exist.
 > **Not yet implemented** across all SDKs.
 >
 > - Python: `get_all()` raises `NotImplementedError`
-> - TypeScript: no equivalent method
+> - TypeScript: `getAll()` throws an `Error`
 > - Go: `GetAll()` returns an error
 > - Java: `getAll()` throws `UnsupportedOperationException`
 > - C#: `GetAllAsync()` throws `NotImplementedException`
@@ -340,9 +437,9 @@ Raises / throws `SmriteaNotFoundError` if the ID does not exist.
 
 ```python
 # Workaround until get_all is available
-from smritea import MemoryScope
+from smritea import SearchScope
 
-results = client.search("", scope=MemoryScope(actor_id="alice", actor_type="user"), limit=20)
+results = client.search("", scope=SearchScope(source_type="conversation"), limit=20)
 ```
 
 `limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
@@ -356,7 +453,7 @@ All methods raise typed exceptions that map directly to HTTP status codes.
 ```python
 # Python
 from smritea import (
-    MemoryScope,
+    SearchScope,
     SmriteaClient,
     SmriteaUnauthorizedError,
     SmriteaNotFoundError,
@@ -367,7 +464,7 @@ from smritea import (
 )
 
 try:
-    results = client.search("preferences", scope=MemoryScope(actor_id="alice", actor_type="user"))
+    results = client.search("preferences", scope=SearchScope(source_type="conversation"))
 except SmriteaUnauthorizedError:
     print("Check your API key")
 except SmriteaTooManyRequestsError as e:
@@ -404,7 +501,7 @@ All language SDKs now use the unified 9-category errkit hierarchy:
 
 | Exception (Python/TS/Go/Java) | Exception (C#)                    | HTTP  | When                                                  |
 |-------------------------------|------------------------------------|-------|-------------------------------------------------------|
-| `SmriteaBadRequestError`      | `SmriteaBadRequestException`       | 400   | Invalid request parameters                            |
+| `SmriteaBadRequestError`      | `SmriteaBadRequestException`       | 400   | Invalid request parameters, or an empty `messages` list in `add_conversation` |
 | `SmriteaUnauthorizedError`    | `SmriteaUnauthorizedException`     | 401   | Invalid or missing API key                            |
 | `SmriteaPaymentRequiredError` | `SmriteaPaymentRequiredException`  | 402   | Organisation quota exceeded                           |
 | `SmriteaForbiddenError`       | `SmriteaForbiddenException`        | 403   | Authenticated but not permitted to perform this action |
@@ -425,19 +522,39 @@ sends neither, the field is unset.
 
 ---
 
-## MemoryScope
+## SearchScope
 
-`MemoryScope` groups the actor and conversation context passed as `scope` to `add` and `search`.
-Every field is optional.
+`SearchScope` is the filter passed as `scope` to `search`. Every field is optional. A search never filters by actor.
 
-| Field (Python) | Field (TypeScript) | Field (Go) | Field (Java) | Field (C#) | Type | Description |
-|---|---|---|---|---|---|---|
-| `actor_id` | `actorId` | `ActorID` | `actorId` | `ActorId` | string | Actor identifier, max 64 characters. Set together with `actor_type`. |
-| `actor_type` | `actorType` | `ActorType` | `actorType` | `ActorType` | string | `"user"` \| `"agent"` \| `"system"`. Set together with `actor_id`. |
-| `actor_name` | `actorName` | `ActorName` | `actorName` | `ActorName` | string | Display name, max 255 characters. |
-| `conversation_id` | `conversationId` | `ConversationID` | `conversationId` | `ConversationId` | string | Conversation thread, max 64 characters. Cannot be combined with `participant_ids`. |
-| `source_type` | `sourceType` | `SourceType` | `sourceType` | `SourceType` | string | `"conversation"` \| `"document"` \| `"api"`. |
-| `participant_ids` | `participantIds` | `ParticipantIDs` | `participantIds` | `ParticipantIds` | list of strings | Finds memories from conversations in which all listed actors took part. Each ID is 1–64 characters. Cannot be combined with `conversation_id`. Used by `search`. |
+| Field (Python) | Field (TypeScript) | Field (Go)          | Field (Java)    | Field (C#)          | Type   | Description                                                                  |
+|----------------|--------------------|---------------------|-----------------|---------------------|--------|------------------------------------------------------------------------------|
+| `document_id`  | `documentId`       | `WithDocumentID(v)` | `documentId(v)` | `WithDocumentId(v)` | string | Only memories of this document. Max 64 characters.                           |
+| `source_type`  | `sourceType`       | `WithSourceType(v)` | `sourceType(v)` | `WithSourceType(v)` | string | `"conversation"` \| `"document"` \| `"api"`. Only memories created this way. |
+
+Build it with `SearchScope(...)` in Python, an object literal in TypeScript, `NewSearchScope()` in Go,
+`SearchScope.builder()` in Java and `new SearchScope()` in C#.
+
+To save content under your own name, pass `document_identifier` to `add` or `add_conversation`.
+
+## RelativeStanding and Decay
+
+`RelativeStanding` sets the importance and the temporal decay of what you save. Pass it as `relative_standing` to
+`add` or `add_conversation`. Every field is optional. The server validates the values.
+
+| Field (Python) | Field (TypeScript) | Field (Go)          | Field (Java)        | Field (C#)          | Type    | Description                                      |
+|----------------|--------------------|---------------------|---------------------|---------------------|---------|--------------------------------------------------|
+| `importance`   | `importance`       | `WithImportance(v)` | `withImportance(v)` | `WithImportance(v)` | float   | 0.0–1.0. Higher ranks higher in search.          |
+| `decay`        | `decay`            | `WithDecay(v)`      | `withDecay(v)`      | `WithDecay(v)`      | `Decay` | How the relevance of the content fades with age. |
+
+`Decay` has a required `function` and the one parameter that belongs to it. Each parameter must be greater than 0.
+In Go, Java and C# you create it with `NewDecay(function)` / `new Decay(function)`.
+
+| `function`      | Parameter (Python) | Parameter (TypeScript) | Parameter (Go, Java, C#)                        | Weight at `age_days`                     |
+|-----------------|--------------------|------------------------|-------------------------------------------------|------------------------------------------|
+| `"none"`        | none               | none                   | none                                            | No decay                                 |
+| `"exponential"` | `rate_per_day`     | `ratePerDay`           | `WithRatePerDay(v)` / `withRatePerDay(v)`       | `e^(-rate_per_day * age_days)`           |
+| `"linear"`      | `zero_after_days`  | `zeroAfterDays`        | `WithZeroAfterDays(v)` / `withZeroAfterDays(v)` | `max(0, 1 - age_days / zero_after_days)` |
+| `"gaussian"`    | `scale_days`       | `scaleDays`            | `WithScaleDays(v)` / `withScaleDays(v)`         | `e^(-(age_days / scale_days)^2)`         |
 
 ## `Memory` type reference
 
@@ -446,17 +563,27 @@ Every field is optional.
 | `id`              | `id`               | `Id`           | `getId()`            | `Id`           | string  | Memory ID (`mem_...`)                |
 | `app_id`          | `appId`            | `AppId`        | `getAppId()`         | `AppId`        | string  | App this memory belongs to           |
 | `content`         | `content`          | `Content`      | `getContent()`       | `Content`      | string  | Memory text                          |
-| `scope`           | `scope`            | `Scope`        | `getScope()`         | `Scope`        | object? | Actor and conversation context. Its parameters are listed in the [scope parameters table](#memoryscope). |
+| `scope`           | `scope`            | `Scope`        | `getScope()`         | `Scope`        | object? | Origin of the memory. See [response scope](#response-scope). |
 | `metadata`        | `metadata`         | `Metadata`     | `getMetadata()`      | `Metadata`     | object? | Arbitrary key-value pairs            |
-| `relative_standing` | `relativeStanding` | `RelativeStanding` | `getRelativeStanding()` | `RelativeStanding` | object? | Importance and temporal decay configuration |
+| `relative_standing` | `relativeStanding` | `RelativeStanding` | `getRelativeStanding()` | `RelativeStanding` | object? | Importance and temporal decay. See [`RelativeStanding`](#relativestanding-and-decay). |
 | `active_from`     | `activeFrom`       | `ActiveFrom`   | `getActiveFrom()`    | `ActiveFrom`   | string  | ISO 8601 — when memory becomes valid |
 | `active_to`       | `activeTo`         | `ActiveTo`     | `getActiveTo()`      | `ActiveTo`     | string? | ISO 8601 — when memory expires       |
 | `created_at`      | `createdAt`        | `CreatedAt`    | `getCreatedAt()`     | `CreatedAt`    | string  | Instant millis, `2026-06-01T10:20:30.123Z` |
 | `updated_at`      | `updatedAt`        | `UpdatedAt`    | `getUpdatedAt()`     | `UpdatedAt`    | string  | Instant millis, same form as `created_at`  |
 
-Responses return `scope.conversation_id` in the service's normalized form (`cnv_` + 16 hex chars); filters accept either form.
-
 > Python fields use `snake_case`; TypeScript fields use `camelCase`; Go and C# fields use `PascalCase`; Java uses `getFieldName()` getter methods.
+
+### Response scope
+
+The `scope` of a `Memory` (and of the memory inside a `SearchResult`) says who said it and where it came from.
+
+| Field (Python) | Field (TypeScript) | Field (Go)   | Field (Java)      | Field (C#)   | Description                                 |
+|----------------|--------------------|--------------|-------------------|--------------|---------------------------------------------|
+| `actor_id`     | `actorId`          | `ActorId`    | `getActorId()`    | `ActorId`    | Speaker of this memory                      |
+| `actor_type`   | `actorType`        | `ActorType`  | `getActorType()`  | `ActorType`  | `"user"` \| `"agent"` \| `"system"`         |
+| `actor_name`   | `actorName`        | `ActorName`  | `getActorName()`  | `ActorName`  | Display name of the speaker                 |
+| `document_id`  | `documentId`       | `DocumentId` | `getDocumentId()` | `DocumentId` | Document the memory belongs to              |
+| `source_type`  | `sourceType`       | `SourceType` | `getSourceType()` | `SourceType` | `"conversation"` \| `"document"` \| `"api"` |
 
 ---
 

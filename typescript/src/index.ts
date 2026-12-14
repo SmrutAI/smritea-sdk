@@ -4,10 +4,13 @@ export type { SmriteaClientConfig } from './types.js';
 export type {
   Memory,
   MemoryCreationResult,
+  DocumentCreationResult,
   SearchResult,
   AddOptions,
+  AddConversationOptions,
   SearchOptions,
-  MemoryScope,
+  Message,
+  SearchScope,
   RelativeStanding,
   Decay,
 } from './types.js';

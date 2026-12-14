@@ -20,7 +20,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
-from smritea._internal.autogen.smritea_cloud_sdk.models.memory_scope import MemoryScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response_scope import MemoryResponseScope
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -33,7 +33,7 @@ class SearchMemoryResult(BaseModel):
     content: Optional[StrictStr] = Field(default=None, description="Content is the memory text — the core payload for search consumers.")
     id: Optional[StrictStr] = Field(default=None, description="ID is the memory identifier, needed for follow-up operations (update/delete).")
     metadata: Optional[Dict[str, Any]] = Field(default=None, description="Metadata contains caller-defined key-value pairs (omitted when empty).")
-    scope: Optional[MemoryScope] = Field(default=None, description="Scope contains the memory's actor, conversation, and source context.")
+    scope: Optional[MemoryResponseScope] = Field(default=None, description="Scope contains the memory's speaker, document, and source.")
     __properties: ClassVar[List[str]] = ["active_from", "active_to", "content", "id", "metadata", "scope"]
 
     model_config = ConfigDict(
@@ -95,7 +95,7 @@ class SearchMemoryResult(BaseModel):
             "content": obj.get("content"),
             "id": obj.get("id"),
             "metadata": obj.get("metadata"),
-            "scope": MemoryScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None
+            "scope": MemoryResponseScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None
         })
         return _obj
 

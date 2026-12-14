@@ -20,7 +20,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
-from smritea._internal.autogen.smritea_cloud_sdk.models.memory_scope import MemoryScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response_scope import MemoryResponseScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.relative_standing_config import RelativeStandingConfig
 from typing import Optional, Set
 from typing_extensions import Self
@@ -37,7 +37,7 @@ class MemoryResponse(BaseModel):
     id: Optional[StrictStr] = None
     metadata: Optional[Dict[str, Any]] = None
     relative_standing: Optional[RelativeStandingConfig] = None
-    scope: Optional[MemoryScope] = Field(default=None, description="Scope contains the memory's actor, conversation, and source context.")
+    scope: Optional[MemoryResponseScope] = Field(default=None, description="Scope contains the memory's speaker, document, and source.")
     updated_at: Optional[StrictStr] = Field(default=None, description="UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.")
     __properties: ClassVar[List[str]] = ["active_from", "active_to", "app_id", "content", "created_at", "id", "metadata", "relative_standing", "scope", "updated_at"]
 
@@ -106,7 +106,7 @@ class MemoryResponse(BaseModel):
             "id": obj.get("id"),
             "metadata": obj.get("metadata"),
             "relative_standing": RelativeStandingConfig.from_dict(obj["relative_standing"]) if obj.get("relative_standing") is not None else None,
-            "scope": MemoryScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None,
+            "scope": MemoryResponseScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None,
             "updated_at": obj.get("updated_at")
         })
         return _obj

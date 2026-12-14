@@ -12,16 +12,19 @@ import urllib3
 
 from smritea._http_client import _default_pool_manager, _supplied_pool_manager
 from smritea._internal.autogen.smritea_cloud_sdk import ApiClient, Configuration
+from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_document_api import SDKDocumentApi
 from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_memory_api import SDKMemoryApi
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     CreateMemoryRequest,
     DecayConfig,
+    DocumentCreateRequest,
+    DocumentCreateScope,
+    MemoryCreateScope,
+    MemoryFilterScope,
+    MemoryMessageInput,
     RelativeStandingConfig,
     SearchMemoryRequest,
-)
-from smritea._internal.autogen.smritea_cloud_sdk.models import (
-    MemoryScope as AutogenMemoryScope,
 )
 from smritea.exceptions import (
     SmriteaBadRequestError,
@@ -35,7 +38,15 @@ from smritea.exceptions import (
     SmriteaUnprocessableError,
     extract_request_id,
 )
-from smritea.types import Memory, MemoryCreationResult, MemoryScope, RelativeStanding, SearchResult
+from smritea.types import (
+    DocumentCreationResult,
+    Memory,
+    MemoryCreationResult,
+    Message,
+    RelativeStanding,
+    SearchResult,
+    SearchScope,
+)
 
 DEFAULT_TIMEOUT_SECONDS = 10.0
 """Total time budget, in seconds, of one HTTP exchange sent by the SDK-built HTTP client."""
@@ -48,15 +59,37 @@ _TRACE_ID_ERROR = (
 )
 
 
+def _validate_metadata(metadata: dict[str, Any] | None) -> None:
+    """Raise SmriteaBadRequestError when metadata is set and is not a dict."""
+    if metadata is not None and not isinstance(metadata, dict):
+        raise SmriteaBadRequestError(
+            f"metadata must be a dictionary, got {type(metadata).__name__}", 400
+        )
+
+
+def _to_autogen_relative_standing(
+    relative_standing: RelativeStanding | None,
+) -> RelativeStandingConfig | None:
+    """Map the SDK RelativeStanding 1:1 onto the generated model; unset fields are omitted."""
+    if relative_standing is None:
+        return None
+    decay = None
+    if relative_standing.decay is not None:
+        decay = DecayConfig(**relative_standing.decay.model_dump(exclude_none=True))
+    return RelativeStandingConfig(importance=relative_standing.importance, decay=decay)
+
+
 class SmriteaClient:
     """Python SDK client for smritea AI memory system.
 
     Example::
 
         client = SmriteaClient(api_key='smrt_<prefix>_<secret>', app_id='app_xyz')
-        client.add('I love hiking', scope=MemoryScope(actor_id='alice', actor_type='user'))
-        scope = MemoryScope(actor_id='alice', actor_type='user')
-        results = client.search('outdoor activities', scope=scope)
+        client.add('Alice loves hiking in the Alps.')
+        client.add_conversation(
+            [Message(actor_id='alice', actor_type='user', content='I love hiking')]
+        )
+        results = client.search('outdoor activities', scope=SearchScope(source_type='document'))
     """
 
     def __init__(
@@ -113,6 +146,7 @@ class SmriteaClient:
         if trace_id is not None:
             self._api_client.set_default_header("X-Trace-ID", trace_id)
         self._memory_api = SDKMemoryApi(self._api_client)
+        self._document_api = SDKDocumentApi(self._api_client)
 
     # ------------------------------------------------------------------
     # Public API
@@ -122,24 +156,61 @@ class SmriteaClient:
         self,
         content: str,
         *,
-        scope: MemoryScope | None = None,
+        document_identifier: str | None = None,
         metadata: dict[str, Any] | None = None,
-        event_occurred_at: str | None = None,
         relative_standing: RelativeStanding | None = None,
-    ) -> MemoryCreationResult:
-        """Add a new memory.
+    ) -> DocumentCreationResult:
+        """Add a document.
+
+        The service saves the document and creates its memories from it.
 
         Args:
-            content: The memory content to store.
-            scope: Optional MemoryScope object for actor and conversation context.
-            metadata: Optional key-value metadata attached to the memory. Values must be
+            content: The full document text to store.
+            document_identifier: Optional caller-chosen identifier of the document.
+                When omitted, the service generates one.
+            metadata: Optional key-value metadata attached to the document. Values must be
                 strings, integers or floats; booleans, null, objects and arrays are rejected.
-            event_occurred_at: Instant string (RFC 3339, UTC, suffix Z, whole seconds,
-                for example "2026-06-01T00:00:00Z") — when this content was created
-                or occurred. Used by the extraction LLM to resolve relative temporal
-                expressions like "last year" or "yesterday". Defaults to current time
-                if omitted. A fraction of a second is truncated; any other form is
-                rejected with SmriteaBadRequestError (code INVALID_INSTANT).
+            relative_standing: Optional importance and temporal decay configuration.
+
+        Returns:
+            DocumentCreationResult whose ``document`` field holds the document_id,
+            document_identifier, kind, state, content_omitted and storage_url.
+
+        Raises:
+            SmriteaBadRequestError: If metadata is not a dict.
+        """
+        _validate_metadata(metadata)
+        scope = (
+            DocumentCreateScope(document_identifier=document_identifier)
+            if document_identifier is not None
+            else None
+        )
+        request = DocumentCreateRequest(
+            content=content,
+            scope=scope,
+            metadata=metadata,
+            relative_standing=_to_autogen_relative_standing(relative_standing),
+        )
+        return self._execute_with_retry(
+            lambda: self._document_api.sdk_create_document(x_app_id=self._app_id, request=request)
+        )
+
+    def add_conversation(
+        self,
+        messages: list[Message],
+        *,
+        document_identifier: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        relative_standing: RelativeStanding | None = None,
+    ) -> MemoryCreationResult:
+        """Add a conversation.
+
+        Args:
+            messages: The conversation messages to ingest, in order. At least one.
+            document_identifier: Optional caller-chosen identifier of the conversation's
+                document.
+            metadata: Optional key-value metadata attached to the memories. Values must be
+                strings, integers or floats; booleans, null, objects and arrays are rejected.
             relative_standing: Optional importance and temporal decay configuration,
                 for example RelativeStanding(importance=0.8,
                 decay=Decay(function="exponential", rate_per_day=0.05)). Set exactly
@@ -149,34 +220,24 @@ class SmriteaClient:
             MemoryCreationResult containing all memories created from the extracted
             facts (result.memories), plus metadata: facts_extracted,
             skipped_count, updated_count.
+
+        Raises:
+            SmriteaBadRequestError: If messages is empty or metadata is not a dict. Raised
+                before any request is sent.
         """
-        if metadata is not None and not isinstance(metadata, dict):
-            raise SmriteaBadRequestError(
-                f"metadata must be a dictionary, got {type(metadata).__name__}", 400
-            )
-
-        # Build autogen scope from the MemoryScope object (scope is required by the backend)
-        if scope is not None:
-            autogen_scope = AutogenMemoryScope(
-                actor_id=scope.actor_id,
-                actor_type=scope.actor_type,
-                actor_name=scope.actor_name,
-                conversation_id=scope.conversation_id,
-                source_type=scope.source_type,
-                participant_ids=scope.participant_ids,
-            )
-        else:
-            autogen_scope = AutogenMemoryScope()
-
-        # Build autogen relative_standing from SDK type
-        autogen_relative_standing = self._to_autogen_relative_standing(relative_standing)
-
+        if not messages:
+            raise SmriteaBadRequestError("messages must contain at least one message", 400)
+        _validate_metadata(metadata)
+        scope = (
+            MemoryCreateScope(document_identifier=document_identifier)
+            if document_identifier is not None
+            else None
+        )
         request = CreateMemoryRequest(
-            content=content,
-            scope=autogen_scope,
+            messages=[MemoryMessageInput(**m.model_dump(exclude_none=True)) for m in messages],
+            scope=scope,
             metadata=metadata,
-            event_occurred_at=event_occurred_at,
-            relative_standing=autogen_relative_standing,
+            relative_standing=_to_autogen_relative_standing(relative_standing),
         )
         return self._execute_with_retry(
             lambda: self._memory_api.create_memory(x_app_id=self._app_id, request=request)
@@ -187,7 +248,7 @@ class SmriteaClient:
         query: str,
         *,
         speaker_actor_id: str | None = None,
-        scope: MemoryScope | None = None,
+        scope: SearchScope | None = None,
         limit: int | None = None,
         graph_depth: int | None = None,
         from_time: str | None = None,
@@ -208,7 +269,8 @@ class SmriteaClient:
                 Independent of ``scope``, which remains the only filtering
                 mechanism. Omit for anonymous or system-initiated searches.
                 Max 64 characters.
-            scope: Optional MemoryScope object for actor and conversation context.
+            scope: Optional SearchScope object that restricts results to one document
+                (``document_id``) or one source type (``source_type``).
             limit: Number of results. It must not exceed the server's top_n_max
                 (default 20). Omit to use the app's top_n.
             graph_depth: Graph traversal depth, 1-5; omit to use the system default.
@@ -246,16 +308,9 @@ class SmriteaClient:
         Returns:
             List of SearchResult objects ordered by relevance score.
         """
-        # Build autogen scope from the MemoryScope object
-        autogen_scope = None
-        if scope is not None:
-            autogen_scope = AutogenMemoryScope(
-                actor_id=scope.actor_id,
-                actor_type=scope.actor_type,
-                conversation_id=scope.conversation_id,
-                source_type=scope.source_type,
-                participant_ids=scope.participant_ids,
-            )
+        autogen_scope = (
+            MemoryFilterScope(**scope.model_dump(exclude_none=True)) if scope is not None else None
+        )
 
         request = SearchMemoryRequest(
             query=query,
@@ -325,27 +380,6 @@ class SmriteaClient:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _to_autogen_relative_standing(
-        relative_standing: RelativeStanding | None,
-    ) -> RelativeStandingConfig | None:
-        """Map the public RelativeStanding onto the generated request model."""
-        if relative_standing is None:
-            return None
-        decay = relative_standing.decay
-        autogen_decay = None
-        if decay is not None:
-            autogen_decay = DecayConfig(
-                function=decay.function,
-                rate_per_day=decay.rate_per_day,
-                zero_after_days=decay.zero_after_days,
-                scale_days=decay.scale_days,
-            )
-        return RelativeStandingConfig(
-            importance=relative_standing.importance,
-            decay=autogen_decay,
-        )
 
     def _execute_with_retry(self, fn: Callable[[], _T]) -> _T:
         """Execute fn, retrying on HTTP 429 up to max_retries times.

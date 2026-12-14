@@ -13,11 +13,22 @@ namespace Smritea.Sdk.Tests;
 
 public class SmriteaClientTests : IDisposable
 {
+    internal const string MemoriesPath = "/api/v1/sdk/memories";
+    internal const string DocumentsPath = "/api/v1/sdk/documents";
+    private const string SearchPath = "/api/v1/sdk/memories/search";
+
     private readonly WireMockServer _server;
 
     public SmriteaClientTests()
     {
         _server = WireMockServer.Start();
+    }
+
+    /// <summary>The two add methods; every row that must hold for both runs once per value.</summary>
+    public enum AddKind
+    {
+        Document,
+        Conversation,
     }
 
     public void Dispose()
@@ -30,12 +41,35 @@ public class SmriteaClientTests : IDisposable
     // Test response helpers — build from autogen types so field names stay in sync
     // -----------------------------------------------------------------------
 
-    private static string MemCreateJson(string id, string content) =>
+    internal static string MemCreateJson(string id, string content) =>
         new CreateMemoryResponse(
             memories: new List<MemoryResponse>
             {
                 new MemoryResponse(id: id, content: content, appId: "app-test"),
             }).ToJson();
+
+    internal static string DocCreateJson(string documentId, string identifier) =>
+        new DocumentCreateResponse(
+            document: new DocumentView(
+                documentId: documentId,
+                documentIdentifier: identifier,
+                kind: "document",
+                state: "completed")).ToJson();
+
+    // The helpers below are shared with the other test classes: they run one add method by kind.
+    internal static Task InvokeAdd(SmriteaClient client, AddKind kind, AddOptions? opts = null, CancellationToken ct = default) =>
+        kind switch
+        {
+            AddKind.Document => client.AddAsync("hello world", opts, ct),
+            AddKind.Conversation => client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") }, opts, ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown add kind"),
+        };
+
+    internal static string AddPath(AddKind kind) =>
+        kind == AddKind.Document ? DocumentsPath : MemoriesPath;
+
+    internal static string AddSuccessBody(AddKind kind) =>
+        kind == AddKind.Document ? DocCreateJson("doc_1", "doc-1") : MemCreateJson("mem-ok", "ok");
 
     private SmriteaClient CreateClient(int maxRetries = 2)
     {
@@ -45,26 +79,119 @@ public class SmriteaClientTests : IDisposable
             BasePath = _server.Url,
         };
         config.ApiKey["X-API-Key"] = "test-key";
-        var api = new SDKMemoryApi(config);
-        return new SmriteaClient("app-test", maxRetries, api);
+        return new SmriteaClient("app-test", maxRetries, new SDKMemoryApi(config), new SDKDocumentApi(config));
+    }
+
+    // Stubs a 200 for the given path and returns the request body the SDK sent on the next call.
+    private void StubOk(string path, string body)
+    {
+        _server.Given(Request.Create().WithPath(path).UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(body));
+    }
+
+    private JsonDocument SentBody()
+    {
+        var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
+        Assert.NotNull(body);
+        return JsonDocument.Parse(body);
     }
 
     // -----------------------------------------------------------------------
-    // Add
+    // Add (document)
     // -----------------------------------------------------------------------
 
     [Fact]
-    public async Task AddAsync_Success_ReturnsMemory()
+    public async Task AddAsync_Success_ReturnsDocument()
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody(MemCreateJson("mem-1", "hello world")));
+        StubOk(DocumentsPath, DocCreateJson("doc_1", "handbook"));
 
         using var client = CreateClient();
-        var mem = await client.AddAsync("hello world");
+        var result = await client.AddAsync("hello world");
 
-        Assert.NotNull(mem);
+        Assert.NotNull(result.Document);
+        Assert.Equal("doc_1", result.Document.DocumentId);
+        Assert.Equal("handbook", result.Document.DocumentIdentifier);
+        Assert.Equal("document", result.Document.Kind);
+        Assert.Equal("completed", result.Document.State);
+    }
+
+    // Each row is (name, document identifier, metadata, relative standing, the whole body the request must carry).
+    // The expected body lists every sent top-level field with its compact JSON value, so an unset option must be absent.
+    public static TheoryData<string, string?, Dictionary<string, object>?, RelativeStanding?, string> AddDocumentRows => new()
+    {
+        { "content only", null, null, null, "content=\"hello world\"" },
+        { "with identifier", "handbook-2026", null, null, "content=\"hello world\"|scope={\"document_identifier\":\"handbook-2026\"}" },
+        {
+            "with metadata", null, new Dictionary<string, object> { ["team"] = "ops" }, null,
+            "content=\"hello world\"|metadata={\"team\":\"ops\"}"
+        },
+        {
+            "with importance only", null, null, new RelativeStanding().WithImportance(0.5f),
+            "content=\"hello world\"|relative_standing={\"importance\":0.5}"
+        },
+        {
+            "with exponential decay", null, null, new RelativeStanding().WithDecay(new Decay().WithFunction("exponential").WithRatePerDay(0.05f)),
+            "content=\"hello world\"|relative_standing={\"decay\":{\"function\":\"exponential\",\"rate_per_day\":0.05}}"
+        },
+        {
+            "with everything", "handbook-2026", new Dictionary<string, object> { ["team"] = "ops" },
+            new RelativeStanding().WithImportance(1f).WithDecay(new Decay().WithFunction("linear").WithZeroAfterDays(90f)),
+            "content=\"hello world\"|metadata={\"team\":\"ops\"}|relative_standing={\"decay\":{\"function\":\"linear\",\"zero_after_days\":90},\"importance\":1}"
+            + "|scope={\"document_identifier\":\"handbook-2026\"}"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(AddDocumentRows))]
+    public async Task AddAsync_SendsOnlyTheOptionsThatAreSet(
+        string name,
+        string? identifier,
+        Dictionary<string, object>? metadata,
+        RelativeStanding? standing,
+        string expected)
+    {
+        StubOk(DocumentsPath, DocCreateJson("doc_1", "doc-1"));
+        var opts = new AddOptions();
+        if (identifier is not null)
+        {
+            opts.WithDocumentIdentifier(identifier);
+        }
+
+        if (metadata is not null)
+        {
+            opts.WithMetadata(metadata);
+        }
+
+        if (standing is not null)
+        {
+            opts.WithRelativeStanding(standing);
+        }
+
+        using var client = CreateClient();
+        await client.AddAsync("hello world", opts);
+
+        using var document = SentBody();
+        var sent = document.RootElement.EnumerateObject()
+            .Select(p => $"{p.Name}={CanonicalJson(p.Value)}")
+            .OrderBy(s => s, StringComparer.Ordinal);
+        var sentBody = string.Join("|", sent);
+        Assert.True(expected == sentBody, $"{name}: want '{expected}', got '{sentBody}'");
+    }
+
+    // -----------------------------------------------------------------------
+    // Add (conversation)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public async Task AddConversationAsync_Success_ReturnsMemories()
+    {
+        StubOk(MemoriesPath, MemCreateJson("mem-1", "hello world"));
+
+        using var client = CreateClient();
+        var mem = await client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") });
+
         Assert.NotNull(mem.Memories);
         Assert.Single(mem.Memories);
         Assert.Equal("mem-1", mem.Memories[0].Id);
@@ -72,37 +199,161 @@ public class SmriteaClientTests : IDisposable
         Assert.Equal("app-test", mem.Memories[0].AppId);
     }
 
-    [Fact]
-    public async Task AddAsync_ActorIdWithUserType_SetsActorFields()
+    // Each row is (name, messages, document identifier, the messages array and scope the request must carry).
+    public static TheoryData<string, Message[], string?, string> AddConversationRows => new()
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost()
-                .WithBody(b => b != null && b.Contains("\"scope\"") && b.Contains("\"actor_id\":\"user-42\"") && b.Contains("\"actor_type\":\"user\"")))
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody(MemCreateJson("mem-2", "content")));
+        {
+            "one message", new[] { new Message("alice", "user", "I moved to Berlin") }, null,
+            "messages=[{\"actor_id\":\"alice\",\"actor_type\":\"user\",\"content\":\"I moved to Berlin\"}]"
+        },
+        {
+            "several messages keep their order",
+            new[]
+            {
+                new Message("alice", "user", "First").WithActorName("Alice"),
+                new Message("bot-1", "agent", "Second"),
+                new Message("sys", "system", "Third"),
+            },
+            null,
+            "messages=[{\"actor_id\":\"alice\",\"actor_name\":\"Alice\",\"actor_type\":\"user\",\"content\":\"First\"},"
+            + "{\"actor_id\":\"bot-1\",\"actor_type\":\"agent\",\"content\":\"Second\"},"
+            + "{\"actor_id\":\"sys\",\"actor_type\":\"system\",\"content\":\"Third\"}]"
+        },
+        {
+            "event time is passed through unchanged",
+            new[] { new Message("alice", "USER", "Hi").WithEventOccurredAt("2026-05-20T18:05:00Z") },
+            null,
+            "messages=[{\"actor_id\":\"alice\",\"actor_type\":\"user\",\"content\":\"Hi\",\"event_occurred_at\":\"2026-05-20T18:05:00Z\"}]"
+        },
+        {
+            "with identifier", new[] { new Message("alice", "user", "Hi") }, "chat-42",
+            "messages=[{\"actor_id\":\"alice\",\"actor_type\":\"user\",\"content\":\"Hi\"}]|scope={\"document_identifier\":\"chat-42\"}"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(AddConversationRows))]
+    public async Task AddConversationAsync_SendsTheMessagesAndOnlyTheOptionsThatAreSet(
+        string name,
+        Message[] messages,
+        string? identifier,
+        string expected)
+    {
+        StubOk(MemoriesPath, MemCreateJson("mem-1", "x"));
+        var opts = identifier is null ? null : new AddOptions().WithDocumentIdentifier(identifier);
 
         using var client = CreateClient();
-        var mem = await client.AddAsync("content", new AddOptions().WithScope(new MemoryScope().WithActorId("user-42").WithActorType("user")));
+        await client.AddConversationAsync(messages, opts);
 
-        Assert.NotNull(mem);
-        Assert.Equal("mem-2", mem.Memories![0].Id);
+        using var document = SentBody();
+        var sent = document.RootElement.EnumerateObject()
+            .Select(p => $"{p.Name}={CanonicalJson(p.Value)}")
+            .OrderBy(s => s, StringComparer.Ordinal);
+        var sentBody = string.Join("|", sent);
+        Assert.True(expected == sentBody, $"{name}: want '{expected}', got '{sentBody}'");
+    }
+
+    // Each row is (name, metadata, relative standing, expected metadata, expected relative_standing); "" means absent.
+    public static TheoryData<string, Dictionary<string, object>?, RelativeStanding?, string, string> AddConversationOptionRows => new()
+    {
+        { "none", null, null, string.Empty, string.Empty },
+        { "metadata", new Dictionary<string, object> { ["k"] = 1 }, null, "{\"k\":1}", string.Empty },
+        {
+            "gaussian decay with importance", null,
+            new RelativeStanding().WithImportance(0.25f).WithDecay(new Decay().WithFunction("gaussian").WithScaleDays(30f)),
+            string.Empty, "{\"decay\":{\"function\":\"gaussian\",\"scale_days\":30},\"importance\":0.25}"
+        },
+        { "decay none", null, new RelativeStanding().WithDecay(new Decay().WithFunction("none")), string.Empty, "{\"decay\":{\"function\":\"none\"}}" },
+    };
+
+    [Theory]
+    [MemberData(nameof(AddConversationOptionRows))]
+    public async Task AddConversationAsync_MapsMetadataAndRelativeStanding(
+        string name,
+        Dictionary<string, object>? metadata,
+        RelativeStanding? standing,
+        string expectedMetadata,
+        string expectedStanding)
+    {
+        StubOk(MemoriesPath, MemCreateJson("mem-1", "x"));
+        var opts = new AddOptions();
+        if (metadata is not null)
+        {
+            opts.WithMetadata(metadata);
+        }
+
+        if (standing is not null)
+        {
+            opts.WithRelativeStanding(standing);
+        }
+
+        using var client = CreateClient();
+        await client.AddConversationAsync(new[] { new Message("alice", "user", "Hi") }, opts);
+
+        using var document = SentBody();
+        var root = document.RootElement;
+        Assert.True(
+            expectedMetadata == (root.TryGetProperty("metadata", out var m) ? CanonicalJson(m) : string.Empty),
+            $"{name}: metadata");
+        Assert.True(
+            expectedStanding == (root.TryGetProperty("relative_standing", out var s) ? CanonicalJson(s) : string.Empty),
+            $"{name}: relative_standing");
+    }
+
+    // Each row is (name, messages). Every row must be rejected before a request is sent.
+    public static TheoryData<string, IReadOnlyList<Message>?> InvalidConversationRows => new()
+    {
+        { "null list", null },
+        { "empty list", Array.Empty<Message>() },
+        { "list with a null element", new Message[] { new Message("alice", "user", "Hi"), null! } },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidConversationRows))]
+    public async Task AddConversationAsync_InvalidMessages_ThrowsBadRequestBeforeAnyRequest(string name, IReadOnlyList<Message>? messages)
+    {
+        using var client = CreateClient();
+
+        var ex = await Assert.ThrowsAsync<SmriteaBadRequestException>(() => client.AddConversationAsync(messages!));
+
+        Assert.True(ex.HTTPStatus == 400, name);
+        Assert.True(ex.Code == "INVALID_MESSAGES", name);
+        Assert.True(!ex.Retryable, name);
+        Assert.True(ex.Message == "messages must be a non-empty list", name);
+        Assert.False(_server.LogEntries.Any(), name);
     }
 
     [Fact]
-    public async Task AddAsync_ExplicitActorIdAndType()
+    public async Task AddConversationAsync_UnknownActorType_ThrowsBeforeAnyRequest()
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost()
-                .WithBody(b => b != null && b.Contains("\"scope\"") && b.Contains("\"actor_id\":\"agent-7\"") && b.Contains("\"actor_type\":\"agent\"")))
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody(MemCreateJson("mem-3", "content")));
+        using var client = CreateClient();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => client.AddConversationAsync(new[] { new Message("alice", "robot", "Hi") }));
+
+        Assert.Empty(_server.LogEntries);
+    }
+
+    // -----------------------------------------------------------------------
+    // Add -- the app id header and the API key go on both methods
+    // -----------------------------------------------------------------------
+
+    public static TheoryData<AddKind> AddKinds => new() { AddKind.Document, AddKind.Conversation };
+
+    [Theory]
+    [MemberData(nameof(AddKinds))]
+    public async Task Add_SendsTheAppIdAndApiKeyHeaders(AddKind kind)
+    {
+        StubOk(AddPath(kind), AddSuccessBody(kind));
 
         using var client = CreateClient();
-        var mem = await client.AddAsync("content",
-            new AddOptions().WithScope(new MemoryScope().WithActorId("agent-7").WithActorType("agent")));
+        await InvokeAdd(client, kind);
 
-        Assert.NotNull(mem);
-        Assert.Equal("mem-3", mem.Memories![0].Id);
+        var headers = Assert.Single(_server.LogEntries).RequestMessage!.Headers!;
+        Assert.Equal("app-test", headers["X-App-ID"].First());
+        Assert.Equal("test-key", headers["X-API-Key"].First());
+        using var document = SentBody();
+        Assert.False(document.RootElement.TryGetProperty("app_id", out _), "app_id must never be in the body");
     }
 
     // -----------------------------------------------------------------------
@@ -183,66 +434,27 @@ public class SmriteaClientTests : IDisposable
         Assert.Empty(results);
     }
 
-    // Each row is (name, actor ID, actor type, actor name, conversation ID, source type,
-    // comma-separated participant IDs, the whole scope the request must carry).
-    // The expected scope lists every sent field, so an omitted source type must be absent.
-    public static TheoryData<string, string?, string?, string?, string?, string?, string?, string> SearchScopeRows => new()
+    // Each row is (name, document ID, source type, the whole scope the request must carry).
+    // The expected scope lists every sent field, so an unset field must be absent.
+    public static TheoryData<string, string?, string?, string> SearchScopeRows => new()
     {
-        { "source_type only", null, null, null, null, "conversation", null, "source_type=conversation" },
-        {
-            "source_type with actor", "alice", "user", null, null, "document", null,
-            "actor_id=alice|actor_type=user|source_type=document"
-        },
-        {
-            "source_type with conversation", null, null, null, "conv-123", "api", null,
-            "conversation_id=conv-123|source_type=api"
-        },
-        {
-            "source_type with participants", null, null, null, null, "conversation", "a-1,b-2",
-            "participant_ids=a-1,b-2|source_type=conversation"
-        },
-        {
-            "source_type with actor_name (not a search filter, so not sent)", "alice", "user", "Alice Smith", null, "document", null,
-            "actor_id=alice|actor_type=user|source_type=document"
-        },
-        { "source_type omitted is not sent", "alice", "user", null, null, null, null, "actor_id=alice|actor_type=user" },
+        { "document id only", "doc_abc123", null, "document_id=doc_abc123" },
+        { "source type conversation", null, "conversation", "source_type=conversation" },
+        { "source type document", null, "document", "source_type=document" },
+        { "source type api", null, "api", "source_type=api" },
+        { "source type is case-insensitive", null, "DOCUMENT", "source_type=document" },
+        { "document id with source type", "doc_abc123", "document", "document_id=doc_abc123|source_type=document" },
     };
 
     [Theory]
     [MemberData(nameof(SearchScopeRows))]
-    public async Task SearchAsync_ScopeSourceType_SentInRequest(
-        string name,
-        string? actorId,
-        string? actorType,
-        string? actorName,
-        string? conversationId,
-        string? sourceType,
-        string? participantIds,
-        string expectedScope)
+    public async Task SearchAsync_Scope_SentInRequest(string name, string? documentId, string? sourceType, string expectedScope)
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories/search").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"memories\":[]}"));
-        var scope = new MemoryScope();
-        if (actorId is not null)
+        StubOk(SearchPath, "{\"memories\":[]}");
+        var scope = new SearchScope();
+        if (documentId is not null)
         {
-            scope.WithActorId(actorId);
-        }
-
-        if (actorType is not null)
-        {
-            scope.WithActorType(actorType);
-        }
-
-        if (actorName is not null)
-        {
-            scope.WithActorName(actorName);
-        }
-
-        if (conversationId is not null)
-        {
-            scope.WithConversationId(conversationId);
+            scope.WithDocumentId(documentId);
         }
 
         if (sourceType is not null)
@@ -250,23 +462,39 @@ public class SmriteaClientTests : IDisposable
             scope.WithSourceType(sourceType);
         }
 
-        if (participantIds is not null)
-        {
-            scope.WithParticipantIds(participantIds.Split(','));
-        }
-
         using var client = CreateClient();
         var results = await client.SearchAsync("find docs", new SearchOptions().WithScope(scope));
 
         Assert.Empty(results);
-        var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
-        Assert.NotNull(body);
-        using var document = JsonDocument.Parse(body);
+        using var document = SentBody();
         var sent = document.RootElement.GetProperty("scope").EnumerateObject()
-            .Select(p => $"{p.Name}={FormatScopeValue(p.Value)}")
+            .Select(p => $"{p.Name}={FormatJsonValue(p.Value)}")
             .OrderBy(s => s, StringComparer.Ordinal);
         var sentScope = string.Join("|", sent);
         Assert.True(expectedScope == sentScope, $"{name}: want '{expectedScope}', got '{sentScope}'");
+    }
+
+    [Fact]
+    public async Task SearchAsync_UnknownSourceType_ThrowsBeforeAnyRequest()
+    {
+        using var client = CreateClient();
+        var opts = new SearchOptions().WithScope(new SearchScope().WithSourceType("not_a_source"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SearchAsync("find docs", opts));
+
+        Assert.Empty(_server.LogEntries);
+    }
+
+    [Fact]
+    public async Task SearchAsync_SendsTheAppIdHeader()
+    {
+        StubOk(SearchPath, "{\"memories\":[]}");
+
+        using var client = CreateClient();
+        await client.SearchAsync("find docs");
+
+        var headers = Assert.Single(_server.LogEntries).RequestMessage!.Headers!;
+        Assert.Equal("app-test", headers["X-App-ID"].First());
     }
 
     // -----------------------------------------------------------------------
@@ -307,19 +535,49 @@ public class SmriteaClientTests : IDisposable
     // Error mapping
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public async Task AddAsync_401_ThrowsSmriteaUnauthorizedException()
+    // Each row is (add method, HTTP status, the exception type it must map to).
+    public static TheoryData<AddKind, int, Type> AddErrorRows
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(401)
+        get
+        {
+            var statuses = new (int Status, Type Error)[]
+            {
+                (400, typeof(SmriteaBadRequestException)),
+                (401, typeof(SmriteaUnauthorizedException)),
+                (402, typeof(SmriteaPaymentRequiredException)),
+                (403, typeof(SmriteaForbiddenException)),
+                (404, typeof(SmriteaNotFoundException)),
+                (409, typeof(SmriteaConflictException)),
+                (422, typeof(SmriteaUnprocessableException)),
+                (500, typeof(SmriteaException)),
+            };
+            var data = new TheoryData<AddKind, int, Type>();
+            foreach (var kind in Enum.GetValues<AddKind>())
+            {
+                foreach (var (status, error) in statuses)
+                {
+                    data.Add(kind, status, error);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AddErrorRows))]
+    public async Task Add_ErrorStatus_MapsToTheTypedException(AddKind kind, int status, Type expected)
+    {
+        _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(status)
                 .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"detail\":\"invalid api key\"}"));
+                .WithBody("{\"detail\":\"boom\"}"));
 
         using var client = CreateClient();
-        var ex = await Assert.ThrowsAsync<SmriteaUnauthorizedException>(
-            () => client.AddAsync("x"));
+        var ex = await Assert.ThrowsAnyAsync<SmriteaException>(() => InvokeAdd(client, kind));
 
-        Assert.Equal(401, ex.HTTPStatus);
+        Assert.Equal(expected, ex.GetType());
+        Assert.Equal(status, ex.HTTPStatus);
     }
 
     [Fact]
@@ -335,82 +593,17 @@ public class SmriteaClientTests : IDisposable
             () => client.SearchAsync("x"));
     }
 
-    [Fact]
-    public async Task AddAsync_400_ThrowsSmriteaBadRequestException()
+    [Theory]
+    [MemberData(nameof(AddKinds))]
+    public async Task Add_ErrorResponse_MapsCodeAndRetryableFields(AddKind kind)
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(400)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"detail\":\"content required\"}"));
-
-        using var client = CreateClient();
-        await Assert.ThrowsAsync<SmriteaBadRequestException>(
-            () => client.AddAsync(""));
-    }
-
-    [Fact]
-    public async Task AddAsync_402_ThrowsSmriteaPaymentRequiredException()
-    {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(402)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"detail\":\"quota exceeded\"}"));
-
-        using var client = CreateClient();
-        await Assert.ThrowsAsync<SmriteaPaymentRequiredException>(
-            () => client.AddAsync("x"));
-    }
-
-    [Fact]
-    public async Task AddAsync_403_ThrowsSmriteaForbiddenException()
-    {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(403)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"detail\":\"forbidden\"}"));
-
-        using var client = CreateClient();
-        await Assert.ThrowsAsync<SmriteaForbiddenException>(
-            () => client.AddAsync("x"));
-    }
-
-    [Fact]
-    public async Task AddAsync_409_ThrowsSmriteaConflictException()
-    {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(409)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"detail\":\"conflict\"}"));
-
-        using var client = CreateClient();
-        await Assert.ThrowsAsync<SmriteaConflictException>(
-            () => client.AddAsync("x"));
-    }
-
-    [Fact]
-    public async Task AddAsync_422_ThrowsSmriteaUnprocessableException()
-    {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(422)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("{\"detail\":\"unprocessable\"}"));
-
-        using var client = CreateClient();
-        await Assert.ThrowsAsync<SmriteaUnprocessableException>(
-            () => client.AddAsync("x"));
-    }
-
-    [Fact]
-    public async Task AddAsync_ErrorResponse_MapsCodeAndRetryableFields()
-    {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
+        _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
             .RespondWith(Response.Create().WithStatusCode(400)
                 .WithHeader("Content-Type", "application/json")
                 .WithBody("{\"code\":\"MEMORY_VALIDATION_FAILED\",\"message\":\"content required\",\"retryable\":true}"));
 
         using var client = CreateClient();
-        var ex = await Assert.ThrowsAsync<SmriteaBadRequestException>(
-            () => client.AddAsync(""));
+        var ex = await Assert.ThrowsAsync<SmriteaBadRequestException>(() => InvokeAdd(client, kind));
 
         Assert.Equal("MEMORY_VALIDATION_FAILED", ex.Code);
         Assert.Equal("content required", ex.Message);
@@ -423,63 +616,62 @@ public class SmriteaClientTests : IDisposable
     // Retry behaviour
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public async Task AddAsync_429_RetryThenSuccess()
+    [Theory]
+    [MemberData(nameof(AddKinds))]
+    public async Task Add_429_RetryThenSuccess(AddKind kind)
     {
         // First stub has no WhenStateIs() — it matches in ANY state (including whatever
         // the initial scenario state is in this WireMock.Net version).  WillSetStateTo
         // transitions the scenario to "retried" so that subsequent requests hit stub 2.
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
+        _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
             .InScenario("retry")
             .WillSetStateTo("retried")
             .RespondWith(Response.Create().WithStatusCode(429)
                 .WithHeader("Retry-After", "1")
                 .WithBody("{\"detail\":\"rate limited\"}"));
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
+        _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
             .InScenario("retry")
             .WhenStateIs("retried")
             .RespondWith(Response.Create().WithStatusCode(200)
                 .WithHeader("Content-Type", "application/json")
-                .WithBody(MemCreateJson("mem-ok", "ok")));
+                .WithBody(AddSuccessBody(kind)));
 
         using var client = CreateClient();
-        var mem = await client.AddAsync("x");
+        await InvokeAdd(client, kind);
 
-        Assert.Equal("mem-ok", mem.Memories![0].Id);
+        Assert.Equal(2, _server.LogEntries.Count());
     }
 
-    [Fact]
-    public async Task AddAsync_429_Exhausted_ThrowsSmriteaTooManyRequestsException()
+    [Theory]
+    [MemberData(nameof(AddKinds))]
+    public async Task Add_429_Exhausted_ThrowsSmriteaTooManyRequestsException(AddKind kind)
     {
         // maxRetries=2 means 3 total attempts; all return 429 -> SmriteaTooManyRequestsException
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
+        _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
             .RespondWith(Response.Create().WithStatusCode(429)
                 .WithHeader("Retry-After", "1")
                 .WithBody("{\"detail\":\"rate limited\"}"));
 
         using var client = CreateClient();
-        var ex = await Assert.ThrowsAsync<SmriteaTooManyRequestsException>(
-            () => client.AddAsync("x"));
+        var ex = await Assert.ThrowsAsync<SmriteaTooManyRequestsException>(() => InvokeAdd(client, kind));
 
         Assert.NotNull(ex.RetryAfter);
         Assert.Equal(1, ex.RetryAfter);
+        Assert.Equal(3, _server.LogEntries.Count());
     }
 
     // -----------------------------------------------------------------------
     // Deserialization error
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public async Task AddAsync_NullBody_ThrowsSmriteaDeserializationException()
+    [Theory]
+    [MemberData(nameof(AddKinds))]
+    public async Task Add_NullBody_ThrowsSmriteaDeserializationException(AddKind kind)
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("null"));
+        StubOk(AddPath(kind), "null");
 
         using var client = CreateClient();
-        await Assert.ThrowsAsync<SmriteaDeserializationException>(
-            () => client.AddAsync("x"));
+        await Assert.ThrowsAsync<SmriteaDeserializationException>(() => InvokeAdd(client, kind));
     }
 
     [Fact]
@@ -601,24 +793,37 @@ public class SmriteaClientTests : IDisposable
         { 0f, "gaussian", null, null, 30f, "decay.function=gaussian|decay.scale_days=30|importance=0" },
     };
 
-    [Theory]
-    [MemberData(nameof(RelativeStandingRows))]
-    public async Task AddAsync_RelativeStanding_SendsExplicitValuesAndOmitsUnset(
-        float? importance, string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expected)
+    public static TheoryData<AddKind, float?, string?, float?, float?, float?, string> RelativeStandingByKindRows
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody(MemCreateJson("mem-rs", "content")));
+        get
+        {
+            var data = new TheoryData<AddKind, float?, string?, float?, float?, float?, string>();
+            foreach (var kind in Enum.GetValues<AddKind>())
+            {
+                foreach (var row in RelativeStandingRows)
+                {
+                    data.Add(kind, (float?)row[0], (string?)row[1], (float?)row[2], (float?)row[3], (float?)row[4], (string)row[5]!);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RelativeStandingByKindRows))]
+    public async Task Add_RelativeStanding_SendsExplicitValuesAndOmitsUnset(
+        AddKind kind, float? importance, string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expected)
+    {
+        StubOk(AddPath(kind), AddSuccessBody(kind));
         var standing = BuildStanding(importance, decayFunction, ratePerDay, zeroAfterDays, scaleDays);
 
         using var client = CreateClient();
-        await client.AddAsync("content", new AddOptions().WithRelativeStanding(standing));
+        await InvokeAdd(client, kind, new AddOptions().WithRelativeStanding(standing));
 
-        var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
-        Assert.NotNull(body);
-        using var document = JsonDocument.Parse(body);
+        using var document = SentBody();
         Assert.Equal(expected, FlattenObject(document.RootElement.GetProperty("relative_standing")));
+        var body = document.RootElement.GetRawText();
         Assert.DoesNotContain("decay_factor", body);
         Assert.DoesNotContain("decay_function", body);
     }
@@ -629,6 +834,7 @@ public class SmriteaClientTests : IDisposable
     {
         { null, 0.1f, null, null, "Function" },
         { "bogus", null, null, null, "Function" },
+        { "sine", null, null, null, "Function" },
         { "Exponential", 0.1f, null, null, "Function" },
         { "exponential", null, null, null, "rate_per_day" },
         { "exponential", null, 30f, null, "zero_after_days" },
@@ -648,16 +854,33 @@ public class SmriteaClientTests : IDisposable
         { "none", null, null, 30f, "scale_days" },
     };
 
+    public static TheoryData<AddKind, string?, float?, float?, float?, string> InvalidDecayByKindRows
+    {
+        get
+        {
+            var data = new TheoryData<AddKind, string?, float?, float?, float?, string>();
+            foreach (var kind in Enum.GetValues<AddKind>())
+            {
+                foreach (var row in InvalidDecayRows)
+                {
+                    data.Add(kind, (string?)row[0], (float?)row[1], (float?)row[2], (float?)row[3], (string)row[4]!);
+                }
+            }
+
+            return data;
+        }
+    }
+
     [Theory]
-    [MemberData(nameof(InvalidDecayRows))]
-    public async Task AddAsync_InvalidDecay_ThrowsBeforeAnyRequest(
-        string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expectedParameter)
+    [MemberData(nameof(InvalidDecayByKindRows))]
+    public async Task Add_InvalidDecay_ThrowsBeforeAnyRequest(
+        AddKind kind, string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expectedParameter)
     {
         var standing = BuildStanding(null, decayFunction, ratePerDay, zeroAfterDays, scaleDays);
 
         using var client = CreateClient();
         var ex = await Assert.ThrowsAsync<ArgumentException>(
-            () => client.AddAsync("content", new AddOptions().WithRelativeStanding(standing)));
+            () => InvokeAdd(client, kind, new AddOptions().WithRelativeStanding(standing)));
 
         Assert.Equal(expectedParameter, ex.ParamName);
         Assert.Empty(_server.LogEntries);
@@ -715,20 +938,16 @@ public class SmriteaClientTests : IDisposable
 
     [Theory]
     [MemberData(nameof(InstantTextRows))]
-    public async Task AddAsync_EventOccurredAt_SentAsGivenText(string instant)
+    public async Task AddConversationAsync_MessageEventOccurredAt_SentAsGivenText(string instant)
     {
-        _server.Given(Request.Create().WithPath("/api/v1/sdk/memories").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody(MemCreateJson("mem-ev", "content")));
+        StubOk(MemoriesPath, MemCreateJson("mem-ev", "content"));
 
         using var client = CreateClient();
-        await client.AddAsync("content", new AddOptions().WithEventOccurredAt(instant));
+        await client.AddConversationAsync(new[] { new Message("alice", "user", "content").WithEventOccurredAt(instant) });
 
-        var body = Assert.Single(_server.LogEntries).RequestMessage?.Body;
-        Assert.NotNull(body);
-        using var document = JsonDocument.Parse(body);
-        Assert.Equal(instant, document.RootElement.GetProperty("event_occurred_at").GetString());
+        using var document = SentBody();
+        var message = document.RootElement.GetProperty("messages")[0];
+        Assert.Equal(instant, message.GetProperty("event_occurred_at").GetString());
     }
 
     [Theory]
@@ -796,11 +1015,11 @@ public class SmriteaClientTests : IDisposable
 
     // The server answers malformed Instant text with HTTP 400 and the code INVALID_INSTANT.
     [Theory]
-    [InlineData("add")]
+    [InlineData("conversation")]
     [InlineData("search")]
     public async Task InvalidInstant_400_ThrowsBadRequestWithCode(string operation)
     {
-        var path = operation == "add" ? "/api/v1/sdk/memories" : "/api/v1/sdk/memories/search";
+        var path = operation == "conversation" ? MemoriesPath : SearchPath;
         _server.Given(Request.Create().WithPath(path).UsingPost())
             .RespondWith(Response.Create().WithStatusCode(400)
                 .WithHeader("Content-Type", "application/json")
@@ -808,8 +1027,8 @@ public class SmriteaClientTests : IDisposable
 
         using var client = CreateClient();
         var ex = await Assert.ThrowsAsync<SmriteaBadRequestException>(
-            () => operation == "add"
-                ? client.AddAsync("content", new AddOptions().WithEventOccurredAt("not-an-instant"))
+            () => operation == "conversation"
+                ? client.AddConversationAsync(new[] { new Message("alice", "user", "content").WithEventOccurredAt("not-an-instant") })
                 : client.SearchAsync("q", new SearchOptions().WithValidAt("not-an-instant")));
 
         Assert.Equal("INVALID_INSTANT", ex.Code);
@@ -883,13 +1102,22 @@ public class SmriteaClientTests : IDisposable
         return string.Join("|", pairs.OrderBy(s => s, StringComparer.Ordinal));
     }
 
-    private static string FormatScopeValue(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Array
-            ? string.Join(",", value.EnumerateArray().Select(item => item.GetString()))
-            : FormatJsonValue(value);
-
     private static string FormatJsonValue(JsonElement value) =>
         value.ValueKind == JsonValueKind.Number
             ? value.GetDouble().ToString(CultureInfo.InvariantCulture)
             : value.GetString()!;
+
+    // Compact JSON with the object keys sorted, so a comparison does not depend on the order the SDK wrote them in.
+    private static string CanonicalJson(JsonElement value) =>
+        value.ValueKind switch
+        {
+            JsonValueKind.Object => "{" + string.Join(
+                ",",
+                value.EnumerateObject()
+                    .OrderBy(p => p.Name, StringComparer.Ordinal)
+                    .Select(p => $"\"{p.Name}\":{CanonicalJson(p.Value)}")) + "}",
+            JsonValueKind.Array => "[" + string.Join(",", value.EnumerateArray().Select(CanonicalJson)) + "]",
+            JsonValueKind.Number => value.GetDouble().ToString(CultureInfo.InvariantCulture),
+            _ => value.GetRawText(),
+        };
 }

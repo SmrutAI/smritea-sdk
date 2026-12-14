@@ -30,8 +30,8 @@ type SearchMemoryResult struct {
 	Id *string `json:"id,omitempty"`
 	// Metadata contains caller-defined key-value pairs (omitted when empty).
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
-	// Scope contains the memory's actor, conversation, and source context.
-	Scope *MemoryScope `json:"scope,omitempty"`
+	// Scope contains the memory's speaker, document, and source.
+	Scope *MemoryResponseScope `json:"scope,omitempty"`
 }
 
 // NewSearchMemoryResult instantiates a new SearchMemoryResult object
@@ -212,9 +212,9 @@ func (o *SearchMemoryResult) SetMetadata(v map[string]interface{}) {
 }
 
 // GetScope returns the Scope field value if set, zero value otherwise.
-func (o *SearchMemoryResult) GetScope() MemoryScope {
+func (o *SearchMemoryResult) GetScope() MemoryResponseScope {
 	if o == nil || IsNil(o.Scope) {
-		var ret MemoryScope
+		var ret MemoryResponseScope
 		return ret
 	}
 	return *o.Scope
@@ -222,7 +222,7 @@ func (o *SearchMemoryResult) GetScope() MemoryScope {
 
 // GetScopeOk returns a tuple with the Scope field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *SearchMemoryResult) GetScopeOk() (*MemoryScope, bool) {
+func (o *SearchMemoryResult) GetScopeOk() (*MemoryResponseScope, bool) {
 	if o == nil || IsNil(o.Scope) {
 		return nil, false
 	}
@@ -238,8 +238,8 @@ func (o *SearchMemoryResult) HasScope() bool {
 	return false
 }
 
-// SetScope gets a reference to the given MemoryScope and assigns it to the Scope field.
-func (o *SearchMemoryResult) SetScope(v MemoryScope) {
+// SetScope gets a reference to the given MemoryResponseScope and assigns it to the Scope field.
+func (o *SearchMemoryResult) SetScope(v MemoryResponseScope) {
 	o.Scope = &v
 }
 

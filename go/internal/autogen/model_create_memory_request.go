@@ -22,22 +22,20 @@ var _ MappedNullable = &CreateMemoryRequest{}
 
 // CreateMemoryRequest struct for CreateMemoryRequest
 type CreateMemoryRequest struct {
-	// Content is the memory content (required, min 1 char)
-	Content string `json:"content"`
 	// EntityExtractionOverrides is the per-request entity extraction override (nil = none). Only model is read today (it has no effect); reflection passes are set only in app config.
 	EntityExtractionOverrides *EntityExtractionOverrides `json:"entity_extraction_overrides,omitempty"`
-	// EventOccurredAt is when the content happened or was written (optional). Relative words in the content, such as \"yesterday\" or \"last year\", are resolved from this time. When an extracted fact states no date of its own, active_from of the stored memory is set to this time. When omitted, relative words are resolved from the server's current time and active_from stays empty for such a fact. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026, 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
-	EventOccurredAt *string `json:"event_occurred_at,omitempty"`
 	// FactExtractionOverrides is the per-request fact extraction override (nil = none). Only model is read today (it has no effect); reflection passes are set only in app config.
 	FactExtractionOverrides *FactExtractionOverrides `json:"fact_extraction_overrides,omitempty"`
+	// Messages are the conversation messages to ingest, in order (at least one).
+	Messages []MemoryMessageInput `json:"messages"`
 	// Metadata contains flexible memory metadata (optional)
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// PersonaExtractionOverrides overrides App-level persona extraction config (nil = use App defaults). Only non-zero fields in overrides replace app-level values. This is a stub for v1 - the actual LLM-based persona extraction is deferred to a future task.
 	PersonaExtractionOverrides *PersonaExtractionConfig `json:"persona_extraction_overrides,omitempty"`
 	// RelativeStanding groups importance and temporal decay parameters. If nil on input, the app decay applies, else the system decay (services.memory.relative_standing).
 	RelativeStanding *RelativeStandingConfig `json:"relative_standing,omitempty"`
-	// Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage).
-	Scope MemoryScope `json:"scope"`
+	// Scope is the request scope: the optional document identifier of the conversation's document.
+	Scope *MemoryCreateScope `json:"scope,omitempty"`
 }
 
 type _CreateMemoryRequest CreateMemoryRequest
@@ -46,10 +44,9 @@ type _CreateMemoryRequest CreateMemoryRequest
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewCreateMemoryRequest(content string, scope MemoryScope) *CreateMemoryRequest {
+func NewCreateMemoryRequest(messages []MemoryMessageInput) *CreateMemoryRequest {
 	this := CreateMemoryRequest{}
-	this.Content = content
-	this.Scope = scope
+	this.Messages = messages
 	return &this
 }
 
@@ -59,30 +56,6 @@ func NewCreateMemoryRequest(content string, scope MemoryScope) *CreateMemoryRequ
 func NewCreateMemoryRequestWithDefaults() *CreateMemoryRequest {
 	this := CreateMemoryRequest{}
 	return &this
-}
-
-// GetContent returns the Content field value
-func (o *CreateMemoryRequest) GetContent() string {
-	if o == nil {
-		var ret string
-		return ret
-	}
-
-	return o.Content
-}
-
-// GetContentOk returns a tuple with the Content field value
-// and a boolean to check if the value has been set.
-func (o *CreateMemoryRequest) GetContentOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.Content, true
-}
-
-// SetContent sets field value
-func (o *CreateMemoryRequest) SetContent(v string) {
-	o.Content = v
 }
 
 // GetEntityExtractionOverrides returns the EntityExtractionOverrides field value if set, zero value otherwise.
@@ -117,38 +90,6 @@ func (o *CreateMemoryRequest) SetEntityExtractionOverrides(v EntityExtractionOve
 	o.EntityExtractionOverrides = &v
 }
 
-// GetEventOccurredAt returns the EventOccurredAt field value if set, zero value otherwise.
-func (o *CreateMemoryRequest) GetEventOccurredAt() string {
-	if o == nil || IsNil(o.EventOccurredAt) {
-		var ret string
-		return ret
-	}
-	return *o.EventOccurredAt
-}
-
-// GetEventOccurredAtOk returns a tuple with the EventOccurredAt field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *CreateMemoryRequest) GetEventOccurredAtOk() (*string, bool) {
-	if o == nil || IsNil(o.EventOccurredAt) {
-		return nil, false
-	}
-	return o.EventOccurredAt, true
-}
-
-// HasEventOccurredAt returns a boolean if a field has been set.
-func (o *CreateMemoryRequest) HasEventOccurredAt() bool {
-	if o != nil && !IsNil(o.EventOccurredAt) {
-		return true
-	}
-
-	return false
-}
-
-// SetEventOccurredAt gets a reference to the given string and assigns it to the EventOccurredAt field.
-func (o *CreateMemoryRequest) SetEventOccurredAt(v string) {
-	o.EventOccurredAt = &v
-}
-
 // GetFactExtractionOverrides returns the FactExtractionOverrides field value if set, zero value otherwise.
 func (o *CreateMemoryRequest) GetFactExtractionOverrides() FactExtractionOverrides {
 	if o == nil || IsNil(o.FactExtractionOverrides) {
@@ -179,6 +120,30 @@ func (o *CreateMemoryRequest) HasFactExtractionOverrides() bool {
 // SetFactExtractionOverrides gets a reference to the given FactExtractionOverrides and assigns it to the FactExtractionOverrides field.
 func (o *CreateMemoryRequest) SetFactExtractionOverrides(v FactExtractionOverrides) {
 	o.FactExtractionOverrides = &v
+}
+
+// GetMessages returns the Messages field value
+func (o *CreateMemoryRequest) GetMessages() []MemoryMessageInput {
+	if o == nil {
+		var ret []MemoryMessageInput
+		return ret
+	}
+
+	return o.Messages
+}
+
+// GetMessagesOk returns a tuple with the Messages field value
+// and a boolean to check if the value has been set.
+func (o *CreateMemoryRequest) GetMessagesOk() ([]MemoryMessageInput, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.Messages, true
+}
+
+// SetMessages sets field value
+func (o *CreateMemoryRequest) SetMessages(v []MemoryMessageInput) {
+	o.Messages = v
 }
 
 // GetMetadata returns the Metadata field value if set, zero value otherwise.
@@ -277,28 +242,36 @@ func (o *CreateMemoryRequest) SetRelativeStanding(v RelativeStandingConfig) {
 	o.RelativeStanding = &v
 }
 
-// GetScope returns the Scope field value
-func (o *CreateMemoryRequest) GetScope() MemoryScope {
-	if o == nil {
-		var ret MemoryScope
+// GetScope returns the Scope field value if set, zero value otherwise.
+func (o *CreateMemoryRequest) GetScope() MemoryCreateScope {
+	if o == nil || IsNil(o.Scope) {
+		var ret MemoryCreateScope
 		return ret
 	}
-
-	return o.Scope
+	return *o.Scope
 }
 
-// GetScopeOk returns a tuple with the Scope field value
+// GetScopeOk returns a tuple with the Scope field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *CreateMemoryRequest) GetScopeOk() (*MemoryScope, bool) {
-	if o == nil {
+func (o *CreateMemoryRequest) GetScopeOk() (*MemoryCreateScope, bool) {
+	if o == nil || IsNil(o.Scope) {
 		return nil, false
 	}
-	return &o.Scope, true
+	return o.Scope, true
 }
 
-// SetScope sets field value
-func (o *CreateMemoryRequest) SetScope(v MemoryScope) {
-	o.Scope = v
+// HasScope returns a boolean if a field has been set.
+func (o *CreateMemoryRequest) HasScope() bool {
+	if o != nil && !IsNil(o.Scope) {
+		return true
+	}
+
+	return false
+}
+
+// SetScope gets a reference to the given MemoryCreateScope and assigns it to the Scope field.
+func (o *CreateMemoryRequest) SetScope(v MemoryCreateScope) {
+	o.Scope = &v
 }
 
 func (o CreateMemoryRequest) MarshalJSON() ([]byte, error) {
@@ -311,16 +284,13 @@ func (o CreateMemoryRequest) MarshalJSON() ([]byte, error) {
 
 func (o CreateMemoryRequest) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["content"] = o.Content
 	if !IsNil(o.EntityExtractionOverrides) {
 		toSerialize["entity_extraction_overrides"] = o.EntityExtractionOverrides
-	}
-	if !IsNil(o.EventOccurredAt) {
-		toSerialize["event_occurred_at"] = o.EventOccurredAt
 	}
 	if !IsNil(o.FactExtractionOverrides) {
 		toSerialize["fact_extraction_overrides"] = o.FactExtractionOverrides
 	}
+	toSerialize["messages"] = o.Messages
 	if !IsNil(o.Metadata) {
 		toSerialize["metadata"] = o.Metadata
 	}
@@ -330,7 +300,9 @@ func (o CreateMemoryRequest) ToMap() (map[string]interface{}, error) {
 	if !IsNil(o.RelativeStanding) {
 		toSerialize["relative_standing"] = o.RelativeStanding
 	}
-	toSerialize["scope"] = o.Scope
+	if !IsNil(o.Scope) {
+		toSerialize["scope"] = o.Scope
+	}
 	return toSerialize, nil
 }
 
@@ -339,8 +311,7 @@ func (o *CreateMemoryRequest) UnmarshalJSON(data []byte) (err error) {
 	// by unmarshalling the object into a generic map with string keys and checking
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
-		"content",
-		"scope",
+		"messages",
 	}
 
 	allProperties := make(map[string]interface{})

@@ -12,7 +12,7 @@ The SDK has these layers:
 ```
 src/
   client.*        # SmriteaClient — public API, all business logic lives here
-  types.*         # Public-facing types (Memory, SearchResult, config interfaces)
+  types.*         # Public-facing types (Memory, SearchResult, Message, SearchScope, config interfaces)
   errors.*        # Typed exception hierarchy
   _internal/      # Auto-generated API client — DO NOT edit manually
 ```
@@ -48,25 +48,43 @@ file, with `_internal/autogen` (or `internal/autogen` for Go) excluded from lint
 
 Every SDK implementation MUST expose exactly this surface:
 
-| Method   | Signature                                                                                                                                                |
-|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `add`    | `(content, *, scope?, metadata?, event_occurred_at?, relative_standing?) → MemoryCreationResult`                                                         |
-| `search` | `(query, *, speaker_actor_id?, scope?, limit?, graph_depth?, from_time?, to_time?, valid_at?, method?, reranker_type?, metadata_filter?) → list[SearchResult]` |
-| `get`    | `(memory_id) → Memory`                                                                                                                                   |
-| `delete` | `(memory_id) → void`                                                                                                                                     |
-| `get_all` | `() → list[Memory]` — a stub that raises "not yet available" in every language                                                                          |
+| Method             | Signature                                                                                                                                                |
+|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `add`              | `(content, *, document_identifier?, metadata?, relative_standing?) → DocumentCreationResult` — saves a document: no actor, no event time               |
+| `add_conversation` | `(messages, *, document_identifier?, metadata?, relative_standing?) → MemoryCreationResult` — `messages` is a non-empty list of `Message`             |
+| `search`           | `(query, *, speaker_actor_id?, scope?, limit?, graph_depth?, from_time?, to_time?, valid_at?, method?, reranker_type?, metadata_filter?) → list[SearchResult]` — `scope` is a `SearchScope` |
+| `get`              | `(memory_id) → Memory`                                                                                                                                   |
+| `delete`           | `(memory_id) → void`                                                                                                                                     |
+| `get_all`          | `() → list[Memory]` — a stub that raises "not yet available" in every language                                                                          |
+
+Method names follow language idiom: `add_conversation` (Python), `addConversation` (TypeScript and Java),
+`AddConversation` (Go), `AddConversationAsync` (C#).
+
+| Type                     | Fields                                                                                                                  |
+|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| `Message`                | `actor_id` (required), `actor_type` (required: `user` \| `agent` \| `system`), `content` (required), `actor_name`, `event_occurred_at` (Instant: RFC 3339, UTC, whole seconds) |
+| `SearchScope`            | `document_id`, `source_type` (`conversation` \| `document` \| `api`). Both optional.                                    |
+| `RelativeStanding`       | `importance`, `decay`                                                                                                   |
+| `Decay`                  | `function` (`none` \| `exponential` \| `linear` \| `gaussian`) plus its one parameter: `rate_per_day`, `zero_after_days` or `scale_days`. Each is above 0. |
+| `DocumentCreationResult` | `document`: `document_id`, `document_identifier`, `kind`, `state`, `content_omitted`, `storage_url`                     |
 
 **`app_id` on constructor**: Set once, then sent as the `X-App-ID` request header on every call —
-`add`, `search`, `get`, and `delete`. It is never placed in the request body and is never accepted as
+`add`, `add_conversation`, `search`, `get`, and `delete`. It is never placed in the request body and is never accepted as
 a per-call argument. Callers must never pass it per-call.
 
-**`scope` object**: Groups actor and conversation context fields (`actor_id`, `actor_type`,
-`actor_name`, `conversation_id`, `source_type`, `participant_ids`). All fields are
-optional. In `add()`, all 6 scope fields are mapped. In `search()`, `actor_id`,
-`actor_type`, `conversation_id`, `source_type`, and `participant_ids` are sent as filters.
+**`document_identifier` and `SearchScope`**: `add` and `add_conversation` take an optional
+`document_identifier`, sent only when set. It names the document the content belongs to. Neither call takes
+a scope. The speaker of a memory comes from each `Message`. `search` takes a `SearchScope` and filters only by
+`document_id` and `source_type`. `speaker_actor_id` never filters.
+
+**Empty `messages`**: `add_conversation` rejects an empty list before any request, with the same bad-request
+error class the SDK uses elsewhere. In Go, Java and C# the code is `INVALID_MESSAGES`.
+
+**Response scope**: the `scope` of a returned memory holds `actor_id`, `actor_type` and `actor_name` of the
+speaker of that memory, plus `document_id` and `source_type`.
 
 **Trace ID on constructor**: Optional. When set, it is sent as the `X-Trace-ID` request header on every
-call — `add`, `search`, `get`, and `delete`. It is validated in the constructor, before any network call,
+call — `add`, `add_conversation`, `search`, `get`, and `delete`. It is validated in the constructor, before any network call,
 against: 8-100 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:`, `-`. Each language uses the name and
 failure behaviour below (verified against the source; `None`/`undefined`/`null`/`nil` means unset):
 
@@ -74,7 +92,7 @@ failure behaviour below (verified against the source; `None`/`undefined`/`null`/
 |------------|-----------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
 | Python     | `trace_id` keyword on `SmriteaClient(...)`                                  | `ValueError` raised from the constructor                                                                                                       | `python/src/smritea/client.py#SmriteaClient.__init__`                                                  |
 | TypeScript | `traceId` field on `SmriteaClientConfig`                                    | `TypeError` thrown from the constructor                                                                                                        | `typescript/src/client.ts#SmriteaClient`; `typescript/src/types.ts#SmriteaClientConfig`                |
-| Go         | `ClientConfig.TraceID`                                                      | `NewClient` still returns a client; `Add`, `Search`, `Get`, `Delete` and `GetAll` each return a `*SmriteaBadRequestError` (HTTP 400, `Code` `INVALID_TRACE_ID`) and send no request | `go/client.go#NewClient`; `go/errors.go#ErrCodeInvalidTraceID`; `go/types.go#ClientConfig` |
+| Go         | `ClientConfig.TraceID`                                                      | `NewClient` still returns a client; `Add`, `AddConversation`, `Search`, `Get`, `Delete` and `GetAll` each return a `*SmriteaBadRequestError` (HTTP 400, `Code` `INVALID_TRACE_ID`) and send no request | `go/client.go#NewClient`; `go/errors.go#ErrCodeInvalidTraceID`; `go/types.go#ClientConfig` |
 | Java       | `traceId`, 5th argument of the 5-argument constructor `(apiKey, appId, baseUrl, maxRetries, traceId)` | `IllegalArgumentException` thrown from the constructor                                                                    | `java/src/main/java/ai/smritea/sdk/SmriteaClient.java#SmriteaClient`                                    |
 | C#         | `traceId`, last parameter of the constructor                                | `ArgumentException` thrown from the constructor (parameter name `traceId`)                                                                     | `csharp/SmriteaClient.cs#SmriteaClient`                                                                 |
 
@@ -275,7 +293,7 @@ surface alone; the five must move together (see "What NOT to do").
 - Test the request timeout against a real loopback server (`127.0.0.1`, ephemeral port, never an external
   host), the only exception to the no-network rule. The server has two stall modes: it accepts and never
   answers, or it sends `HTTP/1.1 200 OK`, `Content-Length: 100` and 10 body bytes and then stalls. Cover
-  `add`, `search`, `get` and `delete` in both modes. Keep the suite fast: build the default client through an
+  `add`, `add_conversation`, `search`, `get` and `delete` in both modes. Keep the suite fast: build the default client through an
   internal factory that takes a short timeout, and separately assert that the public constructor wires the
   10-second constant. Also assert that a supplied client reaches the generated client unchanged with no
   SDK timeout added, and that a 429 retry gets a fresh budget.
@@ -358,7 +376,7 @@ Also add the extension to the `sdk-build` hook `files` pattern, and the language
 - [ ] `.PHONY` updated
 - [ ] `files` pattern in the format, lint, build and test hooks updated to include the new extension
 - [ ] Hook names updated to list the new language
-- [ ] Every contract section above is implemented and has a test: scope, trace ID, HTTP client, errors, retry, timeout
+- [ ] Every contract section above is implemented and has a test: document_identifier and SearchScope, trace ID, HTTP client, errors, retry, timeout
 - [ ] `<lang>/README.md` written, and the language added to `README.md`, `SDKs.md` and the release script
 
 ---

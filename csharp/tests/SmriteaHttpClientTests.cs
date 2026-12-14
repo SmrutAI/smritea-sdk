@@ -60,6 +60,28 @@ public class SmriteaHttpClientTests : IDisposable
         }
     }
 
+    [Theory]
+    [MemberData(nameof(SmriteaClientTests.AddKinds), MemberType = typeof(SmriteaClientTests))]
+    public async Task AddMethodsSendThroughTheGivenClient(SmriteaClientTests.AddKind kind)
+    {
+        _server
+            .Given(Request.Create().WithPath(SmriteaClientTests.AddPath(kind)).UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(SmriteaClientTests.AddSuccessBody(kind)));
+        var handler = new CountingHandler();
+        using var httpClient = new HttpClient(handler);
+        using var client = new SmriteaClient("test-key", "app-test", _server.Url, 0, null, httpClient);
+
+        await SmriteaClientTests.InvokeAdd(client, kind);
+
+        Assert.Equal(1, handler.Count);
+        var entry = Assert.Single(_server.LogEntries);
+        Assert.Equal("test-key", entry.RequestMessage!.Headers!["X-API-Key"].First());
+        Assert.Equal("app-test", entry.RequestMessage!.Headers!["X-App-ID"].First());
+    }
+
     [Fact]
     public async Task DisposeLeavesTheGivenClientOpen()
     {

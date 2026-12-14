@@ -45,8 +45,12 @@ describe('Instant time fields round-trip as strings', () => {
     const fetchMock = stubFetch(() => new Response(JSON.stringify({ memories: [] }), { status: 200 }));
     const client = new SmriteaClient(BASE_CONFIG);
 
-    await client.add('Alice moved to Berlin', { eventOccurredAt: INSTANT });
-    expect(sentJson(fetchMock).event_occurred_at).toBe(INSTANT);
+    await client.addConversation([
+      { actorId: 'alice', actorType: 'user', content: 'Alice moved to Berlin', eventOccurredAt: INSTANT },
+    ]);
+    expect(sentJson(fetchMock).messages).toEqual([
+      expect.objectContaining({ event_occurred_at: INSTANT }),
+    ]);
 
     await client.search('Berlin', { fromTime: INSTANT, toTime: '2026-07-01T00:00:00Z', validAt: INSTANT });
     expect(sentJson(fetchMock)).toMatchObject({
@@ -74,7 +78,13 @@ describe('Instant time fields round-trip as strings', () => {
 const INVALID_INSTANT_BODY = { message: 'time value must be an Instant', code: 'INVALID_INSTANT' };
 
 const INVALID_INSTANT_CALLS: ReadonlyArray<readonly [string, (client: SmriteaClient) => Promise<unknown>]> = [
-  ['add eventOccurredAt', (client) => client.add('Alice moved to Berlin', { eventOccurredAt: '2026-06-01 10:00' })],
+  [
+    'addConversation message eventOccurredAt',
+    (client) =>
+      client.addConversation([
+        { actorId: 'alice', actorType: 'user', content: 'Alice moved to Berlin', eventOccurredAt: '2026-06-01 10:00' },
+      ]),
+  ],
   ['search fromTime', (client) => client.search('Berlin', { fromTime: '2026-06-01 10:00' })],
 ];
 

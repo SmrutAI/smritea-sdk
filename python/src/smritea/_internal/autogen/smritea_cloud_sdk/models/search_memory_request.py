@@ -21,7 +21,7 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
-from smritea._internal.autogen.smritea_cloud_sdk.models.memory_scope import MemoryScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_filter_scope import MemoryFilterScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.reranker_type import RerankerType
 from smritea._internal.autogen.smritea_cloud_sdk.models.search_method import SearchMethod
 from typing import Optional, Set
@@ -38,7 +38,7 @@ class SearchMemoryRequest(BaseModel):
     method: Optional[SearchMethod] = None
     query: StrictStr
     reranker_type: Optional[RerankerType] = Field(default=None, description="RerankerType overrides the reranker for this request (optional). If nil, uses app config reranker. Only applies to deep_search method.")
-    scope: Optional[MemoryScope] = Field(default=None, description="Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \"no filter\" (searches across all).")
+    scope: Optional[MemoryFilterScope] = Field(default=None, description="Scope groups document and source filtering fields. It carries no actor: request filters never select by actor. Zero-value fields mean \"no filter\" (searches across all).")
     speaker_actor_id: Optional[Annotated[str, Field(strict=True, max_length=64)]] = Field(default=None, description="SpeakerActorID identifies which actor is making this search request. It is NEVER used for filtering — it does not narrow, exclude, or bias which memories are returned. It exists purely for identification: audit logging, telemetry, and any future personalization/access-control hook that needs to know \"who is asking\" independent of \"which memories to include.\" That second concern (result filtering) is entirely owned by Scope below. Deliberately top-level, not nested inside Scope, so it can never be confused with — or accidentally coupled to — the filter fields. Optional: omit if the caller has no meaningful requester identity (e.g. an anonymous or system-initiated search).")
     to_time: Optional[StrictStr] = Field(default=None, description="ToTime is the end of a range, inclusive. It returns memories whose Validity window overlaps the range [from_time, to_time]: memories that started on or before to_time. Use it alone for a range with no start. Cannot be combined with valid_at. When from_time is also sent, from_time must be on or before to_time. Send an Instant: UTC, whole seconds, YYYY-MM-DDTHH:MM:SSZ. The example 2026-06-30T23:59:59Z is the last second of 30 June 2026, UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.")
     valid_at: Optional[StrictStr] = Field(default=None, description="ValidAt asks \"what was true at this one Instant?\". It returns memories whose Validity window covers this Instant: active_from is on or before valid_at, and active_to is empty or on or after valid_at. A memory with no start and no end matches every valid_at. Mutually exclusive with from_time and to_time. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-06-01T09:30:00Z is 1 June 2026, 09:30:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.")
@@ -105,7 +105,7 @@ class SearchMemoryRequest(BaseModel):
             "method": obj.get("method"),
             "query": obj.get("query"),
             "reranker_type": obj.get("reranker_type"),
-            "scope": MemoryScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None,
+            "scope": MemoryFilterScope.from_dict(obj["scope"]) if obj.get("scope") is not None else None,
             "speaker_actor_id": obj.get("speaker_actor_id"),
             "to_time": obj.get("to_time"),
             "valid_at": obj.get("valid_at")

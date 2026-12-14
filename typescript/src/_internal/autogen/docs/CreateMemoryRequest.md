@@ -6,14 +6,13 @@
 
 Name | Type
 ------------ | -------------
-`content` | string
 `entityExtractionOverrides` | [EntityExtractionOverrides](EntityExtractionOverrides.md)
-`eventOccurredAt` | string
 `factExtractionOverrides` | [FactExtractionOverrides](FactExtractionOverrides.md)
+`messages` | [Array&lt;MemoryMessageInput&gt;](MemoryMessageInput.md)
 `metadata` | object
 `personaExtractionOverrides` | [PersonaExtractionConfig](PersonaExtractionConfig.md)
 `relativeStanding` | [RelativeStandingConfig](RelativeStandingConfig.md)
-`scope` | [MemoryScope](MemoryScope.md)
+`scope` | [MemoryCreateScope](MemoryCreateScope.md)
 
 ## Example
 
@@ -22,10 +21,9 @@ import type { CreateMemoryRequest } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "content": null,
   "entityExtractionOverrides": null,
-  "eventOccurredAt": 2026-05-20T18:05:00Z,
   "factExtractionOverrides": null,
+  "messages": null,
   "metadata": null,
   "personaExtractionOverrides": null,
   "relativeStanding": null,

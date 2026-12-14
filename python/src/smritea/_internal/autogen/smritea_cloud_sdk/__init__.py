@@ -19,6 +19,7 @@ __version__ = "1.0.0"
 
 # Define package exports
 __all__ = [
+    "SDKDocumentApi",
     "SDKMemoryApi",
     "ApiResponse",
     "ApiClient",
@@ -33,10 +34,17 @@ __all__ = [
     "CreateMemoryRequest",
     "CreateMemoryResponse",
     "DecayConfig",
+    "DocumentCreateRequest",
+    "DocumentCreateResponse",
+    "DocumentCreateScope",
+    "DocumentView",
     "EntityExtractionOverrides",
     "FactExtractionOverrides",
+    "MemoryCreateScope",
+    "MemoryFilterScope",
+    "MemoryMessageInput",
     "MemoryResponse",
-    "MemoryScope",
+    "MemoryResponseScope",
     "PersonaDomainConfig",
     "PersonaExtractionConfig",
     "RelativeStandingConfig",
@@ -52,6 +60,7 @@ __all__ = [
 ]
 
 # import apis into sdk package
+from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_document_api import SDKDocumentApi as SDKDocumentApi
 from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_memory_api import SDKMemoryApi as SDKMemoryApi
 
 # import ApiClient
@@ -70,10 +79,17 @@ from smritea._internal.autogen.smritea_cloud_sdk.models.api_error import APIErro
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_request import CreateMemoryRequest as CreateMemoryRequest
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_response import CreateMemoryResponse as CreateMemoryResponse
 from smritea._internal.autogen.smritea_cloud_sdk.models.decay_config import DecayConfig as DecayConfig
+from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_request import DocumentCreateRequest as DocumentCreateRequest
+from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_response import DocumentCreateResponse as DocumentCreateResponse
+from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_scope import DocumentCreateScope as DocumentCreateScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.document_view import DocumentView as DocumentView
 from smritea._internal.autogen.smritea_cloud_sdk.models.entity_extraction_overrides import EntityExtractionOverrides as EntityExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.fact_extraction_overrides import FactExtractionOverrides as FactExtractionOverrides
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_create_scope import MemoryCreateScope as MemoryCreateScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_filter_scope import MemoryFilterScope as MemoryFilterScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_message_input import MemoryMessageInput as MemoryMessageInput
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response import MemoryResponse as MemoryResponse
-from smritea._internal.autogen.smritea_cloud_sdk.models.memory_scope import MemoryScope as MemoryScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response_scope import MemoryResponseScope as MemoryResponseScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.persona_domain_config import PersonaDomainConfig as PersonaDomainConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.persona_extraction_config import PersonaExtractionConfig as PersonaExtractionConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.relative_standing_config import RelativeStandingConfig as RelativeStandingConfig

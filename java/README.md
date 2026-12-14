@@ -21,6 +21,9 @@ generated:
 | [Constructor](#constructor) | All methods are synchronous and return values directly. For async use, wrap calls in a |
 | [Methods](#methods) | Methods |
 | [Error handling](#error-handling) | Error handling |
+| [`SearchScope`](#searchscope) | The search filter |
+| [Time values](#time-values) | Instant strings for time filters and Validity windows |
+| [`RelativeStanding` and `Decay`](#relativestanding-and-decay) | Importance and decay configuration |
 | [`Memory` type reference](#memory-type-reference) | Memory type reference |
 
 Java SDK for the [smritea](https://smritea.ai) AI memory system.
@@ -70,10 +73,9 @@ export SMRITEA_APP_ID="app_..."
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
-import ai.smritea.sdk.model.AddOptions;
+import ai.smritea.sdk.model.DocumentCreationResult;
 import ai.smritea.sdk.model.MemoryCreationResult;
-import ai.smritea.sdk.model.MemoryScope;
-import ai.smritea.sdk.model.SearchOptions;
+import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.SearchResult;
 import java.util.List;
 
@@ -84,15 +86,15 @@ public class Quickstart {
             System.getenv("SMRITEA_APP_ID")
         );
 
-        // Store something about a user
-        MemoryCreationResult result = client.add("Alice is a vegetarian and loves hiking",
-            new AddOptions().withScope(
-                MemoryScope.builder().actorId("alice").actorType("user").build()));
+        // Store a document
+        DocumentCreationResult document = client.add("Alice is a vegetarian and loves hiking", null);
+
+        // Store a conversation
+        MemoryCreationResult conversation = client.addConversation(
+            List.of(Message.builder("alice", "user", "I am a vegetarian").build()), null);
 
         // Retrieve it later
-        List<SearchResult> results = client.search("What are Alice's food preferences?",
-            new SearchOptions().withScope(
-                MemoryScope.builder().actorId("alice").actorType("user").build()));
+        List<SearchResult> results = client.search("What are Alice's food preferences?", null);
         for (SearchResult r : results) {
             System.out.printf("%.2f  %s%n", r.getScore(), r.getContent());
         }
@@ -148,50 +150,84 @@ All methods are **synchronous** and return values directly. For async use, wrap 
 
 ## Methods
 
-### `add` — Store a memory
+### `add` — Store a document
+
+```java
+import ai.smritea.sdk.SmriteaClient;
+import ai.smritea.sdk.model.AddOptions;
+import ai.smritea.sdk.model.Decay;
+import ai.smritea.sdk.model.DocumentCreationResult;
+import ai.smritea.sdk.model.RelativeStanding;
+import java.util.Map;
+
+class AddExample {
+    static void run(SmriteaClient client) {
+        DocumentCreationResult result = client.add("User prefers concise replies",
+            new AddOptions()
+                .withDocumentIdentifier("preferences-v1")               // optional
+                .withMetadata(Map.of("source", "chat"))                 // optional
+                .withRelativeStanding(new RelativeStanding()            // optional
+                    .withImportance(0.8f)
+                    .withDecay(Decay.exponential(0.05))));
+        System.out.println(result.getDocument().getDocumentId()); // doc_...
+    }
+}
+```
+
+`add` returns a `DocumentCreationResult`. `getDocument()` holds the stored document: `getDocumentId()`,
+`getDocumentIdentifier()`, `getKind()`, `getState()`, `getContentOmitted()` and `getStorageUrl()`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `content` | `String` | required | Document text |
+| `withDocumentIdentifier(v)` | `String` | `null` | Your own identifier for the document |
+| `withMetadata(v)` | `Map<String, Object>` | `null` | Key-value map; values must be string, integer or float |
+| `withRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [`RelativeStanding` and `Decay`](#relativestanding-and-decay)) |
+
+---
+
+### `addConversation` — Store a conversation
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
 import ai.smritea.sdk.model.AddOptions;
 import ai.smritea.sdk.model.MemoryCreationResult;
-import ai.smritea.sdk.model.MemoryScope;
-import java.util.Map;
+import ai.smritea.sdk.model.Message;
+import java.util.List;
 
-class AddExample {
+class AddConversationExample {
     static void run(SmriteaClient client) {
-        MemoryCreationResult result = client.add("User prefers concise replies",
-            new AddOptions()
-                .withScope(MemoryScope.builder()
-                    .actorId("alice")                                   // explicit actor ID
-                    .actorType("user")                                  // "user" | "agent" | "system"
-                    .conversationId("conv_123")                         // optional
-                    .build())
-                .withMetadata(Map.of("source", "chat")));               // optional
+        MemoryCreationResult result = client.addConversation(
+            List.of(
+                Message.builder("alice", "user", "I moved to Berlin last year")
+                    .actorName("Alice")                                 // optional
+                    .eventOccurredAt("2024-05-01T10:00:00Z")            // optional
+                    .build(),
+                Message.builder("assistant-1", "agent", "Noted, Berlin it is").build()),
+            new AddOptions().withDocumentIdentifier("chat-42"));        // optional
         System.out.println(result.getMemories().get(0).getId()); // mem_...
     }
 }
 ```
 
-`add` returns a `MemoryCreationResult`. One call can store several facts, so read each one from `getMemories()`.
+`addConversation` returns a `MemoryCreationResult`. One call can store several facts, so read each one from
+`getMemories()`. It throws `SmriteaBadRequestError` (code `INVALID_MESSAGES`) when the list is null, empty or
+contains a null element, before any request is sent. It uses the same `AddOptions` as `add`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `content` | `String` | required | Memory text |
-| `withScope(v)` | `MemoryScope` | `null` | Actor and conversation context (see the scope builder below) |
-| `withMetadata(v)` | `Map<String, Object>` | `null` | Key-value map; values must be string, integer or float |
-| `withEventOccurredAt(v)` | `String` | `null` | When the text happened, as an Instant string (see [Time values](#time-values)), for example `2026-05-20T18:05:00Z`. Relative words resolve from it. A fact with no date of its own gets it as the active-from time. When `null`, relative words resolve from the server's current time and the active-from time stays empty for such a fact. |
-| `withRelativeStanding(v)` | `RelativeStanding` | `null` | Importance and decay configuration (see [RelativeStanding](#relativestanding)) |
+| `messages` | `List<Message>` | required | The messages of the conversation; at least one |
+| `opts` | `AddOptions` | `null` | The same options as `add` |
 
-`MemoryScope.builder()` sets the scope fields. Every field is optional.
+`Message.builder(actorId, actorType, content)` takes the three required fields:
 
-| Builder method | Type | Description |
+| Field | Type | Description |
 |---|---|---|
-| `actorId(v)` | `String` | Actor ID, at most 64 characters. Pair it with `actorType`. |
-| `actorType(v)` | `String` | `"user"` \| `"agent"` \| `"system"` |
-| `actorName(v)` | `String` | Display name, at most 255 characters |
-| `conversationId(v)` | `String` | Conversation ID. Cannot be combined with `participantIds`. |
-| `sourceType(v)` | `String` | `"conversation"` \| `"document"` \| `"api"` |
-| `participantIds(v)` | `List<String>` | Search only: every listed actor took part. Cannot be combined with `conversationId`. |
+| `actorId` | `String` | Speaker ID, required |
+| `actorType` | `String` | `"user"` \| `"agent"` \| `"system"`, required |
+| `content` | `String` | Message text, required |
+| `actorName(v)` | `String` | Display name, optional |
+| `eventOccurredAt(v)` | `String` | Instant string (see [Time values](#time-values)) of when the message happened, optional |
 
 ---
 
@@ -199,16 +235,16 @@ class AddExample {
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
-import ai.smritea.sdk.model.MemoryScope;
 import ai.smritea.sdk.model.SearchOptions;
 import ai.smritea.sdk.model.SearchResult;
+import ai.smritea.sdk.model.SearchScope;
 import java.util.List;
 
 class SearchExample {
     static void run(SmriteaClient client) {
         List<SearchResult> results = client.search("dietary restrictions",
             new SearchOptions()
-                .withScope(MemoryScope.builder().actorId("alice").actorType("user").build())
+                .withScope(SearchScope.builder().sourceType("conversation").build())
                 .withLimit(5));
         for (SearchResult r : results) {
             System.out.println(r.getScore() + "  " + r.getContent());
@@ -222,7 +258,7 @@ Results are ordered by relevance (descending). Each result exposes `getScore()` 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `query` | `String` | required | Search text |
-| `withScope(v)` | `MemoryScope` | `null` | Filter by actor, conversation, source type or participants |
+| `withScope(v)` | `SearchScope` | `null` | Filter by document and/or source type (see [`SearchScope`](#searchscope)) |
 | `withLimit(v)` | `Integer` | app default | Max results to return; at most the server's `top_n_max` |
 | `withGraphDepth(v)` | `Integer` | `null` | Graph traversal depth, 1 to 5 |
 | `withFromTime(v)` | `String` | `null` | Instant string, start of a Time filter. Cannot be combined with `withValidAt`. |
@@ -274,16 +310,13 @@ class DeleteExample {
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
-import ai.smritea.sdk.model.MemoryScope;
 import ai.smritea.sdk.model.SearchOptions;
 import ai.smritea.sdk.model.SearchResult;
 import java.util.List;
 
 class ListAllExample {
     static void run(SmriteaClient client) {
-        List<SearchResult> results = client.search("", new SearchOptions()
-            .withScope(MemoryScope.builder().actorId("alice").actorType("user").build())
-            .withLimit(20));
+        List<SearchResult> results = client.search("", new SearchOptions().withLimit(20));
     }
 }
 ```
@@ -300,9 +333,9 @@ import ai.smritea.sdk.errors.SmriteaError;
 import ai.smritea.sdk.errors.SmriteaPaymentRequiredError;
 import ai.smritea.sdk.errors.SmriteaTooManyRequestsError;
 import ai.smritea.sdk.errors.SmriteaUnauthorizedError;
-import ai.smritea.sdk.model.MemoryScope;
 import ai.smritea.sdk.model.SearchOptions;
 import ai.smritea.sdk.model.SearchResult;
+import ai.smritea.sdk.model.SearchScope;
 import java.util.List;
 
 class ErrorHandlingExample {
@@ -310,7 +343,7 @@ class ErrorHandlingExample {
         try {
             List<SearchResult> results = client.search("preferences",
                 new SearchOptions().withScope(
-                    MemoryScope.builder().actorId("alice").actorType("user").build()));
+                    SearchScope.builder().sourceType("document").build()));
         } catch (SmriteaUnauthorizedError e) {
             System.out.println("Check your API key");
         } catch (SmriteaTooManyRequestsError e) {
@@ -349,24 +382,19 @@ returns `null` when neither is present.
 
 ---
 
-## MemoryScope
+## `SearchScope`
 
-`MemoryScope.builder()` builds the actor and conversation context passed to `withScope(...)` on `AddOptions` and
-`SearchOptions`. Every field is optional.
+`SearchScope.builder()` builds the filter passed to `withScope(...)` on `SearchOptions`. Every field is optional.
 
 | Builder method | Type | Description |
 |---|---|---|
-| `actorId(v)` | `String` | Actor identifier, max 64 characters. Pair it with `actorType`. |
-| `actorType(v)` | `String` | `"user"` \| `"agent"` \| `"system"` |
-| `actorName(v)` | `String` | Display name, max 255 characters. |
-| `conversationId(v)` | `String` | Conversation thread, max 64 characters. Cannot be combined with `participantIds`. |
+| `documentId(v)` | `String` | Only memories of this document |
 | `sourceType(v)` | `String` | `"conversation"` \| `"document"` \| `"api"` |
-| `participantIds(v)` | `List<String>` | Finds memories from conversations in which all listed actors took part. Each ID is 1–64 characters. Cannot be combined with `conversationId`. Used by search. |
 
 ## Time values
 
-Every time value the SDK sends or returns for a memory's Validity window, the Reference time and
-the Time filter (`withEventOccurredAt`, `withFromTime`, `withToTime`, `withValidAt`, and the
+Every time value the SDK sends or returns for a message's Reference time, a memory's Validity window and
+the Time filter (`Message.eventOccurredAt`, `withFromTime`, `withToTime`, `withValidAt`, and the
 `getActiveFrom()` and `getActiveTo()` getters) is a `String` that holds an Instant. The SDK never
 converts it to a date or time object and returns the server's text unchanged.
 
@@ -376,9 +404,9 @@ other form (an offset such as `+05:30`, a date-only value, an epoch number, `unk
 with a `SmriteaBadRequestError` whose `getCode()` is `INVALID_INSTANT`. A `null` value means the
 field is unset.
 
-## RelativeStanding
+## `RelativeStanding` and `Decay`
 
-`new RelativeStanding()` sets the importance and the decay of a memory. Pass it to
+`new RelativeStanding()` sets the importance and the decay of the memories. Pass it to
 `AddOptions.withRelativeStanding(...)`. Both fields are optional.
 
 | Method | Type | Description |
@@ -407,7 +435,6 @@ class DecayExample {
     static void run(SmriteaClient client) {
         client.add("Alice moved to Berlin",
             new AddOptions()
-                .withEventOccurredAt("2026-06-01T00:00:00Z")
                 .withRelativeStanding(new RelativeStanding()
                     .withImportance(0.9f)
                     .withDecay(Decay.exponential(0.05))));
@@ -424,9 +451,8 @@ The request carries `"relative_standing": {"importance": 0.9, "decay": {"functio
 | `getId()` | String | Memory ID (`mem_...`) |
 | `getAppId()` | String | App this memory belongs to |
 | `getContent()` | String | Memory text |
-| `getScope()` | MemoryScope | Actor and conversation context (nullable). Its parameters are listed in the [scope parameters table](#memoryscope). |
+| `getScope()` | MemoryResponseScope | Speaker of the memory (`getActorId()`, `getActorType()`, `getActorName()`), `getDocumentId()` and `getSourceType()` (nullable) |
 | `getMetadata()` | Map<String, Object> | Arbitrary key-value pairs (nullable) |
-| `getRelativeStanding()` | RelativeStandingConfig | Importance and decay configuration (nullable) |
 | `getActiveFrom()` | String | Instant string (`2026-06-01T00:00:00Z`) — start of the Validity window |
 | `getActiveTo()` | String | Instant string — end of the Validity window (nullable) |
 | `getCreatedAt()` | String | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |

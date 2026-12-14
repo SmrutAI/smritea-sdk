@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { MemoryMessageInput } from './MemoryMessageInput';
+import {
+    MemoryMessageInputFromJSON,
+    MemoryMessageInputFromJSONTyped,
+    MemoryMessageInputToJSON,
+    MemoryMessageInputToJSONTyped,
+} from './MemoryMessageInput';
 import type { PersonaExtractionConfig } from './PersonaExtractionConfig';
 import {
     PersonaExtractionConfigFromJSON,
@@ -27,13 +34,6 @@ import {
     RelativeStandingConfigToJSON,
     RelativeStandingConfigToJSONTyped,
 } from './RelativeStandingConfig';
-import type { MemoryScope } from './MemoryScope';
-import {
-    MemoryScopeFromJSON,
-    MemoryScopeFromJSONTyped,
-    MemoryScopeToJSON,
-    MemoryScopeToJSONTyped,
-} from './MemoryScope';
 import type { EntityExtractionOverrides } from './EntityExtractionOverrides';
 import {
     EntityExtractionOverridesFromJSON,
@@ -48,6 +48,13 @@ import {
     FactExtractionOverridesToJSON,
     FactExtractionOverridesToJSONTyped,
 } from './FactExtractionOverrides';
+import type { MemoryCreateScope } from './MemoryCreateScope';
+import {
+    MemoryCreateScopeFromJSON,
+    MemoryCreateScopeFromJSONTyped,
+    MemoryCreateScopeToJSON,
+    MemoryCreateScopeToJSONTyped,
+} from './MemoryCreateScope';
 
 /**
  * 
@@ -56,12 +63,6 @@ import {
  */
 export interface CreateMemoryRequest {
     /**
-     * Content is the memory content (required, min 1 char)
-     * @type {string}
-     * @memberof CreateMemoryRequest
-     */
-    content: string;
-    /**
      * EntityExtractionOverrides is the per-request entity extraction override (nil = none).
      * Only model is read today (it has no effect); reflection passes are set only in app config.
      * @type {EntityExtractionOverrides}
@@ -69,25 +70,18 @@ export interface CreateMemoryRequest {
      */
     entityExtractionOverrides?: EntityExtractionOverrides;
     /**
-     * EventOccurredAt is when the content happened or was written (optional). Relative words in the content,
-     * such as "yesterday" or "last year", are resolved from this time. When an extracted fact states no date
-     * of its own, active_from of the stored memory is set to this time. When omitted, relative words are
-     * resolved from the server's current time and active_from stays empty for such a fact.
-     * Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T,
-     * hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026,
-     * 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction
-     * of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
-     * @type {string}
-     * @memberof CreateMemoryRequest
-     */
-    eventOccurredAt?: string;
-    /**
      * FactExtractionOverrides is the per-request fact extraction override (nil = none).
      * Only model is read today (it has no effect); reflection passes are set only in app config.
      * @type {FactExtractionOverrides}
      * @memberof CreateMemoryRequest
      */
     factExtractionOverrides?: FactExtractionOverrides;
+    /**
+     * Messages are the conversation messages to ingest, in order (at least one).
+     * @type {Array<MemoryMessageInput>}
+     * @memberof CreateMemoryRequest
+     */
+    messages: Array<MemoryMessageInput>;
     /**
      * Metadata contains flexible memory metadata (optional)
      * @type {object}
@@ -110,20 +104,18 @@ export interface CreateMemoryRequest {
      */
     relativeStanding?: RelativeStandingConfig;
     /**
-     * Scope groups actor, conversation, and source context fields.
-     * ActorID and ActorType are required for memory creation (scoped storage).
-     * @type {MemoryScope}
+     * Scope is the request scope: the optional document identifier of the conversation's document.
+     * @type {MemoryCreateScope}
      * @memberof CreateMemoryRequest
      */
-    scope: MemoryScope;
+    scope?: MemoryCreateScope;
 }
 
 /**
  * Check if a given object implements the CreateMemoryRequest interface.
  */
 export function instanceOfCreateMemoryRequest(value: object): value is CreateMemoryRequest {
-    if (!('content' in value) || value['content'] === undefined) return false;
-    if (!('scope' in value) || value['scope'] === undefined) return false;
+    if (!('messages' in value) || value['messages'] === undefined) return false;
     return true;
 }
 
@@ -137,14 +129,13 @@ export function CreateMemoryRequestFromJSONTyped(json: any, ignoreDiscriminator:
     }
     return {
         
-        'content': json['content'],
         'entityExtractionOverrides': json['entity_extraction_overrides'] == null ? undefined : EntityExtractionOverridesFromJSON(json['entity_extraction_overrides']),
-        'eventOccurredAt': json['event_occurred_at'] == null ? undefined : json['event_occurred_at'],
         'factExtractionOverrides': json['fact_extraction_overrides'] == null ? undefined : FactExtractionOverridesFromJSON(json['fact_extraction_overrides']),
+        'messages': ((json['messages'] as Array<any>).map(MemoryMessageInputFromJSON)),
         'metadata': json['metadata'] == null ? undefined : json['metadata'],
         'personaExtractionOverrides': json['persona_extraction_overrides'] == null ? undefined : PersonaExtractionConfigFromJSON(json['persona_extraction_overrides']),
         'relativeStanding': json['relative_standing'] == null ? undefined : RelativeStandingConfigFromJSON(json['relative_standing']),
-        'scope': MemoryScopeFromJSON(json['scope']),
+        'scope': json['scope'] == null ? undefined : MemoryCreateScopeFromJSON(json['scope']),
     };
 }
 
@@ -159,14 +150,13 @@ export function CreateMemoryRequestToJSONTyped(value?: CreateMemoryRequest | nul
 
     return {
         
-        'content': value['content'],
         'entity_extraction_overrides': EntityExtractionOverridesToJSON(value['entityExtractionOverrides']),
-        'event_occurred_at': value['eventOccurredAt'],
         'fact_extraction_overrides': FactExtractionOverridesToJSON(value['factExtractionOverrides']),
+        'messages': ((value['messages'] as Array<any>).map(MemoryMessageInputToJSON)),
         'metadata': value['metadata'],
         'persona_extraction_overrides': PersonaExtractionConfigToJSON(value['personaExtractionOverrides']),
         'relative_standing': RelativeStandingConfigToJSON(value['relativeStanding']),
-        'scope': MemoryScopeToJSON(value['scope']),
+        'scope': MemoryCreateScopeToJSON(value['scope']),
     };
 }
 

@@ -2,10 +2,17 @@ package ai.smritea.sdk;
 
 import ai.smritea.sdk._internal.autogen.ApiClient;
 import ai.smritea.sdk._internal.autogen.ApiException;
+import ai.smritea.sdk._internal.autogen.api.SdkDocumentApi;
 import ai.smritea.sdk._internal.autogen.api.SdkMemoryApi;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryRequest;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.DecayConfig;
+import ai.smritea.sdk._internal.autogen.model.DocumentCreateRequest;
+import ai.smritea.sdk._internal.autogen.model.DocumentCreateResponse;
+import ai.smritea.sdk._internal.autogen.model.DocumentCreateScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryCreateScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryFilterScope;
+import ai.smritea.sdk._internal.autogen.model.MemoryMessageInput;
 import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.RelativeStandingConfig;
 import ai.smritea.sdk._internal.autogen.model.RerankerType;
@@ -25,12 +32,14 @@ import ai.smritea.sdk.errors.SmriteaUnauthorizedError;
 import ai.smritea.sdk.errors.SmriteaUnprocessableError;
 import ai.smritea.sdk.model.AddOptions;
 import ai.smritea.sdk.model.Decay;
+import ai.smritea.sdk.model.DocumentCreationResult;
 import ai.smritea.sdk.model.Memory;
 import ai.smritea.sdk.model.MemoryCreationResult;
-import ai.smritea.sdk.model.MemoryScope;
+import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.RelativeStanding;
 import ai.smritea.sdk.model.SearchOptions;
 import ai.smritea.sdk.model.SearchResult;
+import ai.smritea.sdk.model.SearchScope;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -69,10 +78,15 @@ public class SmriteaClient {
   private static final Pattern TRACE_ID_PATTERN = Pattern.compile("[A-Za-z0-9._:-]{8,100}");
   private static final String INVALID_TRACE_ID_MESSAGE =
       "trace_id must be 8-100 characters of A-Z, a-z, 0-9, dot, underscore, colon or hyphen";
+  private static final String INVALID_MESSAGES_MESSAGE =
+      "messages must be a non-empty list without null elements";
+  private static final String INVALID_MESSAGES_CODE = "INVALID_MESSAGES";
+  private static final int HTTP_BAD_REQUEST = 400;
 
   private final String appId;
   private final int maxRetries;
   private final SdkMemoryApi api;
+  private final SdkDocumentApi documentApi;
 
   /**
    * Creates a new SmriteaClient with the default base URL and retry count.
@@ -175,6 +189,7 @@ public class SmriteaClient {
           }
         });
     this.api = new SdkMemoryApi(apiClient);
+    this.documentApi = new SdkDocumentApi(apiClient);
   }
 
   /**
@@ -189,64 +204,83 @@ public class SmriteaClient {
   }
 
   /**
-   * Stores a new memory with the given content.
+   * Adds a document with the given content. The server extracts the memories from it
+   * asynchronously.
    *
-   * @param content the memory content text
-   * @param opts optional parameters controlling actor attribution, metadata, and conversation
-   * @return a MemoryCreationResult containing all memories created from the extracted facts, plus
-   *     metadata: factsExtracted, skippedCount, updatedCount
+   * @param content the document text
+   * @param opts optional parameters: document identifier, metadata and relative standing
+   * @return a DocumentCreationResult holding the stored document
    * @throws SmriteaError on any API error
    */
-  public MemoryCreationResult add(String content, AddOptions opts) {
-    CreateMemoryRequest request = new CreateMemoryRequest();
+  public DocumentCreationResult add(String content, AddOptions opts) {
+    DocumentCreateRequest request = new DocumentCreateRequest();
     request.setContent(content);
-    request.setScope(new ai.smritea.sdk._internal.autogen.model.MemoryScope());
 
     if (opts != null) {
-      MemoryScope scope = opts.getScope();
-      if (scope != null) {
-        ai.smritea.sdk._internal.autogen.model.MemoryScope autogenScope =
-            new ai.smritea.sdk._internal.autogen.model.MemoryScope();
-        if (scope.getActorId() != null) {
-          autogenScope.setActorId(scope.getActorId());
-        }
-        if (scope.getActorType() != null) {
-          autogenScope.setActorType(
-              ai.smritea.sdk._internal.autogen.model.MemoryScope.ActorTypeEnum.fromValue(
-                  scope.getActorType()));
-        }
-        if (scope.getActorName() != null) {
-          autogenScope.setActorName(scope.getActorName());
-        }
-        if (scope.getConversationId() != null) {
-          autogenScope.setConversationId(scope.getConversationId());
-        }
-        if (scope.getSourceType() != null) {
-          autogenScope.setSourceType(
-              ai.smritea.sdk._internal.autogen.model.MemoryScope.SourceTypeEnum.fromValue(
-                  scope.getSourceType()));
-        }
-        if (scope.getParticipantIds() != null && !scope.getParticipantIds().isEmpty()) {
-          autogenScope.setParticipantIds(scope.getParticipantIds());
-        }
-        request.setScope(autogenScope);
+      if (opts.getDocumentIdentifier() != null) {
+        request.setScope(
+            new DocumentCreateScope().documentIdentifier(opts.getDocumentIdentifier()));
       }
       if (opts.getMetadata() != null) {
         request.setMetadata(opts.getMetadata());
       }
-      if (opts.getEventOccurredAt() != null) {
-        request.setEventOccurredAt(opts.getEventOccurredAt());
+      if (opts.getRelativeStanding() != null) {
+        request.setRelativeStanding(toAutogen(opts.getRelativeStanding()));
       }
-      RelativeStanding rs = opts.getRelativeStanding();
-      if (rs != null) {
-        RelativeStandingConfig autogenRs = new RelativeStandingConfig();
-        if (rs.getImportance() != null) {
-          autogenRs.setImportance(BigDecimal.valueOf(rs.getImportance()));
-        }
-        if (rs.getDecay() != null) {
-          autogenRs.setDecay(toAutogenDecay(rs.getDecay()));
-        }
-        request.setRelativeStanding(autogenRs);
+    }
+
+    return executeWithRetry(
+        () -> {
+          try {
+            DocumentCreateResponse resp = documentApi.sdkCreateDocument(appId, request);
+            if (resp == null) {
+              throw new SmriteaDeserializationError(
+                  "server returned null body for add() — expected a DocumentCreateResponse"
+                      + " object");
+            }
+            return new DocumentCreationResult(resp);
+          } catch (ApiException e) {
+            throw mapError(e);
+          }
+        });
+  }
+
+  /**
+   * Adds a conversation: an ordered, non-empty list of messages from one or more speakers. The
+   * server extracts the memories from it.
+   *
+   * @param messages the messages of the conversation; must not be null, empty or contain null
+   * @param opts optional parameters: document identifier, metadata and relative standing
+   * @return a MemoryCreationResult containing all memories created from the extracted facts, plus
+   *     metadata: factsExtracted, skippedCount, updatedCount
+   * @throws SmriteaBadRequestError when {@code messages} is null, empty or contains null, before
+   *     any request is sent
+   * @throws IllegalArgumentException when a message has an actor type that is not {@code "user"},
+   *     {@code "agent"} or {@code "system"}, before any request is sent
+   * @throws SmriteaError on any API error
+   */
+  public MemoryCreationResult addConversation(List<Message> messages, AddOptions opts) {
+    if (messages == null || messages.isEmpty()) {
+      throw invalidMessages();
+    }
+    CreateMemoryRequest request = new CreateMemoryRequest();
+    for (int i = 0; i < messages.size(); i++) {
+      Message message = messages.get(i);
+      if (message == null) {
+        throw invalidMessages();
+      }
+      request.addMessagesItem(toAutogen(message));
+    }
+
+    if (opts != null) {
+      if (opts.getDocumentIdentifier() != null) {
+        request.setScope(new MemoryCreateScope().documentIdentifier(opts.getDocumentIdentifier()));
+      }
+      if (opts.getMetadata() != null) {
+        request.setMetadata(opts.getMetadata());
+      }
+      if (opts.getRelativeStanding() != null) {
+        request.setRelativeStanding(toAutogen(opts.getRelativeStanding()));
       }
     }
 
@@ -256,14 +290,70 @@ public class SmriteaClient {
             CreateMemoryResponse resp = api.createMemory(appId, request);
             if (resp == null) {
               throw new SmriteaDeserializationError(
-                  "server returned null body for add() — expected a CreateMemoryResponse"
-                      + " object");
+                  "server returned null body for addConversation() — expected a"
+                      + " CreateMemoryResponse object");
             }
             return new MemoryCreationResult(resp);
           } catch (ApiException e) {
             throw mapError(e);
           }
         });
+  }
+
+  private static SmriteaBadRequestError invalidMessages() {
+    return new SmriteaBadRequestError(
+        INVALID_MESSAGES_MESSAGE, HTTP_BAD_REQUEST, INVALID_MESSAGES_CODE, false);
+  }
+
+  private static MemoryMessageInput toAutogen(Message message) {
+    MemoryMessageInput input = new MemoryMessageInput();
+    input.setActorId(message.getActorId());
+    input.setActorType(MemoryMessageInput.ActorTypeEnum.fromValue(message.getActorType()));
+    input.setContent(message.getContent());
+    if (message.getActorName() != null) {
+      input.setActorName(message.getActorName());
+    }
+    if (message.getEventOccurredAt() != null) {
+      input.setEventOccurredAt(message.getEventOccurredAt());
+    }
+    return input;
+  }
+
+  private static RelativeStandingConfig toAutogen(RelativeStanding rs) {
+    RelativeStandingConfig autogenRs = new RelativeStandingConfig();
+    if (rs.getImportance() != null) {
+      autogenRs.setImportance(BigDecimal.valueOf(rs.getImportance()));
+    }
+    if (rs.getDecay() != null) {
+      autogenRs.setDecay(toAutogen(rs.getDecay()));
+    }
+    return autogenRs;
+  }
+
+  private static DecayConfig toAutogen(Decay decay) {
+    DecayConfig autogenDecay = new DecayConfig();
+    autogenDecay.setFunction(DecayConfig.FunctionEnum.fromValue(decay.getFunction()));
+    if (decay.getRatePerDay() != null) {
+      autogenDecay.setRatePerDay(BigDecimal.valueOf(decay.getRatePerDay()));
+    }
+    if (decay.getScaleDays() != null) {
+      autogenDecay.setScaleDays(BigDecimal.valueOf(decay.getScaleDays()));
+    }
+    if (decay.getZeroAfterDays() != null) {
+      autogenDecay.setZeroAfterDays(BigDecimal.valueOf(decay.getZeroAfterDays()));
+    }
+    return autogenDecay;
+  }
+
+  private static MemoryFilterScope toAutogen(SearchScope scope) {
+    MemoryFilterScope autogenScope = new MemoryFilterScope();
+    if (scope.getDocumentId() != null) {
+      autogenScope.setDocumentId(scope.getDocumentId());
+    }
+    if (scope.getSourceType() != null) {
+      autogenScope.setSourceType(MemoryFilterScope.SourceTypeEnum.fromValue(scope.getSourceType()));
+    }
+    return autogenScope;
   }
 
   /**
@@ -283,30 +373,8 @@ public class SmriteaClient {
       if (opts.getSpeakerActorId() != null) {
         request.setSpeakerActorId(opts.getSpeakerActorId());
       }
-      MemoryScope scope = opts.getScope();
-      if (scope != null) {
-        ai.smritea.sdk._internal.autogen.model.MemoryScope autogenScope =
-            new ai.smritea.sdk._internal.autogen.model.MemoryScope();
-        if (scope.getActorId() != null) {
-          autogenScope.setActorId(scope.getActorId());
-        }
-        if (scope.getActorType() != null) {
-          autogenScope.setActorType(
-              ai.smritea.sdk._internal.autogen.model.MemoryScope.ActorTypeEnum.fromValue(
-                  scope.getActorType()));
-        }
-        if (scope.getConversationId() != null) {
-          autogenScope.setConversationId(scope.getConversationId());
-        }
-        if (scope.getSourceType() != null) {
-          autogenScope.setSourceType(
-              ai.smritea.sdk._internal.autogen.model.MemoryScope.SourceTypeEnum.fromValue(
-                  scope.getSourceType()));
-        }
-        if (scope.getParticipantIds() != null && !scope.getParticipantIds().isEmpty()) {
-          autogenScope.setParticipantIds(scope.getParticipantIds());
-        }
-        request.setScope(autogenScope);
+      if (opts.getScope() != null) {
+        request.setScope(toAutogen(opts.getScope()));
       }
       if (opts.getLimit() != null) {
         request.setLimit(opts.getLimit());
@@ -491,22 +559,6 @@ public class SmriteaClient {
       return null;
     }
     return e.getResponseHeaders().firstValue("X-Request-ID").filter(v -> !v.isEmpty()).orElse(null);
-  }
-
-  /** Maps the public {@link Decay} onto the generated request type. */
-  private static DecayConfig toAutogenDecay(Decay decay) {
-    DecayConfig autogen =
-        new DecayConfig().function(DecayConfig.FunctionEnum.fromValue(decay.getFunction()));
-    if (decay.getRatePerDay() != null) {
-      autogen.setRatePerDay(BigDecimal.valueOf(decay.getRatePerDay()));
-    }
-    if (decay.getZeroAfterDays() != null) {
-      autogen.setZeroAfterDays(BigDecimal.valueOf(decay.getZeroAfterDays()));
-    }
-    if (decay.getScaleDays() != null) {
-      autogen.setScaleDays(BigDecimal.valueOf(decay.getScaleDays()));
-    }
-    return autogen;
   }
 
   /**

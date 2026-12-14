@@ -13,7 +13,7 @@ Name | Type
 `method` | [SearchMethod](SearchMethod.md)
 `query` | string
 `rerankerType` | [RerankerType](RerankerType.md)
-`scope` | [MemoryScope](MemoryScope.md)
+`scope` | [MemoryFilterScope](MemoryFilterScope.md)
 `speakerActorId` | string
 `toTime` | string
 `validAt` | string

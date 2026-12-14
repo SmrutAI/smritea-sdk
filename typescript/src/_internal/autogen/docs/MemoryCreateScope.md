@@ -1,32 +1,22 @@
 
-# MemoryScope
+# MemoryCreateScope
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`actorId` | string
-`actorName` | string
-`actorType` | string
-`conversationId` | string
-`participantIds` | Array&lt;string&gt;
-`sourceType` | string
+`documentIdentifier` | string
 
 ## Example
 
 ```typescript
-import type { MemoryScope } from ''
+import type { MemoryCreateScope } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "actorId": null,
-  "actorName": null,
-  "actorType": null,
-  "conversationId": null,
-  "participantIds": null,
-  "sourceType": null,
-} satisfies MemoryScope
+  "documentIdentifier": null,
+} satisfies MemoryCreateScope
 
 console.log(example)
 
@@ -35,7 +25,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as MemoryScope
+const exampleParsed = JSON.parse(exampleJSON) as MemoryCreateScope
 console.log(exampleParsed)
 ```
 

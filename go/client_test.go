@@ -19,7 +19,8 @@ import (
 // Test helpers
 // ---------------------------------------------------------------------------
 
-func intPtr(n int) *int       { return &n }
+func intPtr(n int) *int { return &n }
+
 func strPtr(s string) *string { return &s }
 
 // newTestClient spins up an httptest server with handler and returns a client
@@ -38,7 +39,7 @@ func newTestClient(t *testing.T, handler http.Handler, maxRetries int) *SmriteaC
 }
 
 // memJSON serialises a minimal CreateMemoryResponse using the autogen struct.
-// Use this for Add endpoint responses (POST /memories).
+// Use this for AddConversation endpoint responses (POST /memories).
 func memJSON(id, content string) []byte {
 	appID := "app-test"
 	resp := autogen.CreateMemoryResponse{
@@ -49,6 +50,26 @@ func memJSON(id, content string) []byte {
 	b, err := json.Marshal(resp)
 	if err != nil {
 		panic(fmt.Sprintf("memJSON: %v", err))
+	}
+	return b
+}
+
+// docJSON serialises a minimal DocumentCreateResponse using the autogen struct.
+// Use this for Add endpoint responses (POST /documents).
+func docJSON(documentID, identifier string) []byte {
+	kind := "document"
+	state := "completed"
+	resp := autogen.DocumentCreateResponse{
+		Document: &autogen.DocumentView{
+			DocumentId:         &documentID,
+			DocumentIdentifier: &identifier,
+			Kind:               &kind,
+			State:              &state,
+		},
+	}
+	b, err := json.Marshal(resp)
+	if err != nil {
+		panic(fmt.Sprintf("docJSON: %v", err))
 	}
 	return b
 }
@@ -180,20 +201,98 @@ func TestRetryDelay_ZeroRetryAfter(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestAddOptions_Builder(t *testing.T) {
-	scope := NewMemoryScope().WithActorID("u1").WithActorType("user").WithActorName("Alice").WithConversationID("conv-1")
-	opts := NewAddOptions().WithScope(scope)
+	standing := NewRelativeStanding().WithImportance(0.5)
+	opts := NewAddOptions().
+		WithDocumentIdentifier("doc-1").
+		WithMetadata(map[string]any{"k": "v"}).
+		WithRelativeStanding(standing)
 
-	if opts.Scope == nil || opts.Scope.ActorID == nil || *opts.Scope.ActorID != "u1" {
-		t.Errorf("WithActorID: got %v, want u1", opts.Scope.ActorID)
+	if opts.DocumentIdentifier == nil || *opts.DocumentIdentifier != "doc-1" {
+		t.Errorf("WithDocumentIdentifier: got %v, want doc-1", opts.DocumentIdentifier)
 	}
-	if opts.Scope == nil || opts.Scope.ActorType == nil || *opts.Scope.ActorType != "user" {
-		t.Errorf("WithActorType: got %v, want user", opts.Scope.ActorType)
+	if opts.Metadata["k"] != "v" {
+		t.Errorf("WithMetadata: got %v, want k=v", opts.Metadata)
 	}
-	if opts.Scope == nil || opts.Scope.ActorName == nil || *opts.Scope.ActorName != "Alice" {
-		t.Errorf("WithActorName: got %v, want Alice", opts.Scope.ActorName)
+	if opts.RelativeStanding != standing {
+		t.Errorf("WithRelativeStanding: got %p, want %p", opts.RelativeStanding, standing)
 	}
-	if opts.Scope == nil || opts.Scope.ConversationID == nil || *opts.Scope.ConversationID != "conv-1" {
-		t.Errorf("WithConversationID: got %v, want conv-1", opts.Scope.ConversationID)
+}
+
+func TestAddConversationOptions_Builder(t *testing.T) {
+	standing := NewRelativeStanding().WithImportance(0.5)
+	opts := NewAddConversationOptions().
+		WithDocumentIdentifier("conv-doc-1").
+		WithMetadata(map[string]any{"k": "v"}).
+		WithRelativeStanding(standing)
+
+	if opts.DocumentIdentifier == nil || *opts.DocumentIdentifier != "conv-doc-1" {
+		t.Errorf("WithDocumentIdentifier: got %v, want conv-doc-1", opts.DocumentIdentifier)
+	}
+	if opts.Metadata["k"] != "v" {
+		t.Errorf("WithMetadata: got %v, want k=v", opts.Metadata)
+	}
+	if opts.RelativeStanding != standing {
+		t.Errorf("WithRelativeStanding: got %p, want %p", opts.RelativeStanding, standing)
+	}
+}
+
+func TestMessage_Builder(t *testing.T) {
+	msg := NewMessage("u1", "user", "hello").WithActorName("Alice").WithEventOccurredAt("2026-05-20T18:05:00Z")
+
+	if msg.ActorID != "u1" || msg.ActorType != "user" || msg.Content != "hello" {
+		t.Errorf("NewMessage: got %+v", msg)
+	}
+	if msg.ActorName == nil || *msg.ActorName != "Alice" {
+		t.Errorf("WithActorName: got %v, want Alice", msg.ActorName)
+	}
+	if msg.EventOccurredAt == nil || *msg.EventOccurredAt != "2026-05-20T18:05:00Z" {
+		t.Errorf("WithEventOccurredAt: got %v", msg.EventOccurredAt)
+	}
+}
+
+func TestSearchScope_Builder(t *testing.T) {
+	scope := NewSearchScope().WithDocumentID("doc_1").WithSourceType("document")
+
+	if scope.DocumentID == nil || *scope.DocumentID != "doc_1" {
+		t.Errorf("WithDocumentID: got %v, want doc_1", scope.DocumentID)
+	}
+	if scope.SourceType == nil || *scope.SourceType != "document" {
+		t.Errorf("WithSourceType: got %v, want document", scope.SourceType)
+	}
+}
+
+func TestDecay_Constructors(t *testing.T) {
+	tests := []struct {
+		name         string
+		decay        *Decay
+		wantFunction string
+		wantRate     *float32
+		wantZero     *float32
+		wantScale    *float32
+	}{
+		{name: "none", decay: NewNoDecay(), wantFunction: DecayNone},
+		{name: "exponential", decay: NewExponentialDecay(0.1), wantFunction: DecayExponential, wantRate: float32Ptr(0.1)},
+		{name: "linear", decay: NewLinearDecay(30), wantFunction: DecayLinear, wantZero: float32Ptr(30)},
+		{name: "gaussian", decay: NewGaussianDecay(2), wantFunction: DecayGaussian, wantScale: float32Ptr(2)},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.decay.Function != tc.wantFunction {
+				t.Errorf("Function = %q, want %q", tc.decay.Function, tc.wantFunction)
+			}
+			assertFloat32PtrEqual(t, "RatePerDay", tc.decay.RatePerDay, tc.wantRate)
+			assertFloat32PtrEqual(t, "ZeroAfterDays", tc.decay.ZeroAfterDays, tc.wantZero)
+			assertFloat32PtrEqual(t, "ScaleDays", tc.decay.ScaleDays, tc.wantScale)
+		})
+	}
+}
+
+// assertFloat32PtrEqual fails the test when got and want differ in nil-ness or value.
+func assertFloat32PtrEqual(t *testing.T, field string, got, want *float32) {
+	t.Helper()
+	if (got == nil) != (want == nil) || (got != nil && *got != *want) {
+		t.Errorf("%s = %v, want %v", field, got, want)
 	}
 }
 
@@ -233,43 +332,11 @@ func TestSearchOptions_TemporalFilter_Builder(t *testing.T) {
 	}
 }
 
-func TestAddOptions_Builder_UsedInAdd(t *testing.T) {
-	// Verify fluent builder works end-to-end with Add()
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, scopeOK := body["scope"].(map[string]any)
-		if !scopeOK {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		actorID, actorIDOK := scopeMap["actor_id"].(string)
-		actorType, actorTypeOK := scopeMap["actor_type"].(string)
-		if !actorIDOK || actorID != "user-42" || !actorTypeOK || actorType != "user" {
-			http.Error(w, "wrong actor fields", http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, memJSON("mem-builder", "content"))
-	})
-	client := newTestClient(t, handler, 1)
-
-	mem, err := client.Add(context.Background(), "content", NewAddOptions().WithScope(NewMemoryScope().WithActorID("user-42").WithActorType("user")))
-	if err != nil {
-		t.Fatalf("Add with builder opts: unexpected error: %v", err)
-	}
-	mems := mem.GetMemories()
-	if mem == nil || len(mems) == 0 || mems[0].GetId() != "mem-builder" {
-		t.Errorf("Add with builder opts: got unexpected memory %+v", mem)
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Integration tests — httptest-based, exercise the full HTTP round-trip.
 //
 // The autogen appends operation paths to cfg.BaseURL (= httptest server URL):
+//   POST   /api/v1/sdk/documents          → SdkCreateDocument
 //   POST   /api/v1/sdk/memories           → CreateMemory
 //   POST   /api/v1/sdk/memories/search    → SearchMemories
 //   GET    /api/v1/sdk/memories/{id}      → GetMemory
@@ -277,8 +344,9 @@ func TestAddOptions_Builder_UsedInAdd(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 const (
-	pathCreate = "/api/v1/sdk/memories"
-	pathSearch = "/api/v1/sdk/memories/search"
+	pathCreate    = "/api/v1/sdk/memories"
+	pathSearch    = "/api/v1/sdk/memories/search"
+	pathDocuments = "/api/v1/sdk/documents"
 )
 
 // memIDFromPath extracts the memory ID from paths like /api/v1/sdk/memories/{id}.
@@ -292,6 +360,32 @@ func memIDFromPath(path string) string {
 
 func TestAdd_Success(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != pathDocuments {
+			http.Error(w, "unexpected", http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, docJSON("doc_1", "hello-world"))
+	})
+	client := newTestClient(t, handler, 1)
+
+	res, err := client.Add(context.Background(), "hello world", nil)
+	if err != nil {
+		t.Fatalf("Add: unexpected error: %v", err)
+	}
+	doc := res.Document
+	if doc == nil {
+		t.Fatal("Add: Document is nil")
+	}
+	if doc.GetDocumentId() != "doc_1" || doc.GetDocumentIdentifier() != "hello-world" {
+		t.Errorf("Add: got document %+v, want doc_1 / hello-world", doc)
+	}
+	if doc.GetKind() != "document" || doc.GetState() != "completed" {
+		t.Errorf("Add: got kind=%q state=%q, want document / completed", doc.GetKind(), doc.GetState())
+	}
+}
+
+func TestAddConversation_Success(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != pathCreate {
 			http.Error(w, "unexpected", http.StatusBadRequest)
 			return
@@ -300,46 +394,13 @@ func TestAdd_Success(t *testing.T) {
 	})
 	client := newTestClient(t, handler, 1)
 
-	mem, err := client.Add(context.Background(), "hello world", nil)
+	res, err := client.AddConversation(context.Background(), []*Message{NewMessage("u1", "user", "hello world")}, nil)
 	if err != nil {
-		t.Fatalf("Add: unexpected error: %v", err)
+		t.Fatalf("AddConversation: unexpected error: %v", err)
 	}
-	mems := mem.GetMemories()
-	if mem == nil || len(mems) == 0 || mems[0].GetId() != "mem-1" {
-		t.Errorf("Add: got id=%v, want mem-1", mem)
-	}
-}
-
-func TestAdd_ExplicitActorIDAndType(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, scopeOK := body["scope"].(map[string]any)
-		if !scopeOK {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		actorID, actorIDOK := scopeMap["actor_id"].(string)
-		actorType, actorTypeOK := scopeMap["actor_type"].(string)
-		if !actorIDOK || actorID != "agent-7" || !actorTypeOK || actorType != "agent" {
-			http.Error(w, "wrong actor fields", http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, memJSON("mem-3", "content"))
-	})
-	client := newTestClient(t, handler, 1)
-
-	_, err := client.Add(context.Background(), "content", &AddOptions{
-		Scope: &MemoryScope{
-			ActorID:   strPtr("agent-7"),
-			ActorType: strPtr("agent"),
-		},
-	})
-	if err != nil {
-		t.Fatalf("Add explicit actor: unexpected error: %v", err)
+	mems := res.GetMemories()
+	if len(mems) != 1 || mems[0].GetId() != "mem-1" {
+		t.Errorf("AddConversation: got %+v, want one memory mem-1", res)
 	}
 }
 
@@ -588,17 +649,16 @@ func TestAdd_429_RetryThenSuccess(t *testing.T) {
 			writeJSON(w, http.StatusTooManyRequests, errJSON("rate limited"))
 			return
 		}
-		writeJSON(w, http.StatusOK, memJSON("mem-ok", "ok"))
+		writeJSON(w, http.StatusOK, docJSON("doc_ok", "ok"))
 	})
 	client := newTestClient(t, handler, 2)
 
-	mem, err := client.Add(context.Background(), "x", nil)
+	res, err := client.Add(context.Background(), "x", nil)
 	if err != nil {
 		t.Fatalf("Add retry-then-success: unexpected error: %v", err)
 	}
-	mems := mem.GetMemories()
-	if mem == nil || len(mems) == 0 || mems[0].GetId() != "mem-ok" {
-		t.Errorf("Add retry-then-success: got unexpected memory %+v", mem)
+	if got := res.Document.GetDocumentId(); got != "doc_ok" {
+		t.Errorf("Add retry-then-success: got document id %q, want doc_ok", got)
 	}
 	if n := callCount.Load(); n != 2 {
 		t.Errorf("expected 2 calls, got %d", n)
@@ -687,246 +747,82 @@ func TestGetAll_NotImplemented(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Search — SourceType mapping regressions
+// Search — SearchScope mapping
 //
-// The server filters memories by source_type on the search endpoint.
-// SearchOptions.Scope carries SourceType (*string), and Add() correctly
-// maps it into the request body.  Search() currently does NOT set
-// SourceType inside the autogen MemoryScope — these tests assert the fix.
+// SearchOptions.Scope is a SearchScope (document_id, source_type). It maps to the
+// autogen MemoryFilterScope. A nil scope sends no "scope" key. Actor, conversation
+// and participant fields no longer exist.
 // ---------------------------------------------------------------------------
 
-func TestSearch_SourceType_PassedThrough(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, ok := body["scope"].(map[string]any)
-		if !ok {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		st, ok := scopeMap["source_type"].(string)
-		if !ok || st != "conversation" {
-			http.Error(w, fmt.Sprintf("wrong source_type in scope: %v", scopeMap["source_type"]), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
-	})
-	client := newTestClient(t, handler, 1)
-
-	opts := NewSearchOptions().WithScope(NewMemoryScope().WithSourceType("conversation"))
-	_, err := client.Search(context.Background(), "query", opts)
-	if err != nil {
-		t.Fatalf("Search source_type: unexpected error: %v", err)
+func TestSearch_Scope_PassedThrough(t *testing.T) {
+	tests := []struct {
+		name      string
+		scope     *SearchScope
+		wantScope map[string]any // nil: the request must carry no scope
+	}{
+		{name: "nil scope sends no scope", scope: nil, wantScope: nil},
+		{name: "empty scope sends an empty object", scope: NewSearchScope(), wantScope: map[string]any{}},
+		{
+			name:      "source type only",
+			scope:     NewSearchScope().WithSourceType("conversation"),
+			wantScope: map[string]any{"source_type": "conversation"},
+		},
+		{
+			name:      "document id only",
+			scope:     NewSearchScope().WithDocumentID("doc_1"),
+			wantScope: map[string]any{"document_id": "doc_1"},
+		},
+		{
+			name:      "document id and source type",
+			scope:     NewSearchScope().WithDocumentID("doc_1").WithSourceType("document"),
+			wantScope: map[string]any{"document_id": "doc_1", "source_type": "document"},
+		},
 	}
-}
 
-func TestSearch_SourceType_WithActorID(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, ok := body["scope"].(map[string]any)
-		if !ok {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		if _, hasActor := scopeMap["actor_id"]; !hasActor {
-			http.Error(w, "actor_id missing from scope", http.StatusBadRequest)
-			return
-		}
-		st, ok := scopeMap["source_type"].(string)
-		if !ok || st != "document" {
-			http.Error(w, fmt.Sprintf("wrong source_type: %v", scopeMap["source_type"]), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
-	})
-	client := newTestClient(t, handler, 1)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string]any
+			var hasScope bool
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				raw, ok := body["scope"]
+				hasScope = ok && raw != nil
+				if hasScope {
+					got, _ = raw.(map[string]any)
+				}
+				writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
+			})
+			client := newTestClient(t, handler, 1)
 
-	opts := NewSearchOptions().WithScope(
-		NewMemoryScope().
-			WithActorID("user-1").
-			WithActorType("user").
-			WithSourceType("document"),
-	)
-	_, err := client.Search(context.Background(), "query", opts)
-	if err != nil {
-		t.Fatalf("Search source_type + actor_id: unexpected error: %v", err)
-	}
-}
+			opts := NewSearchOptions()
+			if tc.scope != nil {
+				opts.WithScope(tc.scope)
+			}
+			if _, err := client.Search(context.Background(), "query", opts); err != nil {
+				t.Fatalf("Search: unexpected error: %v", err)
+			}
 
-func TestSearch_SourceType_WithConversationID(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, ok := body["scope"].(map[string]any)
-		if !ok {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		if _, hasConv := scopeMap["conversation_id"]; !hasConv {
-			http.Error(w, "conversation_id missing from scope", http.StatusBadRequest)
-			return
-		}
-		st, ok := scopeMap["source_type"].(string)
-		if !ok || st != "api" {
-			http.Error(w, fmt.Sprintf("wrong source_type: %v", scopeMap["source_type"]), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
-	})
-	client := newTestClient(t, handler, 1)
-
-	opts := NewSearchOptions().WithScope(
-		NewMemoryScope().
-			WithConversationID("conv-abc").
-			WithSourceType("api"),
-	)
-	_, err := client.Search(context.Background(), "query", opts)
-	if err != nil {
-		t.Fatalf("Search source_type + conversation_id: unexpected error: %v", err)
-	}
-}
-
-func TestSearch_SourceType_WithParticipantIDs(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, ok := body["scope"].(map[string]any)
-		if !ok {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		pids, ok := scopeMap["participant_ids"].([]any)
-		if !ok || len(pids) != 2 {
-			http.Error(w, fmt.Sprintf("wrong participant_ids: %v", scopeMap["participant_ids"]), http.StatusBadRequest)
-			return
-		}
-		st, ok := scopeMap["source_type"].(string)
-		if !ok || st != "conversation" {
-			http.Error(w, fmt.Sprintf("wrong source_type: %v", scopeMap["source_type"]), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
-	})
-	client := newTestClient(t, handler, 1)
-
-	opts := NewSearchOptions().WithScope(
-		NewMemoryScope().
-			WithParticipantIDs([]string{"p-1", "p-2"}).
-			WithSourceType("conversation"),
-	)
-	_, err := client.Search(context.Background(), "query", opts)
-	if err != nil {
-		t.Fatalf("Search source_type + participant_ids: unexpected error: %v", err)
-	}
-}
-
-func TestSearch_SourceType_AllScopeFieldsTogether(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		scopeMap, ok := body["scope"].(map[string]any)
-		if !ok {
-			http.Error(w, "missing scope", http.StatusBadRequest)
-			return
-		}
-		checks := []struct {
-			key    string
-			value  any
-			expect bool
-		}{
-			{"actor_id", "agent-x", true},
-			{"actor_type", "agent", true},
-			{"actor_name", nil, false},
-			{"conversation_id", "conv-99", true},
-			{"source_type", "document", true},
-			{"participant_ids", nil, false},
-		}
-		for _, ch := range checks {
-			got, has := scopeMap[ch.key]
-			if ch.expect && !has {
-				http.Error(w, "missing scope key: "+ch.key, http.StatusBadRequest)
+			if tc.wantScope == nil {
+				if hasScope {
+					t.Fatalf("scope = %v, want none", got)
+				}
 				return
 			}
-			if !ch.expect && has {
-				http.Error(w, "unexpected scope key: "+ch.key, http.StatusBadRequest)
-				return
+			if !hasScope {
+				t.Fatal("scope missing from the request")
 			}
-			if ch.expect && ch.value != nil {
-				arr, okArr := got.([]any)
-				expArr, okExp := ch.value.([]any)
-				if okArr && okExp && len(arr) == len(expArr) {
-					set := make(map[any]struct{})
-					for _, v := range arr {
-						set[v] = struct{}{}
-					}
-					for _, v := range expArr {
-						if _, ok := set[v]; !ok {
-							http.Error(w, fmt.Sprintf("scope key %s mismatch", ch.key), http.StatusBadRequest)
-							return
-						}
-					}
-				} else if !okArr {
-					if got != ch.value {
-						http.Error(w, fmt.Sprintf("scope key %s mismatch: got %v, want %v", ch.key, got, ch.value), http.StatusBadRequest)
-						return
-					}
+			if len(got) != len(tc.wantScope) {
+				t.Errorf("scope = %v, want %v", got, tc.wantScope)
+			}
+			for k, v := range tc.wantScope {
+				if got[k] != v {
+					t.Errorf("scope[%q] = %v, want %v", k, got[k], v)
 				}
 			}
-		}
-		writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
-	})
-	client := newTestClient(t, handler, 1)
-
-	opts := NewSearchOptions().WithScope(
-		NewMemoryScope().
-			WithActorID("agent-x").
-			WithActorType("agent").
-			WithActorName("X-Agent").
-			WithConversationID("conv-99").
-			WithSourceType("document"),
-	)
-	_, err := client.Search(context.Background(), "full-scope query", opts)
-	if err != nil {
-		t.Fatalf("Search all scope fields: unexpected error: %v", err)
-	}
-}
-
-func TestSearch_SourceType_NilScope_NoSourceTypedSent(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		// With nil scope the body should have no "scope" key or it should be nil.
-		if scope, ok := body["scope"]; ok {
-			if scope != nil {
-				http.Error(w, fmt.Sprintf("expected nil scope, got %v", scope), http.StatusBadRequest)
-				return
-			}
-		}
-		writeJSON(w, http.StatusOK, []byte(`{"memories":[]}`))
-	})
-	client := newTestClient(t, handler, 1)
-
-	_, err := client.Search(context.Background(), "query", NewSearchOptions())
-	if err != nil {
-		t.Fatalf("Search nil scope: unexpected error: %v", err)
+		})
 	}
 }

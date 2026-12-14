@@ -7,6 +7,7 @@ import ai.smritea.sdk.errors.SmriteaBadRequestError;
 import ai.smritea.sdk.model.AddOptions;
 import ai.smritea.sdk.model.Decay;
 import ai.smritea.sdk.model.Memory;
+import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.RelativeStanding;
 import ai.smritea.sdk.model.SearchOptions;
 import ai.smritea.sdk.model.SearchResult;
@@ -40,20 +41,26 @@ class SmriteaInstantAndDecayTest {
   // Request Instants are sent as the exact string
   // ---------------------------------------------------------------------------
 
+  /** A one-message conversation whose only message carries the given event time. */
+  private static List<Message> messageAt(String eventOccurredAt) {
+    return List.of(Message.builder("alice", "user", "c").eventOccurredAt(eventOccurredAt).build());
+  }
+
   @ParameterizedTest(name = "event_occurred_at {0}")
   @ValueSource(
       strings = {"2026-06-01T00:00:00Z", "1999-12-31T23:59:59Z", "2026-06-01T00:00:00.123Z"})
-  void addSendsEventOccurredAtUnchanged(String instant, WireMockRuntimeInfo wm) {
+  void addConversationSendsEventOccurredAtUnchanged(String instant, WireMockRuntimeInfo wm) {
     stubFor(
         post(ADD_PATH)
-            .withRequestBody(matchingJsonPath("$.event_occurred_at", equalTo(instant)))
+            .withRequestBody(matchingJsonPath("$.messages[0].event_occurred_at", equalTo(instant)))
             .willReturn(okJson(ADD_RESPONSE)));
 
-    clientFor(wm).add("c", new AddOptions().withEventOccurredAt(instant));
+    clientFor(wm).addConversation(messageAt(instant), null);
 
     verify(
         postRequestedFor(urlEqualTo(ADD_PATH))
-            .withRequestBody(matchingJsonPath("$.event_occurred_at", equalTo(instant))));
+            .withRequestBody(
+                matchingJsonPath("$.messages[0].event_occurred_at", equalTo(instant))));
   }
 
   static Stream<Arguments> searchInstantCases() {
@@ -159,15 +166,16 @@ class SmriteaInstantAndDecayTest {
         Arguments.of("second 60", "2026-06-01T00:00:60Z"));
   }
 
-  @ParameterizedTest(name = "add {0}")
+  @ParameterizedTest(name = "addConversation {0}")
   @MethodSource("invalidInstantCases")
-  void addMapsInvalidInstantToBadRequest(String name, String input, WireMockRuntimeInfo wm) {
+  void addConversationMapsInvalidInstantToBadRequest(
+      String name, String input, WireMockRuntimeInfo wm) {
     stubInvalidInstant(ADD_PATH, input);
 
     SmriteaBadRequestError err =
         assertThrows(
             SmriteaBadRequestError.class,
-            () -> clientFor(wm).add("c", new AddOptions().withEventOccurredAt(input)));
+            () -> clientFor(wm).addConversation(messageAt(input), null));
 
     assertInvalidInstant(err);
   }
@@ -230,8 +238,8 @@ class SmriteaInstantAndDecayTest {
     stubFor(post(ADD_PATH).willReturn(okJson(ADD_RESPONSE)));
 
     clientFor(wm)
-        .add(
-            "c",
+        .addConversation(
+            messageAt(null),
             new AddOptions()
                 .withRelativeStanding(
                     new RelativeStanding().withImportance(0.9f).withDecay(decay)));
@@ -263,8 +271,8 @@ class SmriteaInstantAndDecayTest {
     stubFor(post(ADD_PATH).willReturn(okJson(ADD_RESPONSE)));
 
     clientFor(wm)
-        .add(
-            "c",
+        .addConversation(
+            messageAt(null),
             new AddOptions()
                 .withRelativeStanding(new RelativeStanding().withImportance(importance)));
 

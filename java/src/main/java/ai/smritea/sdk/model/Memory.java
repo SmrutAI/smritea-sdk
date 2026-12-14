@@ -1,16 +1,17 @@
 package ai.smritea.sdk.model;
 
 import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.MemoryResponseScope;
 import java.util.Map;
 
 /**
  * Public-facing Memory type. Delegates to the auto-generated {@link MemoryResponse}.
  *
- * <p>Scope fields (actor, conversation, source) are accessed via the nested {@link #getScope()}
+ * <p>Scope fields (speaker actor, document, source) are accessed via the nested {@link #getScope()}
  * object, matching the Python/TypeScript/Go/C# SDKs:
  *
  * <pre>{@code
- * Memory mem = client.add("hello", opts);
+ * Memory mem = client.get("mem_123");
  * String actorId = mem.getScope().getActorId();
  * String actorType = mem.getScope().getActorType();
  * }</pre>
@@ -63,20 +64,20 @@ public final class Memory {
   }
 
   /**
-   * Returns the scope containing actor and conversation context, or null if not set. Access scope
+   * Returns the scope of this memory, or null if not set: the speaker ({@code actorId}, {@code
+   * actorType}, {@code actorName}), the {@code documentId} and the {@code sourceType}. Access the
    * fields via the returned object:
    *
    * <pre>{@code
-   * MemoryScope scope = mem.getScope();
+   * MemoryResponseScope scope = mem.getScope();
    * if (scope != null) {
    *     String actorId = scope.getActorId();
-   *     String actorType = scope.getActorType();
+   *     String documentId = scope.getDocumentId();
    * }
    * }</pre>
    */
-  public MemoryScope getScope() {
-    ai.smritea.sdk._internal.autogen.model.MemoryScope scope = inner.getScope();
-    return scope != null ? new MemoryScope(scope) : null;
+  public MemoryResponseScope getScope() {
+    return inner.getScope();
   }
 
   /**
@@ -124,7 +125,7 @@ public final class Memory {
    */
   public static final class Builder {
     private final MemoryResponse delegate;
-    private ai.smritea.sdk._internal.autogen.model.MemoryScope scope;
+    private MemoryResponseScope scope;
 
     private Builder(String id, String appId, String content, String createdAt, String updatedAt) {
       delegate = new MemoryResponse();
@@ -135,9 +136,9 @@ public final class Memory {
       delegate.setUpdatedAt(updatedAt);
     }
 
-    private ai.smritea.sdk._internal.autogen.model.MemoryScope ensureScope() {
+    private MemoryResponseScope ensureScope() {
       if (scope == null) {
-        scope = new ai.smritea.sdk._internal.autogen.model.MemoryScope();
+        scope = new MemoryResponseScope();
       }
       return scope;
     }
@@ -148,10 +149,7 @@ public final class Memory {
     }
 
     public Builder actorType(String actorType) {
-      ensureScope()
-          .setActorType(
-              ai.smritea.sdk._internal.autogen.model.MemoryScope.ActorTypeEnum.fromValue(
-                  actorType));
+      ensureScope().setActorType(actorType);
       return this;
     }
 
@@ -165,8 +163,13 @@ public final class Memory {
       return this;
     }
 
-    public Builder conversationId(String conversationId) {
-      ensureScope().setConversationId(conversationId);
+    public Builder documentId(String documentId) {
+      ensureScope().setDocumentId(documentId);
+      return this;
+    }
+
+    public Builder sourceType(String sourceType) {
+      ensureScope().setSourceType(sourceType);
       return this;
     }
 

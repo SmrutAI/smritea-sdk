@@ -31,8 +31,8 @@ type MemoryResponse struct {
 	Id *string `json:"id,omitempty"`
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	RelativeStanding *RelativeStandingConfig `json:"relative_standing,omitempty"`
-	// Scope contains the memory's actor, conversation, and source context.
-	Scope *MemoryScope `json:"scope,omitempty"`
+	// Scope contains the memory's speaker, document, and source.
+	Scope *MemoryResponseScope `json:"scope,omitempty"`
 	// UpdatedAt is when the server last changed this memory. The server sets it; a request cannot change it. Same form as created_at: Instant millis text, always UTC, YYYY-MM-DDTHH:MM:SS.mmmZ, with exactly three millisecond digits and the letter Z. The example 2026-06-03T14:45:07.456Z is 3 June 2026, 14:45:07.456 UTC.
 	UpdatedAt *string `json:"updated_at,omitempty"`
 }
@@ -311,9 +311,9 @@ func (o *MemoryResponse) SetRelativeStanding(v RelativeStandingConfig) {
 }
 
 // GetScope returns the Scope field value if set, zero value otherwise.
-func (o *MemoryResponse) GetScope() MemoryScope {
+func (o *MemoryResponse) GetScope() MemoryResponseScope {
 	if o == nil || IsNil(o.Scope) {
-		var ret MemoryScope
+		var ret MemoryResponseScope
 		return ret
 	}
 	return *o.Scope
@@ -321,7 +321,7 @@ func (o *MemoryResponse) GetScope() MemoryScope {
 
 // GetScopeOk returns a tuple with the Scope field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MemoryResponse) GetScopeOk() (*MemoryScope, bool) {
+func (o *MemoryResponse) GetScopeOk() (*MemoryResponseScope, bool) {
 	if o == nil || IsNil(o.Scope) {
 		return nil, false
 	}
@@ -337,8 +337,8 @@ func (o *MemoryResponse) HasScope() bool {
 	return false
 }
 
-// SetScope gets a reference to the given MemoryScope and assigns it to the Scope field.
-func (o *MemoryResponse) SetScope(v MemoryScope) {
+// SetScope gets a reference to the given MemoryResponseScope and assigns it to the Scope field.
+func (o *MemoryResponse) SetScope(v MemoryResponseScope) {
 	o.Scope = &v
 }
 

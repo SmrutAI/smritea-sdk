@@ -6,12 +6,24 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from smritea import Decay, RelativeStanding, SmriteaBadRequestError, SmriteaClient
+from smritea import Decay, Message, RelativeStanding, SmriteaBadRequestError, SmriteaClient
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     MemoryResponse,
     SearchMemoryResult,
 )
+
+_MESSAGE = Message(actor_id='alice', actor_type='user', content='content')
+_MESSAGE_WITH_BAD_INSTANT = Message(
+    actor_id='alice', actor_type='user', content='content', event_occurred_at='yesterday'
+)
+
+# The two methods that create content, each with the generated API method it must call.
+_CREATE_CALLS = {
+    'add': lambda c, **kwargs: c.add('content', **kwargs),
+    'add_conversation': lambda c, **kwargs: c.add_conversation([_MESSAGE], **kwargs),
+}
+_CREATE_OPERATIONS = [pytest.param(name, id=name) for name in _CREATE_CALLS]
 
 
 @pytest.fixture
@@ -22,9 +34,25 @@ def mock_api(mocker):
 
 
 @pytest.fixture
-def client(mock_api):
-    """Create a SmriteaClient with mocked API."""
+def mock_document_api(mocker):
+    """Mock SDKDocumentApi for testing."""
+    mock_cls = mocker.patch('smritea.client.SDKDocumentApi')
+    return mock_cls.return_value
+
+
+@pytest.fixture
+def client(mock_api, mock_document_api):
+    """Create a SmriteaClient with mocked APIs."""
     return SmriteaClient(api_key='test-key', app_id='app-123')
+
+
+@pytest.fixture
+def create_api_methods(mock_api, mock_document_api):
+    """Map each create operation name to the mocked generated API method it must call."""
+    return {
+        'add': mock_document_api.sdk_create_document,
+        'add_conversation': mock_api.create_memory,
+    }
 
 
 # ==============================================================================
@@ -44,18 +72,23 @@ class TestInstantStrings:
             ('malformed text is not validated client side', 'yesterday'),
         ],
     )
-    def test_add_sends_event_occurred_at_unchanged(
+    def test_add_conversation_sends_event_occurred_at_unchanged(
         self, client, mock_api, name, event_occurred_at
     ):
-        """add() puts event_occurred_at on the request exactly as given."""
-        client.add('content', event_occurred_at=event_occurred_at)
+        """add_conversation() puts each message's event_occurred_at on the request as given."""
+        message = Message(
+            actor_id='alice',
+            actor_type='user',
+            content='content',
+            event_occurred_at=event_occurred_at,
+        )
+
+        client.add_conversation([message])
 
         request = mock_api.create_memory.call_args.kwargs['request']
-        assert request.event_occurred_at == event_occurred_at, (
-            f'{name}: event_occurred_at = {request.event_occurred_at!r}, '
-            f'want {event_occurred_at!r}'
-        )
-        assert isinstance(request.event_occurred_at, str), f'{name}: not a str'
+        sent = request.messages[0].event_occurred_at
+        assert sent == event_occurred_at, f'{name}: event_occurred_at = {sent!r}'
+        assert isinstance(sent, str), f'{name}: not a str'
 
     @pytest.mark.parametrize(
         ('name', 'kwargs'),
@@ -150,13 +183,16 @@ class TestRelativeStandingDecay:
             ('none', Decay(function='none'), {'function': 'none'}),
         ],
     )
-    def test_add_maps_decay_function(self, client, mock_api, name, decay, want_wire):
-        """add() sends decay with only the parameter that belongs to the function."""
-        client.add('content', relative_standing=RelativeStanding(importance=0.8, decay=decay))
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_create_maps_decay_function(
+        self, client, create_api_methods, op, name, decay, want_wire
+    ):
+        """Both create calls send decay with only the parameter that belongs to the function."""
+        _CREATE_CALLS[op](client, relative_standing=RelativeStanding(importance=0.8, decay=decay))
 
-        request = mock_api.create_memory.call_args.kwargs['request']
+        request = create_api_methods[op].call_args.kwargs['request']
         wire = request.to_dict()['relative_standing']
-        assert wire == {'importance': 0.8, 'decay': want_wire}, f'{name}: wire = {wire!r}'
+        assert wire == {'importance': 0.8, 'decay': want_wire}, f'{op} {name}: wire = {wire!r}'
 
     @pytest.mark.parametrize(
         ('name', 'relative_standing', 'want_wire'),
@@ -170,21 +206,23 @@ class TestRelativeStandingDecay:
             ('empty', RelativeStanding(), {}),
         ],
     )
-    def test_add_omits_unset_standing_fields(
-        self, client, mock_api, name, relative_standing, want_wire
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_create_omits_unset_standing_fields(
+        self, client, create_api_methods, op, name, relative_standing, want_wire
     ):
         """An unset importance or decay stays off the wire, so the server defaults apply."""
-        client.add('content', relative_standing=relative_standing)
+        _CREATE_CALLS[op](client, relative_standing=relative_standing)
 
-        request = mock_api.create_memory.call_args.kwargs['request']
-        assert request.to_dict()['relative_standing'] == want_wire, f'{name}'
+        request = create_api_methods[op].call_args.kwargs['request']
+        assert request.to_dict()['relative_standing'] == want_wire, f'{op} {name}'
 
-    def test_add_without_relative_standing_sends_none(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_create_without_relative_standing_sends_none(self, client, create_api_methods, op):
         """No relative_standing argument sends no relative_standing."""
-        client.add('content')
+        _CREATE_CALLS[op](client)
 
-        request = mock_api.create_memory.call_args.kwargs['request']
-        assert request.relative_standing is None
+        request = create_api_methods[op].call_args.kwargs['request']
+        assert request.relative_standing is None, op
 
     @pytest.mark.parametrize(
         ('name', 'field'),
@@ -262,7 +300,10 @@ class TestInvalidInstant:
     @pytest.mark.parametrize(
         ('name', 'call'),
         [
-            ('add event_occurred_at', lambda c: c.add('content', event_occurred_at='yesterday')),
+            (
+                'add_conversation event_occurred_at',
+                lambda c: c.add_conversation([_MESSAGE_WITH_BAD_INSTANT]),
+            ),
             ('search valid_at', lambda c: c.search('query', valid_at='2026-06-01')),
             ('search from_time', lambda c: c.search('query', from_time='2026-06-01 00:00:00')),
             ('search to_time', lambda c: c.search('query', to_time='2026-06-01T00:00:00+02:00')),

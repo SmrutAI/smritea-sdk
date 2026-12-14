@@ -18,6 +18,9 @@ from smritea._internal.autogen.smritea_cloud_sdk.models import (
     CreateMemoryResponse as MemoryCreationResult,
 )
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
+    DocumentCreateResponse as DocumentCreationResult,
+)
+from smritea._internal.autogen.smritea_cloud_sdk.models import (
     MemoryResponse as Memory,
 )
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
@@ -32,20 +35,24 @@ from smritea._internal.autogen.smritea_cloud_sdk.models import (
 # These are the real pydantic model classes produced by the openapi-generator.
 # Regenerated from the platform's OpenAPI spec via: make generate-public-sdk
 # ---------------------------------------------------------------------------
-# MemoryCreationResult is the response from add(). Contains all memories
-# created from the extracted facts (memories[]), plus extraction metadata:
-# facts_extracted, skipped_count, updated_count.
+# DocumentCreationResult is the response from add(): its ``document`` field
+# describes the stored document.
+# MemoryCreationResult is the response from add_conversation(). Contains all
+# memories created from the extracted facts (memories[]), plus extraction
+# metadata: facts_extracted, skipped_count, updated_count.
 # ---------------------------------------------------------------------------
 
 __all__ = [
-    "MemoryCreationResult",
-    "Memory",
-    "SearchResult",
-    "SearchMemoriesResponse",
-    "MemoryScope",
     "Decay",
     "DecayFunction",
+    "DocumentCreationResult",
+    "Memory",
+    "MemoryCreationResult",
+    "Message",
     "RelativeStanding",
+    "SearchMemoriesResponse",
+    "SearchResult",
+    "SearchScope",
 ]
 
 
@@ -55,44 +62,36 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 
-class MemoryScope(BaseModel):
-    """Scope fields for actor and conversation context.
+class Message(BaseModel):
+    """One message of a conversation passed to SmriteaClient.add_conversation()."""
 
-    All fields are optional. Supply only the fields relevant to your operation:
+    actor_id: str
+    """Identifier of the speaker (user, agent or system); 1-64 characters."""
 
-    - **add**: set ``actor_id`` + ``actor_type`` to attribute the memory to a specific
-      actor, and ``conversation_id`` to link it to a conversation thread.
-    - **search**: set ``actor_id`` + ``actor_type`` to restrict results to a single actor,
-      or ``participant_ids`` to find memories from conversations where **all** listed actors
-      participated (AND semantics — minimum 2 IDs required).
-    """
+    actor_type: str
+    """Type of the speaker. Accepted values: ``"user"``, ``"agent"``, ``"system"``."""
 
-    actor_id: str | None = None
-    """Identifier for the actor (user, agent, or system) associated with this memory.
-    Must be set together with ``actor_type``; max 64 characters."""
-
-    actor_type: str | None = None
-    """Role of the actor. Accepted values: ``"user"``, ``"agent"``, ``"system"``.
-    Must be set together with ``actor_id``."""
+    content: str
+    """The message text; at least 1 character."""
 
     actor_name: str | None = None
-    """Display name of the actor. Optional — used for human-readable labels; max 255 characters."""
+    """Display name of the speaker; max 255 characters."""
 
-    conversation_id: str | None = None
-    """Conversation thread this memory belongs to or should be searched within; max 64 characters.
-    Cannot be combined with ``participant_ids``: a search that sets both is rejected with
-    HTTP 400."""
+    event_occurred_at: str | None = None
+    """RFC 3339 datetime string (UTC, whole seconds, for example ``2026-05-20T18:05:00Z``) —
+    when the message happened. Used by the extraction LLM to resolve relative temporal
+    expressions like "yesterday". Defaults to the current time if omitted."""
+
+
+class SearchScope(BaseModel):
+    """Filters that narrow SmriteaClient.search() to one document or one source type."""
+
+    document_id: str | None = None
+    """Restrict results to the memories of this document; max 64 characters."""
 
     source_type: str | None = None
-    """Origin of the memory. Accepted values: ``"conversation"``, ``"document"``, ``"api"``.
-    Defaults to ``"api"`` when omitted."""
-
-    participant_ids: list[str] | None = None
-    """Search across conversations where **all** listed actors participated (AND semantics).
-    The service expands this list into the matching conversation IDs before querying.
-    One ID selects every conversation that actor took part in. Each ID must be 1–64 characters.
-    Cannot be combined with ``conversation_id``: a search that sets both is rejected with
-    HTTP 400. Only relevant for ``search`` — ignored on ``add``."""
+    """Restrict results by how the memories were created. Accepted values:
+    ``"conversation"``, ``"document"``, ``"api"``."""
 
 
 DecayFunction = Literal["none", "exponential", "linear", "gaussian"]
@@ -169,18 +168,21 @@ class RelativeStanding(BaseModel):
 class AddOptions(BaseModel):
     """Options for SmriteaClient.add()."""
 
-    scope: MemoryScope | None = None
+    document_identifier: str | None = None
+    """Caller-chosen identifier of the document."""
     metadata: dict[str, Any] | None = None
-    event_occurred_at: str | None = None
-    """When the content happened or was written, as an Instant string: RFC 3339, UTC, suffix Z,
-    whole seconds, for example ``"2026-05-20T18:05:00Z"``. Relative words in the content, such as
-    "yesterday", are resolved from it. When an extracted fact states no date of its own, this time
-    becomes the memory's ``active_from``. When omitted, relative words resolve from the server's
-    current time and ``active_from`` stays empty for such a fact. A fraction of a second is
-    truncated; a UTC offset (``+00:00`` included) or any other form is rejected with HTTP 400
-    (code ``INVALID_INSTANT``)."""
     relative_standing: RelativeStanding | None = None
-    """Importance and temporal decay configuration for this memory."""
+    """Importance and temporal decay configuration for this document."""
+
+
+class AddConversationOptions(BaseModel):
+    """Options for SmriteaClient.add_conversation()."""
+
+    document_identifier: str | None = None
+    """Caller-chosen identifier of the conversation's document."""
+    metadata: dict[str, Any] | None = None
+    relative_standing: RelativeStanding | None = None
+    """Importance and temporal decay configuration for the memories."""
 
 
 class SearchOptions(BaseModel):
@@ -192,7 +194,7 @@ class SearchOptions(BaseModel):
     (code ``INVALID_INSTANT``).
     """
 
-    scope: MemoryScope | None = None
+    scope: SearchScope | None = None
     limit: int | None = None
     graph_depth: int | None = None
     from_time: str | None = None

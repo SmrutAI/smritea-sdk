@@ -18,43 +18,21 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
-from typing_extensions import Annotated
 from typing import Optional, Set
 from typing_extensions import Self
 
-class MemoryScope(BaseModel):
+class MemoryResponseScope(BaseModel):
     """
-    MemoryScope
+    MemoryResponseScope
     """ # noqa: E501
-    actor_id: Optional[Annotated[str, Field(strict=True, max_length=64)]] = None
-    actor_name: Optional[Annotated[str, Field(strict=True, max_length=255)]] = None
-    actor_type: Optional[StrictStr] = None
-    conversation_id: Optional[Annotated[str, Field(strict=True, max_length=64)]] = None
-    participant_ids: Optional[List[StrictStr]] = Field(default=None, description="ParticipantIDs selects conversations by the actors that took part in them. One ID selects every conversation that actor took part in. Several IDs select conversations where ALL of them took part (AND semantics). Duplicate IDs are ignored. null and [] mean the same as not sent. Cannot be combined with a non-empty ConversationID (search is rejected with 400 VALIDATION_FAILED). Ignored by add (not stored).")
-    source_type: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["actor_id", "actor_name", "actor_type", "conversation_id", "participant_ids", "source_type"]
-
-    @field_validator('actor_type')
-    def actor_type_validate_enum(cls, value):
-        """Validates the enum"""
-        if value is None:
-            return value
-
-        if value not in set(['user', 'agent', 'system']):
-            raise ValueError("must be one of enum values ('user', 'agent', 'system')")
-        return value
-
-    @field_validator('source_type')
-    def source_type_validate_enum(cls, value):
-        """Validates the enum"""
-        if value is None:
-            return value
-
-        if value not in set(['conversation', 'document', 'api']):
-            raise ValueError("must be one of enum values ('conversation', 'document', 'api')")
-        return value
+    actor_id: Optional[StrictStr] = Field(default=None, description="ActorID is the speaker's identifier.")
+    actor_name: Optional[StrictStr] = Field(default=None, description="ActorName is the speaker's display name.")
+    actor_type: Optional[StrictStr] = Field(default=None, description="ActorType is the speaker's type: user, agent or system.")
+    document_id: Optional[StrictStr] = Field(default=None, description="DocumentID is the document the memory belongs to, when it has one.")
+    source_type: Optional[StrictStr] = Field(default=None, description="SourceType is how the memory was created: conversation, document or api.")
+    __properties: ClassVar[List[str]] = ["actor_id", "actor_name", "actor_type", "document_id", "source_type"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -74,7 +52,7 @@ class MemoryScope(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of MemoryScope from a JSON string"""
+        """Create an instance of MemoryResponseScope from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -99,7 +77,7 @@ class MemoryScope(BaseModel):
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of MemoryScope from a dict"""
+        """Create an instance of MemoryResponseScope from a dict"""
         if obj is None:
             return None
 
@@ -110,8 +88,7 @@ class MemoryScope(BaseModel):
             "actor_id": obj.get("actor_id"),
             "actor_name": obj.get("actor_name"),
             "actor_type": obj.get("actor_type"),
-            "conversation_id": obj.get("conversation_id"),
-            "participant_ids": obj.get("participant_ids"),
+            "document_id": obj.get("document_id"),
             "source_type": obj.get("source_type")
         })
         return _obj

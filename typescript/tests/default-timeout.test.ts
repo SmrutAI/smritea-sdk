@@ -118,6 +118,10 @@ describe('default fetch timeout through SmriteaClient', () => {
   type Operation = readonly [name: string, call: (client: SmriteaClient) => Promise<unknown>];
   const OPERATIONS: Operation[] = [
     ['add', (client) => client.add('likes tea')],
+    [
+      'addConversation',
+      (client) => client.addConversation([{ actorId: 'alice', actorType: 'user', content: 'likes tea' }]),
+    ],
     ['search', (client) => client.search('tea')],
     ['get', (client) => client.get('mem_1')],
     ['delete', (client) => client.delete('mem_1')],

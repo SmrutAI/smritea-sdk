@@ -61,11 +61,11 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="method">method.</param>
         /// <param name="query">query (required).</param>
         /// <param name="rerankerType">RerankerType overrides the reranker for this request (optional). If nil, uses app config reranker. Only applies to deep_search method..</param>
-        /// <param name="scope">Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \&quot;no filter\&quot; (searches across all)..</param>
+        /// <param name="scope">Scope groups document and source filtering fields. It carries no actor: request filters never select by actor. Zero-value fields mean \&quot;no filter\&quot; (searches across all)..</param>
         /// <param name="speakerActorId">SpeakerActorID identifies which actor is making this search request. It is NEVER used for filtering — it does not narrow, exclude, or bias which memories are returned. It exists purely for identification: audit logging, telemetry, and any future personalization/access-control hook that needs to know \&quot;who is asking\&quot; independent of \&quot;which memories to include.\&quot; That second concern (result filtering) is entirely owned by Scope below. Deliberately top-level, not nested inside Scope, so it can never be confused with — or accidentally coupled to — the filter fields. Optional: omit if the caller has no meaningful requester identity (e.g. an anonymous or system-initiated search)..</param>
         /// <param name="toTime">ToTime is the end of a range, inclusive. It returns memories whose Validity window overlaps the range [from_time, to_time]: memories that started on or before to_time. Use it alone for a range with no start. Cannot be combined with valid_at. When from_time is also sent, from_time must be on or before to_time. Send an Instant: UTC, whole seconds, YYYY-MM-DDTHH:MM:SSZ. The example 2026-06-30T23:59:59Z is the last second of 30 June 2026, UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT..</param>
         /// <param name="validAt">ValidAt asks \&quot;what was true at this one Instant?\&quot;. It returns memories whose Validity window covers this Instant: active_from is on or before valid_at, and active_to is empty or on or after valid_at. A memory with no start and no end matches every valid_at. Mutually exclusive with from_time and to_time. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-06-01T09:30:00Z is 1 June 2026, 09:30:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT..</param>
-        public SearchMemoryRequest(string fromTime = default, int graphDepth = default, int limit = default, Object metadataFilter = default, SearchMethod? method = default, string query = default, RerankerType? rerankerType = default, MemoryScope scope = default, string speakerActorId = default, string toTime = default, string validAt = default)
+        public SearchMemoryRequest(string fromTime = default, int graphDepth = default, int limit = default, Object metadataFilter = default, SearchMethod? method = default, string query = default, RerankerType? rerankerType = default, MemoryFilterScope scope = default, string speakerActorId = default, string toTime = default, string validAt = default)
         {
             // to ensure "query" is required (not null)
             if (query == null)
@@ -123,11 +123,11 @@ namespace Smritea.Internal.Autogen.Model
         public string Query { get; set; }
 
         /// <summary>
-        /// Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \&quot;no filter\&quot; (searches across all).
+        /// Scope groups document and source filtering fields. It carries no actor: request filters never select by actor. Zero-value fields mean \&quot;no filter\&quot; (searches across all).
         /// </summary>
-        /// <value>Scope groups actor, conversation, and source filtering fields. Zero-value fields mean \&quot;no filter\&quot; (searches across all).</value>
+        /// <value>Scope groups document and source filtering fields. It carries no actor: request filters never select by actor. Zero-value fields mean \&quot;no filter\&quot; (searches across all).</value>
         [DataMember(Name = "scope", EmitDefaultValue = false)]
-        public MemoryScope Scope { get; set; }
+        public MemoryFilterScope Scope { get; set; }
 
         /// <summary>
         /// SpeakerActorID identifies which actor is making this search request. It is NEVER used for filtering — it does not narrow, exclude, or bias which memories are returned. It exists purely for identification: audit logging, telemetry, and any future personalization/access-control hook that needs to know \&quot;who is asking\&quot; independent of \&quot;which memories to include.\&quot; That second concern (result filtering) is entirely owned by Scope below. Deliberately top-level, not nested inside Scope, so it can never be confused with — or accidentally coupled to — the filter fields. Optional: omit if the caller has no meaningful requester identity (e.g. an anonymous or system-initiated search).

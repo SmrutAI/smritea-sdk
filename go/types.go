@@ -9,10 +9,15 @@ import (
 // Memory is the canonical return type for a stored memory.
 type Memory = autogen.MemoryResponse
 
-// MemoryCreationResult is the response from Add(). Contains all memories
+// MemoryCreationResult is the response from AddConversation(). Contains all memories
 // created from the extracted facts (GetMemories()), plus extraction metadata:
 // GetFactsExtracted(), GetSkippedCount(), GetUpdatedCount().
 type MemoryCreationResult = autogen.CreateMemoryResponse
+
+// DocumentCreationResult is the response from Add(). GetDocument() returns the saved
+// document: GetDocumentId(), GetDocumentIdentifier(), GetKind(), GetState(),
+// GetContentOmitted(), GetStorageUrl().
+type DocumentCreationResult = autogen.DocumentCreateResponse
 
 // SearchResult is a single ranked search result.
 type SearchResult = autogen.SearchMemoryResponse
@@ -34,53 +39,56 @@ type ClientConfig struct {
 // for example ClientConfig{MaxRetries: Int(0)} to disable retries.
 func Int(v int) *int { return &v }
 
-// MemoryScope groups actor and conversation context fields for memory operations.
-// This is the public OSS-aligned name; wire values map to commondto.MemoryScope in API requests.
-type MemoryScope struct {
-	// ActorID is the identifier for the actor (user, agent, or system) associated
-	// with this memory. Must be set together with ActorType; max 64 characters.
-	ActorID *string
-	// ActorType is the role of the actor. Accepted values: "user", "agent", "system".
-	// Must be set together with ActorID.
-	ActorType *string
-	// ActorName is the human-readable display name of the actor. Optional; max 255 characters.
+// Message is one conversation message passed to AddConversation.
+//
+// Use NewMessage with the fluent With* methods for ergonomic construction:
+//
+//	msg := smritea.NewMessage("alice", "user", "I am vegetarian").WithActorName("Alice")
+type Message struct {
+	// ActorID is the speaker's identifier. Required.
+	ActorID string
+	// ActorType is the speaker's type. Required. Accepted values: "user", "agent", "system".
+	ActorType string
+	// Content is the message text. Required.
+	Content string
+	// ActorName is the speaker's display name. Optional.
 	ActorName *string
-	// ConversationID scopes this memory to a specific conversation thread; max 64 characters.
-	// Cannot be combined with ParticipantIDs: a search that sets both is rejected with HTTP 400.
-	ConversationID *string
-	// SourceType is the origin of the memory. Accepted values: "conversation", "document",
-	// "api". Defaults to "api" when omitted.
-	SourceType *string
-	// ParticipantIDs searches across conversations where all listed actors participated
-	// (AND semantics). The service expands this list into the matching conversation IDs
-	// before querying. One ID selects every conversation that actor took part in. Each ID must
-	// be 1–64 characters. Cannot be combined with ConversationID: a search that sets both is
-	// rejected with HTTP 400. Only relevant for Search — ignored on Add.
-	ParticipantIDs []string
+	// EventOccurredAt is when the message happened. Instant form: RFC 3339, UTC, suffix Z, whole
+	// seconds, for example 2026-05-20T18:05:00Z. The server resolves relative words from it. A UTC
+	// offset or any other form is rejected with ErrCodeInvalidInstant. Optional; the server uses the
+	// current time when it is nil.
+	EventOccurredAt *string
 }
 
-// NewMemoryScope returns a new empty MemoryScope ready for fluent configuration.
-func NewMemoryScope() *MemoryScope { return &MemoryScope{} }
-
-// WithActorID sets ActorID.
-func (s *MemoryScope) WithActorID(id string) *MemoryScope { s.ActorID = &id; return s }
-
-// WithActorType sets ActorType.
-func (s *MemoryScope) WithActorType(t string) *MemoryScope { s.ActorType = &t; return s }
+// NewMessage returns a Message with the three required fields set.
+func NewMessage(actorID, actorType, content string) *Message {
+	return &Message{ActorID: actorID, ActorType: actorType, Content: content}
+}
 
 // WithActorName sets ActorName.
-func (s *MemoryScope) WithActorName(name string) *MemoryScope { s.ActorName = &name; return s }
+func (m *Message) WithActorName(name string) *Message { m.ActorName = &name; return m }
 
-// WithConversationID sets ConversationID.
-func (s *MemoryScope) WithConversationID(id string) *MemoryScope { s.ConversationID = &id; return s }
+// WithEventOccurredAt sets EventOccurredAt, an RFC 3339 datetime string.
+func (m *Message) WithEventOccurredAt(t string) *Message { m.EventOccurredAt = &t; return m }
+
+// SearchScope narrows a Search to one document or one source type. Every field is optional;
+// an unset field does not filter.
+type SearchScope struct {
+	// DocumentID restricts results to the memories of one document.
+	DocumentID *string
+	// SourceType restricts results by how the memories were created.
+	// Accepted values: "conversation", "document", "api".
+	SourceType *string
+}
+
+// NewSearchScope returns a new empty SearchScope ready for fluent configuration.
+func NewSearchScope() *SearchScope { return &SearchScope{} }
+
+// WithDocumentID sets DocumentID.
+func (s *SearchScope) WithDocumentID(id string) *SearchScope { s.DocumentID = &id; return s }
 
 // WithSourceType sets SourceType.
-func (s *MemoryScope) WithSourceType(t string) *MemoryScope { s.SourceType = &t; return s }
-
-// WithParticipantIDs sets ParticipantIDs to search across conversations where all listed
-// actors participated. One ID selects every conversation that actor took part in. Cannot be
-// combined with ConversationID.
-func (s *MemoryScope) WithParticipantIDs(ids []string) *MemoryScope { s.ParticipantIDs = ids; return s }
+func (s *SearchScope) WithSourceType(t string) *SearchScope { s.SourceType = &t; return s }
 
 // Decay function names accepted by Decay.Function. Each function takes exactly one parameter.
 const (
@@ -151,37 +159,68 @@ func (r *RelativeStanding) WithDecay(d *Decay) *RelativeStanding { r.Decay = d; 
 //
 // Use NewAddOptions() with fluent With* methods for ergonomic construction:
 //
-//	opts := smritea.NewAddOptions().WithScope(smritea.NewMemoryScope().WithActorID("actor-42").WithActorType("user"))
-//	mem, err := client.Add(ctx, "content", opts)
+//	opts := smritea.NewAddOptions().WithDocumentIdentifier("handbook-2026")
+//	doc, err := client.Add(ctx, "content", opts)
 type AddOptions struct {
-	Scope    *MemoryScope
-	Metadata map[string]any
-	// EventOccurredAt is when the content happened or was written. Instant form: RFC 3339, UTC,
-	// suffix Z, whole seconds, for example 2026-05-20T18:05:00Z. Relative words in the content,
-	// such as "yesterday", are resolved from it. When an extracted fact states no date of its own,
-	// this time becomes the memory's ActiveFrom. nil: relative words resolve from the server's
-	// current time and ActiveFrom stays empty for such a fact. A fraction of a second is
-	// truncated. A UTC offset (+00:00 included) or any other form is rejected with
-	// ErrCodeInvalidInstant.
-	EventOccurredAt *string
-	// RelativeStanding sets importance and temporal decay configuration for this memory.
+	// DocumentIdentifier is a caller-chosen identifier for the document. When nil, the server
+	// generates one.
+	DocumentIdentifier *string
+	Metadata           map[string]any
+	// RelativeStanding sets importance and temporal decay configuration for this document.
 	RelativeStanding *RelativeStanding
 }
 
 // NewAddOptions returns a new empty AddOptions ready for fluent configuration.
 func NewAddOptions() *AddOptions { return &AddOptions{} }
 
-// WithScope sets the actor and conversation context for this add operation.
-func (o *AddOptions) WithScope(s *MemoryScope) *AddOptions { o.Scope = s; return o }
+// WithDocumentIdentifier sets DocumentIdentifier.
+func (o *AddOptions) WithDocumentIdentifier(id string) *AddOptions {
+	o.DocumentIdentifier = &id
+	return o
+}
 
 // WithMetadata sets Metadata.
 func (o *AddOptions) WithMetadata(m map[string]any) *AddOptions { o.Metadata = m; return o }
 
-// WithEventOccurredAt sets the temporal anchor for extraction.
-func (o *AddOptions) WithEventOccurredAt(t string) *AddOptions { o.EventOccurredAt = &t; return o }
-
 // WithRelativeStanding sets importance and decay configuration.
 func (o *AddOptions) WithRelativeStanding(r *RelativeStanding) *AddOptions {
+	o.RelativeStanding = r
+	return o
+}
+
+// AddConversationOptions are the optional parameters for Client.AddConversation.
+//
+// Use NewAddConversationOptions() with fluent With* methods for ergonomic construction:
+//
+//	opts := smritea.NewAddConversationOptions().WithDocumentIdentifier("standup-2026-05-20")
+//	result, err := client.AddConversation(ctx, messages, opts)
+type AddConversationOptions struct {
+	// DocumentIdentifier is a custom name for the conversation's document. When nil, the server
+	// generates one.
+	DocumentIdentifier *string
+	Metadata           map[string]any
+	// RelativeStanding sets importance and temporal decay configuration for the memories
+	// extracted from this conversation.
+	RelativeStanding *RelativeStanding
+}
+
+// NewAddConversationOptions returns a new empty AddConversationOptions ready for fluent configuration.
+func NewAddConversationOptions() *AddConversationOptions { return &AddConversationOptions{} }
+
+// WithDocumentIdentifier sets DocumentIdentifier.
+func (o *AddConversationOptions) WithDocumentIdentifier(id string) *AddConversationOptions {
+	o.DocumentIdentifier = &id
+	return o
+}
+
+// WithMetadata sets Metadata.
+func (o *AddConversationOptions) WithMetadata(m map[string]any) *AddConversationOptions {
+	o.Metadata = m
+	return o
+}
+
+// WithRelativeStanding sets importance and decay configuration.
+func (o *AddConversationOptions) WithRelativeStanding(r *RelativeStanding) *AddConversationOptions {
 	o.RelativeStanding = r
 	return o
 }
@@ -190,7 +229,7 @@ func (o *AddOptions) WithRelativeStanding(r *RelativeStanding) *AddOptions {
 //
 // Use NewSearchOptions() with fluent With* methods for ergonomic construction:
 //
-//	opts := smritea.NewSearchOptions().WithScope(smritea.NewMemoryScope().WithActorID("actor-42")).WithLimit(10)
+//	opts := smritea.NewSearchOptions().WithScope(smritea.NewSearchScope().WithSourceType("document")).WithLimit(10)
 //	results, err := client.Search(ctx, "query", opts)
 type SearchOptions struct {
 	// SpeakerActorID identifies who is asking this search query. NEVER used for
@@ -200,7 +239,7 @@ type SearchOptions struct {
 	// Scope, which remains the only filtering mechanism. Nil = anonymous or
 	// system-initiated search. Max 64 characters.
 	SpeakerActorID *string
-	Scope          *MemoryScope
+	Scope          *SearchScope
 	Limit          *int32
 	GraphDepth     *int32
 	// FromTime is the start of a Time filter, an Instant in RFC 3339 form (UTC, suffix Z, whole
@@ -248,8 +287,8 @@ func (o *SearchOptions) WithSpeakerActorID(id string) *SearchOptions {
 	return o
 }
 
-// WithScope sets the actor and conversation context for this search operation.
-func (o *SearchOptions) WithScope(s *MemoryScope) *SearchOptions { o.Scope = s; return o }
+// WithScope sets the document and source type filter for this search operation.
+func (o *SearchOptions) WithScope(s *SearchScope) *SearchOptions { o.Scope = s; return o }
 
 // WithLimit sets the number of results. It must not exceed the server's top_n_max
 // (default 20); omit it to use the app's top_n.

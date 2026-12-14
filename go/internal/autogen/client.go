@@ -50,6 +50,8 @@ type APIClient struct {
 
 	// API Services
 
+	SDKDocumentAPI *SDKDocumentAPIService
+
 	SDKMemoryAPI *SDKMemoryAPIService
 }
 
@@ -69,6 +71,7 @@ func NewAPIClient(cfg *Configuration) *APIClient {
 	c.common.client = c
 
 	// API Services
+	c.SDKDocumentAPI = (*SDKDocumentAPIService)(&c.common)
 	c.SDKMemoryAPI = (*SDKMemoryAPIService)(&c.common)
 
 	return c

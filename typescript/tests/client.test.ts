@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SmriteaClient } from '../src/client.js';
 import { ResponseError } from '../src/_internal/autogen/runtime.js';
-import type { CreateMemoryResponse } from '../src/_internal/autogen/models/index.js';
-import { CreateMemoryResponseFromJSON } from '../src/_internal/autogen/models/index.js';
+import type { CreateMemoryResponse, DocumentCreateResponse } from '../src/_internal/autogen/models/index.js';
+import {
+  CreateMemoryResponseFromJSON,
+  DocumentCreateResponseFromJSON,
+} from '../src/_internal/autogen/models/index.js';
+import type { AddConversationOptions, AddOptions, Message, SearchScope } from '../src/types.js';
 
 // ---------------------------------------------------------------------------
 // Test response helpers — build from autogen types so field names stay in sync
@@ -13,6 +17,12 @@ function memCreateResponse(id: string, content: string): CreateMemoryResponse {
   // goes through the same code path as production deserialization.
   return CreateMemoryResponseFromJSON({
     memories: [{ id, content, app_id: 'app-123' }],
+  });
+}
+
+function docCreateResponse(documentId: string, documentIdentifier?: string): DocumentCreateResponse {
+  return DocumentCreateResponseFromJSON({
+    document: { document_id: documentId, document_identifier: documentIdentifier, kind: 'document', state: 'stored' },
   });
 }
 import {
@@ -38,9 +48,14 @@ interface MockApi {
   deleteMemory: ReturnType<typeof vi.fn>;
 }
 
+interface MockDocumentApi {
+  sdkCreateDocument: ReturnType<typeof vi.fn>;
+}
+
 function createClientWithMock(overrides?: { maxRetries?: number }): {
   client: SmriteaClient;
   mockApi: MockApi;
+  mockDocumentApi: MockDocumentApi;
 } {
   const client = new SmriteaClient({
     apiKey: 'test-key',
@@ -54,12 +69,42 @@ function createClientWithMock(overrides?: { maxRetries?: number }): {
     getMemory: vi.fn(),
     deleteMemory: vi.fn(),
   };
+  const mockDocumentApi: MockDocumentApi = { sdkCreateDocument: vi.fn() };
 
-  // Replace the private api property with our mock
+  // Replace the private api properties with our mocks
   (client as any).api = mockApi;
+  (client as any).documentApi = mockDocumentApi;
 
-  return { client, mockApi };
+  return { client, mockApi, mockDocumentApi };
 }
+
+const MESSAGES: Message[] = [{ actorId: 'alice', actorType: 'user', content: 'I like tea' }];
+
+/**
+ * The two write methods share validation, retry and error handling. Each row names the method,
+ * calls it, and picks the autogen mock it ends in, so one table covers both.
+ */
+interface WriteMethod {
+  name: 'add' | 'addConversation';
+  call: (client: SmriteaClient) => Promise<unknown>;
+  mock: (apis: { mockApi: MockApi; mockDocumentApi: MockDocumentApi }) => ReturnType<typeof vi.fn>;
+  success: () => unknown;
+}
+
+const WRITE_METHODS: WriteMethod[] = [
+  {
+    name: 'add',
+    call: (client) => client.add('content'),
+    mock: ({ mockDocumentApi }) => mockDocumentApi.sdkCreateDocument,
+    success: () => docCreateResponse('doc-1'),
+  },
+  {
+    name: 'addConversation',
+    call: (client) => client.addConversation(MESSAGES),
+    mock: ({ mockApi }) => mockApi.createMemory,
+    success: () => memCreateResponse('mem-1', 'content'),
+  },
+];
 
 function makeResponseError(
   status: number,
@@ -84,54 +129,292 @@ function makeResponseError(
 }
 
 // ---------------------------------------------------------------------------
-// 1. actor scope mapping
+// 1a. add() — one document through the document API
 // ---------------------------------------------------------------------------
 
-describe('actor scope mapping', () => {
-  it('add() passes actorId and actorType as user scope', async () => {
-    const { client, mockApi } = createClientWithMock();
-    mockApi.createMemory.mockResolvedValue(memCreateResponse('mem-1', 'hello world'));
+describe('add() document request mapping', () => {
+  interface AddCase {
+    name: string;
+    options: AddOptions | undefined;
+    expectedScope: { documentIdentifier: string } | undefined;
+    expectedMetadata: Record<string, unknown> | undefined;
+    expectedRelativeStanding: Record<string, unknown> | undefined;
+  }
 
-    await client.add('hello world', { scope: { actorId: 'alice', actorType: 'user' } });
+  const cases: AddCase[] = [
+    {
+      name: 'no options',
+      options: undefined,
+      expectedScope: undefined,
+      expectedMetadata: undefined,
+      expectedRelativeStanding: undefined,
+    },
+    {
+      name: 'a document identifier',
+      options: { documentIdentifier: 'handbook-v2' },
+      expectedScope: { documentIdentifier: 'handbook-v2' },
+      expectedMetadata: undefined,
+      expectedRelativeStanding: undefined,
+    },
+    {
+      name: 'metadata',
+      options: { metadata: { source: 'wiki', level: 3 } },
+      expectedScope: undefined,
+      expectedMetadata: { source: 'wiki', level: 3 },
+      expectedRelativeStanding: undefined,
+    },
+    {
+      name: 'importance only',
+      options: { relativeStanding: { importance: 0.7 } },
+      expectedScope: undefined,
+      expectedMetadata: undefined,
+      expectedRelativeStanding: { importance: 0.7, decay: undefined },
+    },
+    {
+      name: 'exponential decay',
+      options: { relativeStanding: { importance: 0.5, decay: { function: 'exponential', ratePerDay: 0.1 } } },
+      expectedScope: undefined,
+      expectedMetadata: undefined,
+      expectedRelativeStanding: {
+        importance: 0.5,
+        decay: { _function: 'exponential', ratePerDay: 0.1, scaleDays: undefined, zeroAfterDays: undefined },
+      },
+    },
+    {
+      name: 'linear decay',
+      options: { relativeStanding: { decay: { function: 'linear', zeroAfterDays: 30 } } },
+      expectedScope: undefined,
+      expectedMetadata: undefined,
+      expectedRelativeStanding: {
+        importance: undefined,
+        decay: { _function: 'linear', ratePerDay: undefined, scaleDays: undefined, zeroAfterDays: 30 },
+      },
+    },
+    {
+      name: 'gaussian decay',
+      options: { relativeStanding: { decay: { function: 'gaussian', scaleDays: 14 } } },
+      expectedScope: undefined,
+      expectedMetadata: undefined,
+      expectedRelativeStanding: {
+        importance: undefined,
+        decay: { _function: 'gaussian', ratePerDay: undefined, scaleDays: 14, zeroAfterDays: undefined },
+      },
+    },
+    {
+      name: 'no decay',
+      options: { relativeStanding: { decay: { function: 'none' } } },
+      expectedScope: undefined,
+      expectedMetadata: undefined,
+      expectedRelativeStanding: {
+        importance: undefined,
+        decay: { _function: 'none', ratePerDay: undefined, scaleDays: undefined, zeroAfterDays: undefined },
+      },
+    },
+    {
+      name: 'every option',
+      options: {
+        documentIdentifier: 'doc-all',
+        metadata: { k: 'v' },
+        relativeStanding: { importance: 1, decay: { function: 'exponential', ratePerDay: 2 } },
+      },
+      expectedScope: { documentIdentifier: 'doc-all' },
+      expectedMetadata: { k: 'v' },
+      expectedRelativeStanding: {
+        importance: 1,
+        decay: { _function: 'exponential', ratePerDay: 2, scaleDays: undefined, zeroAfterDays: undefined },
+      },
+    },
+  ];
+
+  it.each(cases)('maps $name onto the document request', async (c) => {
+    const { client, mockApi, mockDocumentApi } = createClientWithMock();
+    mockDocumentApi.sdkCreateDocument.mockResolvedValue(docCreateResponse('doc-1', 'handbook-v2'));
+
+    const result = await client.add('the whole document', c.options);
+
+    expect(mockDocumentApi.sdkCreateDocument).toHaveBeenCalledOnce();
+    expect(mockApi.createMemory).not.toHaveBeenCalled();
+    const arg = mockDocumentApi.sdkCreateDocument.mock.calls[0][0];
+    expect(arg.xAppID).toBe('app-123');
+    expect(arg.request.content).toBe('the whole document');
+    expect(arg.request.scope, c.name).toEqual(c.expectedScope);
+    expect(arg.request.metadata, c.name).toEqual(c.expectedMetadata);
+    expect(arg.request.relativeStanding, c.name).toEqual(c.expectedRelativeStanding);
+    expect(result.document?.documentId).toBe('doc-1');
+    expect(result.document?.documentIdentifier).toBe('handbook-v2');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1b. addConversation() — a list of messages through the memory API
+// ---------------------------------------------------------------------------
+
+describe('addConversation() memory request mapping', () => {
+  interface ConversationCase {
+    name: string;
+    messages: Message[];
+    options: AddConversationOptions | undefined;
+    expectedMessages: Array<Record<string, unknown>>;
+    expectedScope: { documentIdentifier: string } | undefined;
+  }
+
+  const cases: ConversationCase[] = [
+    {
+      name: 'one message with only required fields',
+      messages: [{ actorId: 'alice', actorType: 'user', content: 'I like tea' }],
+      options: undefined,
+      expectedMessages: [
+        { actorId: 'alice', actorType: 'user', content: 'I like tea', actorName: undefined, eventOccurredAt: undefined },
+      ],
+      expectedScope: undefined,
+    },
+    {
+      name: 'several messages with all three actor types',
+      messages: [
+        { actorId: 'alice', actorType: 'user', content: 'Book me a flight' },
+        { actorId: 'bot-1', actorType: 'agent', content: 'Which city?', actorName: 'Travel Bot' },
+        { actorId: 'sys', actorType: 'system', content: 'Session started' },
+      ],
+      options: undefined,
+      expectedMessages: [
+        { actorId: 'alice', actorType: 'user', content: 'Book me a flight', actorName: undefined, eventOccurredAt: undefined },
+        { actorId: 'bot-1', actorType: 'agent', content: 'Which city?', actorName: 'Travel Bot', eventOccurredAt: undefined },
+        { actorId: 'sys', actorType: 'system', content: 'Session started', actorName: undefined, eventOccurredAt: undefined },
+      ],
+      expectedScope: undefined,
+    },
+    {
+      name: 'eventOccurredAt passed through unchanged',
+      messages: [{ actorId: 'alice', actorType: 'user', content: 'Yesterday I ran', eventOccurredAt: '2026-05-20T18:05:00Z' }],
+      options: undefined,
+      expectedMessages: [
+        { actorId: 'alice', actorType: 'user', content: 'Yesterday I ran', actorName: undefined, eventOccurredAt: '2026-05-20T18:05:00Z' },
+      ],
+      expectedScope: undefined,
+    },
+    {
+      name: 'a document identifier',
+      messages: [{ actorId: 'alice', actorType: 'user', content: 'hi' }],
+      options: { documentIdentifier: 'chat-42' },
+      expectedMessages: [{ actorId: 'alice', actorType: 'user', content: 'hi', actorName: undefined, eventOccurredAt: undefined }],
+      expectedScope: { documentIdentifier: 'chat-42' },
+    },
+  ];
+
+  it.each(cases)('maps $name onto the memory request', async (c) => {
+    const { client, mockApi, mockDocumentApi } = createClientWithMock();
+    mockApi.createMemory.mockResolvedValue(memCreateResponse('mem-1', 'x'));
+
+    const result = await client.addConversation(c.messages, c.options);
 
     expect(mockApi.createMemory).toHaveBeenCalledOnce();
+    expect(mockDocumentApi.sdkCreateDocument).not.toHaveBeenCalled();
     const arg = mockApi.createMemory.mock.calls[0][0];
-    expect(arg.request.scope?.actorId).toBe('alice');
-    expect(arg.request.scope?.actorType).toBe('user');
+    expect(arg.xAppID).toBe('app-123');
+    expect(arg.request.messages, c.name).toEqual(c.expectedMessages);
+    expect(arg.request.scope, c.name).toEqual(c.expectedScope);
+    expect(arg.request.metadata).toBeUndefined();
+    expect(arg.request.relativeStanding).toBeUndefined();
+    expect(result.memories?.[0]?.id).toBe('mem-1');
   });
 
-  it('add() passes actorId and actorType through for non-user actors', async () => {
+  it('maps metadata and relativeStanding with decay', async () => {
     const { client, mockApi } = createClientWithMock();
-    mockApi.createMemory.mockResolvedValue(memCreateResponse('mem-1', 'hello world'));
+    mockApi.createMemory.mockResolvedValue(memCreateResponse('mem-1', 'x'));
 
-    await client.add('hello world', { scope: { actorId: 'bot-1', actorType: 'agent' } });
+    await client.addConversation(MESSAGES, {
+      metadata: { channel: 'support' },
+      relativeStanding: { importance: 0.9, decay: { function: 'gaussian', scaleDays: 7 } },
+    });
 
     const arg = mockApi.createMemory.mock.calls[0][0];
-    expect(arg.request.scope?.actorId).toBe('bot-1');
-    expect(arg.request.scope?.actorType).toBe('agent');
+    expect(arg.request.metadata).toEqual({ channel: 'support' });
+    expect(arg.request.relativeStanding).toEqual({
+      importance: 0.9,
+      decay: { _function: 'gaussian', ratePerDay: undefined, scaleDays: 7, zeroAfterDays: undefined },
+    });
   });
 
-  it('search() passes actorId and actorType as user scope', async () => {
+  it.each([
+    ['an empty list', [] as Message[]],
+    ['a non-array value', undefined as unknown as Message[]],
+  ])('rejects %s with SmriteaBadRequestError before any network call', async (_label, messages) => {
+    const { client, mockApi, mockDocumentApi } = createClientWithMock();
+
+    const error: unknown = await client.addConversation(messages).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+
+    expect(error).toBeInstanceOf(SmriteaBadRequestError);
+    expect((error as SmriteaBadRequestError).httpStatus).toBe(400);
+    expect(mockApi.createMemory).not.toHaveBeenCalled();
+    expect(mockDocumentApi.sdkCreateDocument).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1c. metadata validation, shared by both write methods
+// ---------------------------------------------------------------------------
+
+describe('metadata validation', () => {
+  const invalidMetadata: Array<[string, unknown]> = [
+    ['an array', ['a']],
+    ['null', null],
+    ['a string', 'text'],
+    ['a number', 7],
+  ];
+
+  describe.each(WRITE_METHODS)('$name()', (method) => {
+    it.each(invalidMetadata)('rejects %s before any network call', async (_label, metadata) => {
+      const apis = createClientWithMock();
+      const call =
+        method.name === 'add'
+          ? apis.client.add('content', { metadata: metadata as never })
+          : apis.client.addConversation(MESSAGES, { metadata: metadata as never });
+
+      await expect(call).rejects.toBeInstanceOf(SmriteaBadRequestError);
+      expect(method.mock(apis)).not.toHaveBeenCalled();
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1d. search() — SearchScope and speakerActorId
+// ---------------------------------------------------------------------------
+
+describe('search() scope mapping', () => {
+  const scopeCases: Array<{ name: string; scope: SearchScope; expected: Record<string, unknown> }> = [
+    { name: 'documentId only', scope: { documentId: 'doc-1' }, expected: { documentId: 'doc-1', sourceType: undefined } },
+    { name: 'sourceType conversation', scope: { sourceType: 'conversation' }, expected: { documentId: undefined, sourceType: 'conversation' } },
+    { name: 'sourceType document', scope: { sourceType: 'document' }, expected: { documentId: undefined, sourceType: 'document' } },
+    { name: 'sourceType api', scope: { sourceType: 'api' }, expected: { documentId: undefined, sourceType: 'api' } },
+    {
+      name: 'documentId and sourceType',
+      scope: { documentId: 'doc-1', sourceType: 'document' },
+      expected: { documentId: 'doc-1', sourceType: 'document' },
+    },
+    { name: 'an empty scope', scope: {}, expected: { documentId: undefined, sourceType: undefined } },
+  ];
+
+  it.each(scopeCases)('forwards $name and nothing else', async ({ scope, expected }) => {
     const { client, mockApi } = createClientWithMock();
     mockApi.searchMemories.mockResolvedValue({ memories: [] });
 
-    await client.search('find stuff', { scope: { actorId: 'alice', actorType: 'user' } });
+    await client.search('find stuff', { scope });
 
     expect(mockApi.searchMemories).toHaveBeenCalledOnce();
     const arg = mockApi.searchMemories.mock.calls[0][0];
-    expect(arg.request.scope?.actorId).toBe('alice');
-    expect(arg.request.scope?.actorType).toBe('user');
+    expect(arg.request.scope).toEqual(expected);
   });
 
-  it('search() passes actorId and actorType through for non-user actors', async () => {
+  it('omits scope when none is given', async () => {
     const { client, mockApi } = createClientWithMock();
     mockApi.searchMemories.mockResolvedValue({ memories: [] });
 
-    await client.search('find stuff', { scope: { actorId: 'bot-1', actorType: 'agent' } });
+    await client.search('find stuff');
 
-    const arg = mockApi.searchMemories.mock.calls[0][0];
-    expect(arg.request.scope?.actorId).toBe('bot-1');
-    expect(arg.request.scope?.actorType).toBe('agent');
+    expect(mockApi.searchMemories.mock.calls[0][0].request.scope).toBeUndefined();
   });
 
   it('search() passes speakerActorId through when set', async () => {
@@ -210,114 +493,94 @@ describe('error mapping', () => {
     [500, SmriteaError],
   ];
 
-  it.each(statusToError)(
-    'HTTP %i maps to %s',
-    async (status, ExpectedErrorClass) => {
-      const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-      mockApi.createMemory.mockRejectedValue(makeResponseError(status));
+  describe.each(WRITE_METHODS)('$name()', (method) => {
+    it.each(statusToError)('HTTP %i maps to %s', async (status, ExpectedErrorClass) => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method.mock(apis).mockRejectedValue(makeResponseError(status));
 
-      await expect(client.add('content')).rejects.toBeInstanceOf(ExpectedErrorClass);
-    },
-  );
-
-  it('HTTP 429 populates retryAfter from Retry-After header', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(makeResponseError(429, '10'));
-
-    try {
-      await client.add('content');
-      expect.unreachable('should have thrown');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SmriteaTooManyRequestsError);
-      expect((err as SmriteaTooManyRequestsError).retryAfter).toBe(10);
-    }
-  });
-
-  it('uses message from response body JSON when present', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(
-      makeResponseError(404, undefined, 'transport message', { message: 'Memory not found' }),
-    );
-
-    await expect(client.add('content')).rejects.toMatchObject({
-      name: 'SmriteaNotFoundError',
-      message: 'Memory not found',
-      httpStatus: 404,
+      await expect(method.call(apis.client)).rejects.toBeInstanceOf(ExpectedErrorClass);
     });
-  });
 
-  it('non-ResponseError becomes base SmriteaError', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(new Error('network failure'));
+    it('HTTP 429 populates retryAfter from Retry-After header', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method.mock(apis).mockRejectedValue(makeResponseError(429, '10'));
 
-    await expect(client.add('content')).rejects.toBeInstanceOf(SmriteaError);
-    await expect(client.add('content')).rejects.not.toBeInstanceOf(SmriteaUnauthorizedError);
-  });
+      try {
+        await method.call(apis.client);
+        expect.unreachable('should have thrown');
+      } catch (err) {
+        expect(err).toBeInstanceOf(SmriteaTooManyRequestsError);
+        expect((err as SmriteaTooManyRequestsError).retryAfter).toBe(10);
+      }
+    });
 
-  it('HTTP 403 maps to SmriteaForbiddenError', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(makeResponseError(403));
+    it('uses message from response body JSON when present', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method
+        .mock(apis)
+        .mockRejectedValue(makeResponseError(404, undefined, 'transport message', { message: 'Memory not found' }));
 
-    await expect(client.add('content')).rejects.toBeInstanceOf(SmriteaForbiddenError);
-  });
+      await expect(method.call(apis.client)).rejects.toMatchObject({
+        name: 'SmriteaNotFoundError',
+        message: 'Memory not found',
+        httpStatus: 404,
+      });
+    });
 
-  it('HTTP 409 maps to SmriteaConflictError', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(makeResponseError(409));
+    it('non-ResponseError becomes base SmriteaError', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method.mock(apis).mockRejectedValue(new Error('network failure'));
 
-    await expect(client.add('content')).rejects.toBeInstanceOf(SmriteaConflictError);
-  });
+      await expect(method.call(apis.client)).rejects.toBeInstanceOf(SmriteaError);
+      await expect(method.call(apis.client)).rejects.not.toBeInstanceOf(SmriteaUnauthorizedError);
+    });
 
-  it('HTTP 422 maps to SmriteaUnprocessableError', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(makeResponseError(422));
+    it('parses retryable field from response body', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method
+        .mock(apis)
+        .mockRejectedValue(makeResponseError(400, undefined, 'Bad request', { message: 'Bad request', retryable: true }));
 
-    await expect(client.add('content')).rejects.toBeInstanceOf(SmriteaUnprocessableError);
-  });
+      try {
+        await method.call(apis.client);
+        expect.unreachable('should have thrown');
+      } catch (err) {
+        expect(err).toBeInstanceOf(SmriteaBadRequestError);
+        expect((err as SmriteaBadRequestError).retryable).toBe(true);
+      }
+    });
 
-  it('parses retryable field from response body', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(
-      makeResponseError(400, undefined, 'Bad request', { message: 'Bad request', retryable: true }),
-    );
+    it('defaults retryable to false when not in response body', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method
+        .mock(apis)
+        .mockRejectedValue(makeResponseError(400, undefined, 'Bad request', { message: 'Bad request' }));
 
-    try {
-      await client.add('content');
-      expect.unreachable('should have thrown');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SmriteaBadRequestError);
-      expect((err as SmriteaBadRequestError).retryable).toBe(true);
-    }
-  });
+      try {
+        await method.call(apis.client);
+        expect.unreachable('should have thrown');
+      } catch (err) {
+        expect(err).toBeInstanceOf(SmriteaBadRequestError);
+        expect((err as SmriteaBadRequestError).retryable).toBe(false);
+      }
+    });
 
-  it('defaults retryable to false when not in response body', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(
-      makeResponseError(400, undefined, 'Bad request', { message: 'Bad request' }),
-    );
+    it('HTTP 429 always has retryable=true regardless of response body', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      method
+        .mock(apis)
+        .mockRejectedValue(
+          makeResponseError(429, '5', 'Too many requests', { message: 'Too many requests', retryable: false }),
+        );
 
-    try {
-      await client.add('content');
-      expect.unreachable('should have thrown');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SmriteaBadRequestError);
-      expect((err as SmriteaBadRequestError).retryable).toBe(false);
-    }
-  });
-
-  it('HTTP 429 always has retryable=true regardless of response body', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(
-      makeResponseError(429, '5', 'Too many requests', { message: 'Too many requests', retryable: false }),
-    );
-
-    try {
-      await client.add('content');
-      expect.unreachable('should have thrown');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SmriteaTooManyRequestsError);
-      expect((err as SmriteaTooManyRequestsError).retryable).toBe(true);
-    }
+      try {
+        await method.call(apis.client);
+        expect.unreachable('should have thrown');
+      } catch (err) {
+        expect(err).toBeInstanceOf(SmriteaTooManyRequestsError);
+        expect((err as SmriteaTooManyRequestsError).retryable).toBe(true);
+      }
+    });
   });
 });
 
@@ -334,77 +597,92 @@ describe('retry logic', () => {
     vi.useRealTimers();
   });
 
-  it('retries on 429 twice then succeeds (default maxRetries=2)', async () => {
-    const { client, mockApi } = createClientWithMock();
+  describe.each(WRITE_METHODS)('$name()', (method) => {
+    it('retries on 429 twice then succeeds (default maxRetries=2)', async () => {
+      const apis = createClientWithMock();
+      const mock = method.mock(apis);
 
-    mockApi.createMemory
-      .mockRejectedValueOnce(makeResponseError(429, '1'))
-      .mockRejectedValueOnce(makeResponseError(429, '1'))
-      .mockResolvedValueOnce(memCreateResponse('mem-1', 'content'));
+      mock
+        .mockRejectedValueOnce(makeResponseError(429, '1'))
+        .mockRejectedValueOnce(makeResponseError(429, '1'))
+        .mockResolvedValueOnce(method.success());
 
-    const promise = client.add('content');
+      // Attach handler before advancing timers to avoid unhandled rejection
+      const resultPromise = method.call(apis.client).then((r) => r);
 
-    // Attach handler before advancing timers to avoid unhandled rejection
-    const resultPromise = promise.then((r) => r);
+      await vi.runAllTimersAsync();
 
-    await vi.runAllTimersAsync();
+      const result = await resultPromise;
+      expect(result).toEqual(method.success());
+      expect(mock).toHaveBeenCalledTimes(3);
+    });
 
-    const result = await resultPromise;
-    expect(result.memories?.[0]?.id).toBe('mem-1');
-    expect(mockApi.createMemory).toHaveBeenCalledTimes(3);
+    it('sends x-app-id on every attempt, including the retried ones', async () => {
+      const apis = createClientWithMock();
+      const mock = method.mock(apis);
+      mock.mockRejectedValueOnce(makeResponseError(429, '1')).mockResolvedValueOnce(method.success());
+
+      const resultPromise = method.call(apis.client).then((r) => r);
+      await vi.runAllTimersAsync();
+      await resultPromise;
+
+      expect(mock.mock.calls.map((call) => call[0].xAppID)).toEqual(['app-123', 'app-123']);
+    });
+
+    it('maxRetries=0 raises SmriteaTooManyRequestsError immediately without retrying', async () => {
+      const apis = createClientWithMock({ maxRetries: 0 });
+      const mock = method.mock(apis);
+      mock.mockRejectedValue(makeResponseError(429, '5'));
+
+      await expect(method.call(apis.client)).rejects.toBeInstanceOf(SmriteaTooManyRequestsError);
+      expect(mock).toHaveBeenCalledTimes(1);
+    });
+
+    it('three 429s with maxRetries=2 exhausts retries and throws', async () => {
+      const apis = createClientWithMock({ maxRetries: 2 });
+      const mock = method.mock(apis);
+
+      mock
+        .mockRejectedValueOnce(makeResponseError(429, '1'))
+        .mockRejectedValueOnce(makeResponseError(429, '1'))
+        .mockRejectedValueOnce(makeResponseError(429, '1'));
+
+      // Attach rejection handler before advancing timers to avoid unhandled rejection
+      const assertion = expect(method.call(apis.client)).rejects.toBeInstanceOf(SmriteaTooManyRequestsError);
+
+      await vi.runAllTimersAsync();
+
+      await assertion;
+      // 1 initial + 2 retries = 3 total calls
+      expect(mock).toHaveBeenCalledTimes(3);
+    });
+
+    it('non-429 error (404) is not retried', async () => {
+      const apis = createClientWithMock();
+      const mock = method.mock(apis);
+      mock.mockRejectedValue(makeResponseError(404));
+
+      await expect(method.call(apis.client)).rejects.toBeInstanceOf(SmriteaNotFoundError);
+      expect(mock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([{ maxRetries: -1 }, { maxRetries: -5 }])(
+      'negative maxRetries=$maxRetries sends one request and maps the 429 without "unreachable"',
+      async ({ maxRetries }) => {
+        const apis = createClientWithMock({ maxRetries });
+        const mock = method.mock(apis);
+        mock.mockRejectedValue(makeResponseError(429, '1'));
+
+        const error: unknown = await method.call(apis.client).then(
+          () => undefined,
+          (err: unknown) => err,
+        );
+
+        expect(mock, `maxRetries=${maxRetries}`).toHaveBeenCalledTimes(1);
+        expect(error, `maxRetries=${maxRetries}`).toBeInstanceOf(SmriteaTooManyRequestsError);
+      },
+    );
   });
-
-  it('maxRetries=0 raises SmriteaTooManyRequestsError immediately without retrying', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
-    mockApi.createMemory.mockRejectedValue(makeResponseError(429, '5'));
-
-    await expect(client.add('content')).rejects.toBeInstanceOf(SmriteaTooManyRequestsError);
-    expect(mockApi.createMemory).toHaveBeenCalledTimes(1);
-  });
-
-  it('three 429s with maxRetries=2 exhausts retries and throws', async () => {
-    const { client, mockApi } = createClientWithMock({ maxRetries: 2 });
-
-    mockApi.createMemory
-      .mockRejectedValueOnce(makeResponseError(429, '1'))
-      .mockRejectedValueOnce(makeResponseError(429, '1'))
-      .mockRejectedValueOnce(makeResponseError(429, '1'));
-
-    const promise = client.add('content');
-
-    // Attach rejection handler before advancing timers to avoid unhandled rejection
-    const assertion = expect(promise).rejects.toBeInstanceOf(SmriteaTooManyRequestsError);
-
-    await vi.runAllTimersAsync();
-
-    await assertion;
-    // 1 initial + 2 retries = 3 total calls
-    expect(mockApi.createMemory).toHaveBeenCalledTimes(3);
-  });
-
-  it('non-429 error (404) is not retried', async () => {
-    const { client, mockApi } = createClientWithMock();
-    mockApi.createMemory.mockRejectedValue(makeResponseError(404));
-
-    await expect(client.add('content')).rejects.toBeInstanceOf(SmriteaNotFoundError);
-    expect(mockApi.createMemory).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([{ maxRetries: -1 }, { maxRetries: -5 }])(
-    'negative maxRetries=$maxRetries sends one request and maps the 429 without "unreachable"',
-    async ({ maxRetries }) => {
-      const { client, mockApi } = createClientWithMock({ maxRetries });
-      mockApi.createMemory.mockRejectedValue(makeResponseError(429, '1'));
-
-      const error: unknown = await client.add('content').then(
-        () => undefined,
-        (err: unknown) => err,
-      );
-
-      expect(mockApi.createMemory, `maxRetries=${maxRetries}`).toHaveBeenCalledTimes(1);
-      expect(error, `maxRetries=${maxRetries}`).toBeInstanceOf(SmriteaTooManyRequestsError);
-    },
-  );
 
   it.each([{ maxRetries: -1 }, { maxRetries: -5 }])(
     'constructor clamps negative maxRetries=$maxRetries to 0',
@@ -454,60 +732,127 @@ describe('retryDelayMs calculation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 1c. scope.sourceType pass-through on search() — FAILING TESTS
+// 4a. Wire level: URL, x-app-id header and JSON body of the two write methods
 // ---------------------------------------------------------------------------
 
-describe('search scope sourceType', () => {
-  const testCases: Array<{
+describe('wire format of the write methods', () => {
+  interface WireCase {
     name: string;
-    scope: { actorId?: string; actorType?: string; conversationId?: string; participantIds?: string[]; sourceType: 'conversation' | 'document' | 'api' };
-    expectedSourceType: 'conversation' | 'document' | 'api';
-  }> = [
+    call: (client: SmriteaClient) => Promise<unknown>;
+    expectedPath: string;
+    expectedBody: Record<string, unknown>;
+    responseBody: Record<string, unknown>;
+  }
+
+  const wireCases: WireCase[] = [
     {
-      name: 'sourceType "api" with actorId only',
-      scope: { actorId: 'alice', actorType: 'user', sourceType: 'api' },
-      expectedSourceType: 'api',
+      name: 'add() posts a document',
+      call: (client) =>
+        client.add('the whole document', {
+          documentIdentifier: 'handbook-v2',
+          metadata: { source: 'wiki' },
+          relativeStanding: { importance: 0.5, decay: { function: 'exponential', ratePerDay: 0.1 } },
+        }),
+      expectedPath: '/api/v1/sdk/documents',
+      expectedBody: {
+        content: 'the whole document',
+        scope: { document_identifier: 'handbook-v2' },
+        metadata: { source: 'wiki' },
+        relative_standing: { importance: 0.5, decay: { function: 'exponential', rate_per_day: 0.1 } },
+      },
+      responseBody: { document: { document_id: 'doc_1', document_identifier: 'handbook-v2' } },
     },
     {
-      name: 'sourceType "conversation" with actorId and actorType',
-      scope: { actorId: 'bot-1', actorType: 'agent', sourceType: 'conversation' },
-      expectedSourceType: 'conversation',
+      name: 'add() without options sends only content',
+      call: (client) => client.add('plain'),
+      expectedPath: '/api/v1/sdk/documents',
+      expectedBody: { content: 'plain' },
+      responseBody: { document: { document_id: 'doc_1' } },
     },
     {
-      name: 'sourceType "document" with actorId only',
-      scope: { actorId: 'system', sourceType: 'document' },
-      expectedSourceType: 'document',
+      name: 'addConversation() posts messages',
+      call: (client) =>
+        client.addConversation(
+          [
+            { actorId: 'alice', actorType: 'user', content: 'Hello', eventOccurredAt: '2026-05-20T18:05:00Z' },
+            { actorId: 'bot-1', actorType: 'agent', content: 'Hi', actorName: 'Helper' },
+          ],
+          { documentIdentifier: 'chat-42', relativeStanding: { decay: { function: 'linear', zeroAfterDays: 30 } } },
+        ),
+      expectedPath: '/api/v1/sdk/memories',
+      expectedBody: {
+        messages: [
+          { actor_id: 'alice', actor_type: 'user', content: 'Hello', event_occurred_at: '2026-05-20T18:05:00Z' },
+          { actor_id: 'bot-1', actor_type: 'agent', content: 'Hi', actor_name: 'Helper' },
+        ],
+        scope: { document_identifier: 'chat-42' },
+        relative_standing: { decay: { function: 'linear', zero_after_days: 30 } },
+      },
+      responseBody: { memories: [{ id: 'mem_1' }] },
     },
     {
-      name: 'sourceType with conversationId',
-      scope: { conversationId: 'conv-1', sourceType: 'conversation' },
-      expectedSourceType: 'conversation',
-    },
-    {
-      name: 'sourceType with participantIds',
-      scope: { participantIds: ['alice', 'bob'], sourceType: 'api' },
-      expectedSourceType: 'api',
-    },
-    {
-      name: 'all scope fields including sourceType',
-      scope: { actorId: 'alice', actorType: 'user', conversationId: 'conv-1', participantIds: ['bob'], sourceType: 'document' },
-      expectedSourceType: 'document',
+      name: 'addConversation() without options sends only messages',
+      call: (client) => client.addConversation([{ actorId: 'alice', actorType: 'user', content: 'Hello' }]),
+      expectedPath: '/api/v1/sdk/memories',
+      expectedBody: { messages: [{ actor_id: 'alice', actor_type: 'user', content: 'Hello' }] },
+      responseBody: { memories: [{ id: 'mem_1' }] },
     },
   ];
 
-  it.each(testCases)(
-    'search() forwards scope.sourceType=$expectedSourceType when $name',
-    async ({ scope, expectedSourceType }) => {
-      const { client, mockApi } = createClientWithMock();
-      mockApi.searchMemories.mockResolvedValue({ memories: [] });
+  it.each(wireCases)('$name', async ({ call, expectedPath, expectedBody, responseBody }) => {
+    const customFetch = vi.fn(
+      async (..._args: Parameters<typeof fetch>) =>
+        new Response(JSON.stringify(responseBody), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const client = new SmriteaClient({
+      apiKey: 'test-key',
+      appId: 'app-123',
+      baseUrl: 'https://api.test.local',
+      fetch: customFetch,
+    });
 
-      await client.search('find stuff', { scope });
+    await call(client);
 
-      expect(mockApi.searchMemories).toHaveBeenCalledOnce();
-      const arg = mockApi.searchMemories.mock.calls[0][0];
-      expect(arg.request.scope?.sourceType).toBe(expectedSourceType);
-    },
-  );
+    expect(customFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = customFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`https://api.test.local${expectedPath}`);
+    expect(init.method).toBe('POST');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-App-ID']).toBe('app-123');
+    expect(headers['X-API-Key']).toBe('test-key');
+    expect(JSON.parse(init.body as string)).toEqual(expectedBody);
+  });
+
+  it('returns the parsed document from add()', async () => {
+    const customFetch = vi.fn(
+      async (..._args: Parameters<typeof fetch>) =>
+        new Response(
+          JSON.stringify({
+            document: {
+              document_id: 'doc_1',
+              document_identifier: 'handbook-v2',
+              kind: 'document',
+              state: 'stored',
+              content_omitted: true,
+              storage_url: 's3://bucket/doc_1',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = new SmriteaClient({ apiKey: 'test-key', appId: 'app-123', fetch: customFetch });
+
+    const result = await client.add('content');
+
+    expect(result.document).toEqual({
+      documentId: 'doc_1',
+      documentIdentifier: 'handbook-v2',
+      kind: 'document',
+      state: 'stored',
+      contentOmitted: true,
+      storageUrl: 's3://bucket/doc_1',
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

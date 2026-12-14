@@ -7,13 +7,13 @@ package ai.smritea.sdk.model;
  *
  * <pre>{@code
  * new SearchOptions()
- *     .withScope(MemoryScope.builder().actorId("alice").actorType("user").build())
+ *     .withScope(SearchScope.builder().sourceType("document").build())
  *     .withLimit(10);
  * }</pre>
  */
 public final class SearchOptions {
   private String speakerActorId;
-  private MemoryScope scope;
+  private SearchScope scope;
   private Integer limit;
   private Integer graphDepth;
   private String fromTime;
@@ -42,12 +42,12 @@ public final class SearchOptions {
   }
 
   /**
-   * Sets the memory scope (actor and conversation context).
+   * Sets the scope filter (document and/or source type).
    *
-   * @param scope the memory scope
+   * @param scope the search scope
    * @return this instance for chaining
    */
-  public SearchOptions withScope(MemoryScope scope) {
+  public SearchOptions withScope(SearchScope scope) {
     this.scope = scope;
     return this;
   }
@@ -127,8 +127,8 @@ public final class SearchOptions {
     return speakerActorId;
   }
 
-  /** Returns the memory scope. */
-  public MemoryScope getScope() {
+  /** Returns the scope filter. */
+  public SearchScope getScope() {
     return scope;
   }
 

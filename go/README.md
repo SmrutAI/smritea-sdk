@@ -19,8 +19,10 @@ generated:
 | [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
 | [Quickstart](#quickstart) | Quickstart |
 | [Constructor](#constructor) | Constructor |
-| [Methods](#methods) | Methods |
+| [Methods](#methods) | `Add`, `AddConversation`, `Search`, `Get`, `Delete`, `GetAll` |
 | [Error handling](#error-handling) | Error handling |
+| [`SearchScope`](#searchscope) | Document and source type filter for `Search` |
+| [`RelativeStanding` and `Decay`](#relative-standing-and-decay) | Importance and temporal decay |
 | [`Memory` type reference](#memory-type-reference) | Memory type reference |
 
 Go SDK for the [smritea](https://smritea.ai) AI memory system.
@@ -73,15 +75,17 @@ func main() {
 
     ctx := context.Background()
 
-    // Store something about a user
-    client.Add(ctx, "Alice is a vegetarian and loves hiking",
-        smritea.NewAddOptions().WithScope(
-            smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")))
+    // Store a conversation
+    client.AddConversation(ctx, []*smritea.Message{
+        smritea.NewMessage("alice", "user", "I am a vegetarian and I love hiking"),
+        smritea.NewMessage("assistant", "agent", "Noted, I will remember that"),
+    }, nil)
+
+    // Or store a document
+    client.Add(ctx, "Alice is a vegetarian and loves hiking", nil)
 
     // Retrieve it later
-    results, _ := client.Search(ctx, "What are Alice's food preferences?",
-        smritea.NewSearchOptions().WithScope(
-            smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")))
+    results, _ := client.Search(ctx, "What are Alice's food preferences?", nil)
     for _, r := range results {
         fmt.Printf("%v  %v\n", r.Score, r.Memory.Content)
     }
@@ -122,7 +126,7 @@ or timeout. The SDK adds no timeout to it and never closes it. `nil` makes the S
 
 ## Methods
 
-### `Add` — Store a memory
+### `Add` — Store a document
 
 ```go
 import (
@@ -133,39 +137,78 @@ import (
     smritea "github.com/SmrutAI/smritea-sdk/go"
 )
 
-func addMemory(ctx context.Context, client *smritea.SmriteaClient) {
-    result, err := client.Add(ctx, "User prefers concise replies",
+func addDocument(ctx context.Context, client *smritea.SmriteaClient) {
+    result, err := client.Add(ctx, "Our refund window is 30 days from delivery.",
         smritea.NewAddOptions().
-            WithScope(smritea.NewMemoryScope().
-                WithActorID("alice").              // explicit actor ID
-                WithActorType("user").             // "user" | "agent" | "system"
-                WithConversationID("conv_123")).   // optional
-            WithMetadata(map[string]any{"source": "chat"}))   // optional
+            WithDocumentIdentifier("refund-policy").                    // optional
+            WithMetadata(map[string]any{"source": "handbook"}).        // optional
+            WithRelativeStanding(smritea.NewRelativeStanding().        // optional
+                WithImportance(0.8).
+                WithDecay(smritea.NewExponentialDecay(0.02))))
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(result.Memories[0].Id) // mem_...
+    fmt.Println(result.Document.GetDocumentId()) // doc_...
 }
 ```
 
+`Add` returns a `*DocumentCreationResult`. Its `Document` field holds `DocumentId`, `DocumentIdentifier`,
+`Kind`, `State`, `ContentOmitted` and `StorageUrl`; read them with the `GetDocumentId()`-style getters.
+
 | `AddOptions` method | Type | Default | Description |
 |---|---|---|---|
-| `content` | `string` | required | Memory text |
-| `WithScope(v)` | `*MemoryScope` | `nil` | Actor and conversation context; see the scope methods below |
+| `content` | `string` | required | Document text |
+| `WithDocumentIdentifier(v)` | `string` | generated | Your own identifier for the document |
 | `WithMetadata(v)` | `map[string]any` | `nil` | Arbitrary key-value map |
-| `WithEventOccurredAt(v)` | `string` | `nil` | Instant when the event in the text happened, for example `2026-05-20T18:05:00Z`. Relative words resolve from it. A fact with no date of its own gets it as `ActiveFrom`. When `nil`, relative words resolve from the server's current time and `ActiveFrom` stays empty for such a fact. See [Time values](#time-values-instant). |
-| `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and temporal decay. See [Relative standing and decay](#relative-standing-and-decay). |
+| `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and temporal decay. See [`RelativeStanding` and `Decay`](#relative-standing-and-decay). |
 
-`NewMemoryScope()` sets the scope fields through chained methods. Every field is optional.
+---
 
-| `MemoryScope` method | Type | Description |
+### `AddConversation` — Store a conversation
+
+```go
+import (
+    "context"
+    "fmt"
+    "log"
+
+    smritea "github.com/SmrutAI/smritea-sdk/go"
+)
+
+func addConversation(ctx context.Context, client *smritea.SmriteaClient) {
+    result, err := client.AddConversation(ctx,
+        []*smritea.Message{
+            smritea.NewMessage("alice", "user", "I moved to Pune last month").
+                WithActorName("Alice").
+                WithEventOccurredAt("2026-05-20T18:05:00Z"), // optional
+            smritea.NewMessage("assistant", "agent", "Noted"),
+        },
+        smritea.NewAddConversationOptions().
+            WithDocumentIdentifier("standup-2026-05-20").               // optional
+            WithMetadata(map[string]any{"channel": "chat"}))            // optional
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(result.Memories[0].GetId()) // mem_...
+}
+```
+
+`messages` must hold at least one message and no `nil` element. Otherwise `AddConversation` returns a
+`*SmriteaBadRequestError` (HTTP 400, `Code` `"INVALID_MESSAGES"`, constant `smritea.ErrCodeInvalidMessages`) and sends
+no request. It returns a `*MemoryCreationResult` with the extracted memories and the extraction counts.
+
+| `Message` field or method | Type | Description |
 |---|---|---|
-| `WithActorID(v)` | `string` | Actor ID. Pair it with `WithActorType`. |
-| `WithActorType(v)` | `string` | `"user"` \| `"agent"` \| `"system"` |
-| `WithActorName(v)` | `string` | Display name |
-| `WithConversationID(v)` | `string` | Conversation context. Cannot be combined with participant IDs. |
-| `WithSourceType(v)` | `string` | `"conversation"` \| `"document"` \| `"api"` |
-| `WithParticipantIDs(v)` | `[]string` | Search only: every listed actor took part. Cannot be combined with a conversation ID. |
+| `NewMessage(actorID, actorType, content)` | `string`, `string`, `string` | Required. `actorType` is `"user"` \| `"agent"` \| `"system"`. |
+| `WithActorName(v)` | `string` | Display name of the speaker |
+| `WithEventOccurredAt(v)` | `string` | Instant when the message happened, for example `2026-05-20T18:05:00Z`. See [Time values](#time-values-instant). |
+
+| `AddConversationOptions` method | Type | Default | Description |
+|---|---|---|---|
+| `messages` | `[]*Message` | required | The conversation, in order |
+| `WithDocumentIdentifier(v)` | `string` | generated | Your own name for the conversation's document |
+| `WithMetadata(v)` | `map[string]any` | `nil` | Arbitrary key-value map |
+| `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and decay configuration; see [`RelativeStanding`](#relative-standing-and-decay) |
 
 ---
 
@@ -183,7 +226,7 @@ import (
 func searchMemories(ctx context.Context, client *smritea.SmriteaClient) {
     results, err := client.Search(ctx, "dietary restrictions",
         smritea.NewSearchOptions().
-            WithScope(smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")).
+            WithScope(smritea.NewSearchScope().WithSourceType("conversation")).
             WithLimit(5))
     if err != nil {
         log.Fatal(err)
@@ -199,7 +242,7 @@ Results are ordered by relevance (descending). Each result exposes `Score` (0.0�
 | `SearchOptions` method | Type | Default | Description |
 |---|---|---|---|
 | `query` | `string` | required | Search text |
-| `WithScope(v)` | `*MemoryScope` | `nil` | Filter by actor, conversation, source type or participants |
+| `WithScope(v)` | `*SearchScope` | `nil` | Filter by document or source type; see [`SearchScope`](#searchscope) |
 | `WithLimit(v)` | `int32` | app default | Max results to return; at most the server's `top_n_max` |
 | `WithGraphDepth(v)` | `int32` | `nil` | Graph traversal depth, 1 to 5 |
 | `WithFromTime(v)` | `string` | `nil` | Start of the Time filter, an Instant. Cannot be combined with `WithValidAt`. |
@@ -272,7 +315,7 @@ import (
 func listMemories(ctx context.Context, client *smritea.SmriteaClient) {
     results, err := client.Search(ctx, "",
         smritea.NewSearchOptions().WithScope(
-            smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")).WithLimit(20))
+            smritea.NewSearchScope().WithSourceType("conversation")).WithLimit(20))
     if err != nil {
         log.Fatal(err)
     }
@@ -298,7 +341,7 @@ import (
 func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
     _, err := client.Search(ctx, "preferences",
         smritea.NewSearchOptions().WithScope(
-            smritea.NewMemoryScope().WithActorID("alice").WithActorType("user")))
+            smritea.NewSearchScope().WithSourceType("conversation")))
     if err != nil {
         var badRequestErr *smritea.SmriteaBadRequestError
         var authErr *smritea.SmriteaUnauthorizedError
@@ -345,7 +388,7 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
 
 | Error type | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters. Includes `INVALID_INSTANT`: a time input is not an Instant (`smritea.ErrCodeInvalidInstant`), and `INVALID_DECAY`: the decay of `Add` is invalid, rejected locally (`smritea.ErrCodeInvalidDecay`) |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. Includes `INVALID_INSTANT`: a time input is not an Instant (`smritea.ErrCodeInvalidInstant`), and `INVALID_DECAY`: the decay of `Add` or `AddConversation` is invalid, rejected locally (`smritea.ErrCodeInvalidDecay`) |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
@@ -395,7 +438,7 @@ func printRequestID(ctx context.Context, client *smritea.SmriteaClient) {
 Every time input, and the `ActiveFrom` and `ActiveTo` outputs, is an **Instant**: an RFC 3339 string in UTC,
 with suffix `Z` and whole seconds, for example `2026-06-01T00:00:00Z`.
 
-- **Inputs:** `AddOptions.EventOccurredAt`, `SearchOptions.FromTime`, `SearchOptions.ToTime` and
+- **Inputs:** `Message.EventOccurredAt` (on `AddConversation`), `SearchOptions.FromTime`, `SearchOptions.ToTime` and
   `SearchOptions.ValidAt`. The SDK sends the string exactly as you pass it. It does not parse or convert it.
 - **Truncation:** a fraction of a second in an input is truncated, not rejected. `2026-06-01T00:00:00.9Z`
   is sent as an Instant with the fraction removed.
@@ -416,8 +459,9 @@ import (
 )
 
 func timeFilters(ctx context.Context, client *smritea.SmriteaClient) {
-    opts := smritea.NewAddOptions().WithEventOccurredAt("2026-06-01T00:00:00Z")
-    if _, err := client.Add(ctx, "Alice started at Acme", opts); err != nil {
+    msg := smritea.NewMessage("alice", "user", "Alice started at Acme").
+        WithEventOccurredAt("2026-06-01T00:00:00Z")
+    if _, err := client.AddConversation(ctx, []*smritea.Message{msg}, nil); err != nil {
         log.Fatal(err)
     }
 
@@ -473,25 +517,21 @@ The request body carries the decay as one object:
 ```
 
 `Importance` is optional. If `Decay` is `nil`, the app decay applies, or the system decay when the app has none.
-An invalid `Decay` is rejected before any request is sent: `Add` returns a `*SmriteaBadRequestError` (HTTP 400)
+An invalid `Decay` is rejected before any request is sent: `Add` and `AddConversation` return a `*SmriteaBadRequestError` (HTTP 400)
 with `Code` `"INVALID_DECAY"` (constant `smritea.ErrCodeInvalidDecay`). Invalid means an unknown `Function`, a
 missing, non-finite or non-positive own parameter, or a parameter that belongs to another function.
 
 ---
 
-## MemoryScope
+## `SearchScope`
 
-`NewMemoryScope()` builds the actor and conversation context passed as `WithScope(...)` to `Add` and `Search`.
-Every field is optional. Each field is set through a chained method.
+`NewSearchScope()` builds the filter passed as `WithScope(...)` to `Search`. Every field is optional and an
+unset field does not filter. Each field is set through a chained method.
 
 | Method | Type | Description |
 |---|---|---|
-| `WithActorID(v)` | `string` | Actor identifier, max 64 characters. Pair it with `WithActorType`. |
-| `WithActorType(v)` | `string` | `"user"` \| `"agent"` \| `"system"` |
-| `WithActorName(v)` | `string` | Display name, max 255 characters. |
-| `WithConversationID(v)` | `string` | Conversation thread, max 64 characters. Cannot be combined with `WithParticipantIDs`. |
+| `WithDocumentID(v)` | `string` | Only memories of this document |
 | `WithSourceType(v)` | `string` | `"conversation"` \| `"document"` \| `"api"` |
-| `WithParticipantIDs(v)` | `[]string` | Finds memories from conversations in which all listed actors took part. Each ID is 1–64 characters. Cannot be combined with `WithConversationID`. Used by `Search`. |
 
 ## `Memory` type reference
 
@@ -500,7 +540,7 @@ Every field is optional. Each field is set through a chained method.
 | `Id` | string | Memory ID (`mem_...`) |
 | `AppId` | string | App this memory belongs to |
 | `Content` | string | Memory text |
-| `Scope` | *MemoryScope | Actor and conversation context. Its methods are listed in the [scope parameters table](#memoryscope). |
+| `Scope` | *MemoryResponseScope | The speaker of the memory (`ActorId`, `ActorType`, `ActorName`), its `DocumentId` and its `SourceType` |
 | `Metadata` | map[string]any | Arbitrary key-value pairs |
 | `RelativeStanding` | *RelativeStandingConfig | Importance and temporal decay. Its `Decay` field is a `*DecayConfig` with `Function` and the one matching parameter. |
 | `ActiveFrom` | *string | Instant when the Validity window starts. `nil` = Timeless start. |

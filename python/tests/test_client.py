@@ -24,7 +24,7 @@ from smritea.exceptions import (
     SmriteaUnprocessableError,
     raise_for_status,
 )
-from smritea.types import MemoryScope
+from smritea.types import Decay, Message, RelativeStanding, SearchScope
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 
 
@@ -36,142 +36,328 @@ def mock_api(mocker):
 
 
 @pytest.fixture
-def client(mock_api):
-    """Create a SmriteaClient with mocked API."""
+def mock_document_api(mocker):
+    """Mock SDKDocumentApi for testing."""
+    mock_cls = mocker.patch('smritea.client.SDKDocumentApi')
+    return mock_cls.return_value
+
+
+@pytest.fixture
+def client(mock_api, mock_document_api):
+    """Create a SmriteaClient with mocked APIs."""
     return SmriteaClient(api_key='test-key', app_id='app-123')
 
 
+_MESSAGE = Message(actor_id='alice', actor_type='user', content='I love hiking')
+_MESSAGE_WIRE = {'actor_id': 'alice', 'actor_type': 'user', 'content': 'I love hiking'}
+
+# The two methods that create content: each one calls a different generated API method.
+_CREATE_CALLS = {
+    'add': lambda c: c.add('content'),
+    'add_conversation': lambda c: c.add_conversation([_MESSAGE]),
+}
+_CREATE_OPERATIONS = [pytest.param(name, id=name) for name in _CREATE_CALLS]
+
+
+@pytest.fixture
+def create_api_methods(mock_api, mock_document_api):
+    """Map each create operation name to the mocked generated API method it must call."""
+    return {
+        'add': mock_document_api.sdk_create_document,
+        'add_conversation': mock_api.create_memory,
+    }
+
+
 # ==============================================================================
-# Test 1: actor scope for add()
+# Test 1: add() — documents
 # ==============================================================================
 
 
-class TestAddActorScope:
-    """Test actor_id/actor_type scope parameters for client.add()."""
-
-    def test_add_with_actor_id_and_type_user(self, client, mock_api):
-        """When actor_id='alice' and actor_type='user' are passed, scope is built correctly."""
-        mock_memory = MagicMock()
-        mock_api.create_memory.return_value = mock_memory
-
-        result = client.add('test content', scope=MemoryScope(actor_id='alice', actor_type='user'))
-
-        assert result is mock_memory
-        mock_api.create_memory.assert_called_once()
-        call_args = mock_api.create_memory.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'alice'
-        assert call_args.scope.actor_type == 'user'
-        assert call_args.content == 'test content'
-        assert mock_api.create_memory.call_args.kwargs['x_app_id'] == 'app-123'
-
-    def test_add_with_explicit_actor_id_and_type(self, client, mock_api):
-        """When actor_id and actor_type are passed, they pass through unchanged."""
-        mock_memory = MagicMock()
-        mock_api.create_memory.return_value = mock_memory
-
-        result = client.add(
-            'test content',
-            scope=MemoryScope(actor_id='bot-1', actor_type='agent'),
-        )
-
-        assert result is mock_memory
-        call_args = mock_api.create_memory.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'bot-1'
-        assert call_args.scope.actor_type == 'agent'
-
-    def test_add_with_all_parameters(self, client, mock_api):
-        """Test add() with all optional parameters."""
-        mock_memory = MagicMock()
-        mock_api.create_memory.return_value = mock_memory
-
-        result = client.add(
-            'test content',
-            scope=MemoryScope(
-                actor_id='alice',
-                actor_type='user',
-                actor_name='Alice Smith',
-                conversation_id='conv-123',
-            ),
-            metadata={'key': 'value'},
-        )
-
-        assert result is mock_memory
-        call_args = mock_api.create_memory.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'alice'
-        assert call_args.scope.actor_type == 'user'
-        assert call_args.scope.actor_name == 'Alice Smith'
-        assert call_args.metadata == {'key': 'value'}
-        assert call_args.scope.conversation_id == 'conv-123'
+class TestAdd:
+    """Test client.add(): POST /documents through the generated document API."""
 
     @pytest.mark.parametrize(
-        ('name', 'scope_kwargs', 'want_source_type'),
+        ('name', 'kwargs', 'want_request'),
         [
-            ('source_type only', {'source_type': 'conversation'}, 'conversation'),
+            ('content only', {}, {'content': 'doc text'}),
             (
-                'source_type with actor',
-                {'actor_id': 'alice', 'actor_type': 'user', 'source_type': 'document'},
-                'document',
+                'with document identifier',
+                {'document_identifier': 'doc-1'},
+                {'content': 'doc text', 'scope': {'document_identifier': 'doc-1'}},
             ),
-            ('source_type explicit api', {'source_type': 'api'}, 'api'),
             (
-                'source_type omitted stays None',
-                {'actor_id': 'alice', 'actor_type': 'user'},
-                None,
+                'with metadata',
+                {'metadata': {'key': 'value', 'level': 4, 'ratio': 0.5}},
+                {'content': 'doc text', 'metadata': {'key': 'value', 'level': 4, 'ratio': 0.5}},
+            ),
+            (
+                'importance only',
+                {'relative_standing': RelativeStanding(importance=0.5)},
+                {'content': 'doc text', 'relative_standing': {'importance': 0.5}},
+            ),
+            (
+                'exponential decay',
+                {
+                    'relative_standing': RelativeStanding(
+                        importance=0.7, decay=Decay(function='exponential', rate_per_day=0.1)
+                    )
+                },
+                {
+                    'content': 'doc text',
+                    'relative_standing': {
+                        'importance': 0.7,
+                        'decay': {'function': 'exponential', 'rate_per_day': 0.1},
+                    },
+                },
+            ),
+            (
+                'linear decay',
+                {
+                    'relative_standing': RelativeStanding(
+                        decay=Decay(function='linear', zero_after_days=30)
+                    )
+                },
+                {
+                    'content': 'doc text',
+                    'relative_standing': {'decay': {'function': 'linear', 'zero_after_days': 30}},
+                },
+            ),
+            (
+                'gaussian decay',
+                {
+                    'relative_standing': RelativeStanding(
+                        decay=Decay(function='gaussian', scale_days=14.5)
+                    )
+                },
+                {
+                    'content': 'doc text',
+                    'relative_standing': {'decay': {'function': 'gaussian', 'scale_days': 14.5}},
+                },
+            ),
+            (
+                'decay none',
+                {'relative_standing': RelativeStanding(decay=Decay(function='none'))},
+                {'content': 'doc text', 'relative_standing': {'decay': {'function': 'none'}}},
+            ),
+            (
+                'everything',
+                {
+                    'document_identifier': 'doc-2',
+                    'metadata': {'source': 'wiki'},
+                    'relative_standing': RelativeStanding(
+                        importance=1,
+                        decay=Decay(function='exponential', rate_per_day=2),
+                    ),
+                },
+                {
+                    'content': 'doc text',
+                    'scope': {'document_identifier': 'doc-2'},
+                    'metadata': {'source': 'wiki'},
+                    'relative_standing': {
+                        'importance': 1,
+                        'decay': {'function': 'exponential', 'rate_per_day': 2},
+                    },
+                },
             ),
         ],
     )
-    def test_add_forwards_source_type(
-        self, client, mock_api, name, scope_kwargs, want_source_type
+    def test_add_builds_document_request(
+        self, client, mock_api, mock_document_api, name, kwargs, want_request
     ):
-        """add() forwards scope.source_type onto the autogen scope (mirrors search())."""
-        mock_memory = MagicMock()
-        mock_api.create_memory.return_value = mock_memory
+        """add() sends one document request with only the fields that were set."""
+        result_sentinel = MagicMock()
+        mock_document_api.sdk_create_document.return_value = result_sentinel
 
-        client.add('test content', scope=MemoryScope(**scope_kwargs))
+        result = client.add('doc text', **kwargs)
 
-        call_args = mock_api.create_memory.call_args.kwargs['request']
-        assert call_args.scope.source_type == want_source_type, (
-            f'{name}: source_type = {call_args.scope.source_type!r}, want {want_source_type!r}'
-        )
+        assert result is result_sentinel, name
+        mock_document_api.sdk_create_document.assert_called_once()
+        call = mock_document_api.sdk_create_document.call_args.kwargs
+        assert call['x_app_id'] == 'app-123', name
+        assert call['request'].to_dict() == want_request, name
+        mock_api.create_memory.assert_not_called()
+
+    def test_add_rejects_non_dict_metadata_before_any_call(self, client, mock_document_api):
+        """add() raises SmriteaBadRequestError for non-dict metadata and sends nothing."""
+        with pytest.raises(SmriteaBadRequestError) as exc_info:
+            client.add('content', metadata='not a dict')  # type: ignore[arg-type]
+
+        assert exc_info.value.http_status == 400
+        mock_document_api.sdk_create_document.assert_not_called()
 
 
 # ==============================================================================
-# Test 2: actor scope for search()
+# Test 1b: add_conversation() — conversations
 # ==============================================================================
 
 
-class TestSearchActorScope:
-    """Test actor_id/actor_type scope parameters for client.search()."""
+class TestAddConversation:
+    """Test client.add_conversation(): POST /memories through the generated memory API."""
 
-    def test_search_with_actor_id_and_type_user(self, client, mock_api):
-        """When actor_id='alice' and actor_type='user' are passed, scope is built correctly."""
+    @pytest.mark.parametrize(
+        ('name', 'messages', 'kwargs', 'want_request'),
+        [
+            ('one message', [_MESSAGE], {}, {'messages': [_MESSAGE_WIRE]}),
+            (
+                'several messages keep their order',
+                [
+                    Message(actor_id='alice', actor_type='user', content='Any plans?'),
+                    Message(actor_id='bot-1', actor_type='agent', content='Hiking on Sunday'),
+                    Message(actor_id='sys', actor_type='system', content='Session ended'),
+                ],
+                {},
+                {
+                    'messages': [
+                        {'actor_id': 'alice', 'actor_type': 'user', 'content': 'Any plans?'},
+                        {
+                            'actor_id': 'bot-1',
+                            'actor_type': 'agent',
+                            'content': 'Hiking on Sunday',
+                        },
+                        {'actor_id': 'sys', 'actor_type': 'system', 'content': 'Session ended'},
+                    ]
+                },
+            ),
+            (
+                'actor_name and event_occurred_at pass through',
+                [
+                    Message(
+                        actor_id='alice',
+                        actor_type='user',
+                        content='We met yesterday',
+                        actor_name='Alice Smith',
+                        event_occurred_at='2026-05-20T18:05:00Z',
+                    )
+                ],
+                {},
+                {
+                    'messages': [
+                        {
+                            'actor_id': 'alice',
+                            'actor_type': 'user',
+                            'content': 'We met yesterday',
+                            'actor_name': 'Alice Smith',
+                            'event_occurred_at': '2026-05-20T18:05:00Z',
+                        }
+                    ]
+                },
+            ),
+            (
+                'with document identifier',
+                [_MESSAGE],
+                {'document_identifier': 'conv-doc-1'},
+                {
+                    'messages': [_MESSAGE_WIRE],
+                    'scope': {'document_identifier': 'conv-doc-1'},
+                },
+            ),
+            (
+                'with metadata',
+                [_MESSAGE],
+                {'metadata': {'channel': 'chat'}},
+                {'messages': [_MESSAGE_WIRE], 'metadata': {'channel': 'chat'}},
+            ),
+            (
+                'relative standing with linear decay',
+                [_MESSAGE],
+                {
+                    'relative_standing': RelativeStanding(
+                        importance=0.2, decay=Decay(function='linear', zero_after_days=10)
+                    )
+                },
+                {
+                    'messages': [_MESSAGE_WIRE],
+                    'relative_standing': {
+                        'importance': 0.2,
+                        'decay': {'function': 'linear', 'zero_after_days': 10},
+                    },
+                },
+            ),
+        ],
+    )
+    def test_add_conversation_builds_memory_request(
+        self, client, mock_api, mock_document_api, name, messages, kwargs, want_request
+    ):
+        """add_conversation() sends one memory request with only the fields that were set."""
+        result_sentinel = MagicMock()
+        mock_api.create_memory.return_value = result_sentinel
+
+        result = client.add_conversation(messages, **kwargs)
+
+        assert result is result_sentinel, name
+        mock_api.create_memory.assert_called_once()
+        call = mock_api.create_memory.call_args.kwargs
+        assert call['x_app_id'] == 'app-123', name
+        assert call['request'].to_dict() == want_request, name
+        mock_document_api.sdk_create_document.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ('name', 'messages', 'metadata'),
+        [
+            ('empty list', [], None),
+            ('non-dict metadata', [_MESSAGE], 'not a dict'),
+        ],
+    )
+    def test_add_conversation_rejects_bad_input_before_any_call(
+        self, client, mock_api, name, messages, metadata
+    ):
+        """Bad input raises SmriteaBadRequestError (400) and no request is sent."""
+        with pytest.raises(SmriteaBadRequestError) as exc_info:
+            client.add_conversation(messages, metadata=metadata)
+
+        assert exc_info.value.http_status == 400, name
+        mock_api.create_memory.assert_not_called()
+
+
+# ==============================================================================
+# Test 2: scope for search()
+# ==============================================================================
+
+
+class TestSearchScope:
+    """Test the SearchScope parameter of client.search()."""
+
+    @pytest.mark.parametrize(
+        ('name', 'scope', 'want_scope'),
+        [
+            ('no scope', None, None),
+            ('document_id only', SearchScope(document_id='doc_1'), {'document_id': 'doc_1'}),
+            (
+                'source_type conversation',
+                SearchScope(source_type='conversation'),
+                {'source_type': 'conversation'},
+            ),
+            (
+                'source_type document',
+                SearchScope(source_type='document'),
+                {'source_type': 'document'},
+            ),
+            ('source_type api', SearchScope(source_type='api'), {'source_type': 'api'}),
+            (
+                'document_id and source_type',
+                SearchScope(document_id='doc_1', source_type='document'),
+                {'document_id': 'doc_1', 'source_type': 'document'},
+            ),
+            ('empty scope sends an empty object', SearchScope(), {}),
+        ],
+    )
+    def test_search_forwards_scope(self, client, mock_api, name, scope, want_scope):
+        """search() maps SearchScope onto the generated filter scope; unset fields are omitted."""
         mock_response = MagicMock()
         mock_response.memories = []
         mock_api.search_memories.return_value = mock_response
 
-        result = client.search('query', scope=MemoryScope(actor_id='alice', actor_type='user'))
+        client.search('query', scope=scope)
 
-        assert result == []
         mock_api.search_memories.assert_called_once()
-        call_args = mock_api.search_memories.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'alice'
-        assert call_args.scope.actor_type == 'user'
-        assert call_args.query == 'query'
-
-    def test_search_with_explicit_actor_id_and_type(self, client, mock_api):
-        """When actor_id and actor_type are passed, they pass through unchanged."""
-        mock_response = MagicMock()
-        mock_response.memories = []
-        mock_api.search_memories.return_value = mock_response
-
-        result = client.search(
-            'query',
-            scope=MemoryScope(actor_id='bot-1', actor_type='agent'),
-        )
-
-        call_args = mock_api.search_memories.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'bot-1'
-        assert call_args.scope.actor_type == 'agent'
+        call = mock_api.search_memories.call_args.kwargs
+        assert call['x_app_id'] == 'app-123', name
+        request = call['request']
+        assert request.query == 'query', name
+        if want_scope is None:
+            assert request.scope is None, name
+        else:
+            assert request.scope.to_dict() == want_scope, name
 
     def test_search_with_all_parameters(self, client, mock_api):
         """Test search() with all optional parameters."""
@@ -179,74 +365,17 @@ class TestSearchActorScope:
         mock_response.memories = []
         mock_api.search_memories.return_value = mock_response
 
-        result = client.search(
+        client.search(
             'query',
-            scope=MemoryScope(
-                actor_id='alice',
-                actor_type='user',
-                conversation_id='conv-123',
-            ),
+            scope=SearchScope(document_id='doc_1'),
             limit=10,
             graph_depth=2,
         )
 
         call_args = mock_api.search_memories.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'alice'
-        assert call_args.scope.actor_type == 'user'
+        assert call_args.scope.document_id == 'doc_1'
         assert call_args.limit == 10
         assert call_args.graph_depth == 2
-        assert call_args.scope.conversation_id == 'conv-123'
-
-    @pytest.mark.parametrize(
-        ('name', 'scope_kwargs', 'want_source_type'),
-        [
-            ('source_type only', {'source_type': 'conversation'}, 'conversation'),
-            (
-                'source_type with actor',
-                {'actor_id': 'alice', 'actor_type': 'user', 'source_type': 'document'},
-                'document',
-            ),
-            (
-                'source_type with conversation',
-                {'conversation_id': 'conv-123', 'source_type': 'api'},
-                'api',
-            ),
-            (
-                'source_type with participants',
-                {'participant_ids': ['a-1', 'b-2'], 'source_type': 'conversation'},
-                'conversation',
-            ),
-            (
-                'source_type with actor_name',
-                {
-                    'actor_id': 'alice',
-                    'actor_type': 'user',
-                    'actor_name': 'Alice Smith',
-                    'source_type': 'document',
-                },
-                'document',
-            ),
-            (
-                'source_type omitted stays None',
-                {'actor_id': 'alice', 'actor_type': 'user'},
-                None,
-            ),
-        ],
-    )
-    def test_search_forwards_scope_source_type(
-        self, client, mock_api, name, scope_kwargs, want_source_type
-    ):
-        """search() forwards scope.source_type onto the autogen request scope."""
-        mock_response = MagicMock()
-        mock_response.memories = []
-        mock_api.search_memories.return_value = mock_response
-
-        client.search('query', scope=MemoryScope(**scope_kwargs))
-
-        call_args = mock_api.search_memories.call_args.kwargs['request']
-        assert call_args.scope.source_type == want_source_type, (
-            f'{name}: source_type = {call_args.scope.source_type!r}, want {want_source_type!r}'
-        )
 
     def test_search_with_temporal_filters(self, client, mock_api):
         """Test search() with temporal filter parameters."""
@@ -254,17 +383,16 @@ class TestSearchActorScope:
         mock_response.memories = []
         mock_api.search_memories.return_value = mock_response
 
-        result = client.search(
+        client.search(
             'query',
-            scope=MemoryScope(actor_id='alice', actor_type='user'),
+            scope=SearchScope(source_type='conversation'),
             from_time='2024-01-01T00:00:00Z',
             to_time='2024-12-31T23:59:59Z',
             valid_at='2024-06-15T12:00:00Z',
         )
 
         call_args = mock_api.search_memories.call_args.kwargs['request']
-        assert call_args.scope.actor_id == 'alice'
-        assert call_args.scope.actor_type == 'user'
+        assert call_args.scope.source_type == 'conversation'
         assert call_args.from_time == '2024-01-01T00:00:00Z'
         assert call_args.to_time == '2024-12-31T23:59:59Z'
         assert call_args.valid_at == '2024-06-15T12:00:00Z'
@@ -281,8 +409,7 @@ class TestSearchActorScope:
         mock_api.search_memories.assert_called_once()
         call_args = mock_api.search_memories.call_args.kwargs['request']
         assert call_args.speaker_actor_id == 'agent-ravi'
-        # scope untouched by speaker identity
-        assert call_args.scope is None or getattr(call_args.scope, 'actor_id', None) != 'agent-ravi'
+        assert call_args.scope is None
 
     def test_search_without_speaker_actor_id(self, client, mock_api):
         """Test speaker_actor_id defaults to None (omitted)."""
@@ -297,64 +424,74 @@ class TestSearchActorScope:
         assert call_args.speaker_actor_id is None
 
 
+class TestPublicSurface:
+    """Test the names the package exports."""
+
+    @pytest.mark.parametrize(
+        ('name', 'want_exported'),
+        [
+            ('Message', True),
+            ('SearchScope', True),
+            ('Decay', True),
+            ('RelativeStanding', True),
+            ('DocumentCreationResult', True),
+            ('MemoryCreationResult', True),
+            ('MemoryScope', False),
+        ],
+    )
+    def test_exported_names(self, name, want_exported):
+        """The new types are exported and the removed MemoryScope is gone."""
+        assert hasattr(smritea, name) is want_exported, name
+        assert (name in smritea.__all__) is want_exported, name
+
+
 # ==============================================================================
 # Test 3: Error mapping from ApiException
 # ==============================================================================
 
 
 class TestErrorMapping:
-    """Test mapping of HTTP status codes to typed exceptions."""
+    """Test mapping of HTTP status codes to typed exceptions, through both create methods."""
 
-    def test_400_validation_error(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_400_validation_error(self, client, create_api_methods, op):
         """HTTP 400 raises SmriteaBadRequestError."""
         exc = ApiException(status=400)
         exc.body = '{"code": "VALIDATION_ERROR", "message": "validation failed"}'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         with pytest.raises(SmriteaBadRequestError) as exc_info:
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         assert exc_info.value.http_status == 400
         assert exc_info.value.message == 'validation failed'
         assert exc_info.value.code == 'VALIDATION_ERROR'
         assert exc_info.value.retryable is False
 
-    def test_401_auth_error(self, client, mock_api):
-        """HTTP 401 raises SmriteaUnauthorizedError."""
-        exc = ApiException(status=401)
-        exc.body = 'unauthorized'
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    @pytest.mark.parametrize(
+        ('status', 'want_cls'),
+        [
+            (401, SmriteaUnauthorizedError),
+            (402, SmriteaPaymentRequiredError),
+            (403, SmriteaForbiddenError),
+            (409, SmriteaConflictError),
+            (422, SmriteaUnprocessableError),
+        ],
+    )
+    def test_status_maps_to_typed_error(self, client, create_api_methods, op, status, want_cls):
+        """Each HTTP status maps to its typed SmriteaError subclass."""
+        exc = ApiException(status=status)
+        exc.body = 'error body'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
-        with pytest.raises(SmriteaUnauthorizedError) as exc_info:
-            client.add('content')
+        with pytest.raises(want_cls) as exc_info:
+            _CREATE_CALLS[op](client)
 
-        assert exc_info.value.http_status == 401
-
-    def test_402_quota_error(self, client, mock_api):
-        """HTTP 402 raises SmriteaPaymentRequiredError."""
-        exc = ApiException(status=402)
-        exc.body = 'quota exceeded'
-        exc.headers = {}
-        mock_api.create_memory.side_effect = exc
-
-        with pytest.raises(SmriteaPaymentRequiredError) as exc_info:
-            client.add('content')
-
-        assert exc_info.value.http_status == 402
-
-    def test_403_forbidden_error(self, client, mock_api):
-        """HTTP 403 raises SmriteaForbiddenError."""
-        exc = ApiException(status=403)
-        exc.body = 'forbidden'
-        exc.headers = {}
-        mock_api.create_memory.side_effect = exc
-
-        with pytest.raises(SmriteaForbiddenError) as exc_info:
-            client.add('content')
-
-        assert exc_info.value.http_status == 403
+        assert type(exc_info.value) is want_cls, f'{op} {status}'
+        assert exc_info.value.http_status == status
 
     def test_404_not_found_error(self, client, mock_api):
         """HTTP 404 raises SmriteaNotFoundError."""
@@ -368,92 +505,73 @@ class TestErrorMapping:
 
         assert exc_info.value.http_status == 404
 
-    def test_409_conflict_error(self, client, mock_api):
-        """HTTP 409 raises SmriteaConflictError."""
-        exc = ApiException(status=409)
-        exc.body = 'conflict'
-        exc.headers = {}
-        mock_api.create_memory.side_effect = exc
-
-        with pytest.raises(SmriteaConflictError) as exc_info:
-            client.add('content')
-
-        assert exc_info.value.http_status == 409
-
-    def test_422_unprocessable_error(self, client, mock_api):
-        """HTTP 422 raises SmriteaUnprocessableError."""
-        exc = ApiException(status=422)
-        exc.body = 'unprocessable'
-        exc.headers = {}
-        mock_api.create_memory.side_effect = exc
-
-        with pytest.raises(SmriteaUnprocessableError) as exc_info:
-            client.add('content')
-
-        assert exc_info.value.http_status == 422
-
-    def test_429_rate_limit_error(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_429_rate_limit_error(self, client, create_api_methods, op):
         """HTTP 429 raises SmriteaTooManyRequestsError without retries (max_retries=0)."""
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         client._max_retries = 0
         with pytest.raises(SmriteaTooManyRequestsError) as exc_info:
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         assert exc_info.value.http_status == 429
         assert exc_info.value.retry_after is None
         assert exc_info.value.retryable is True
 
-    def test_429_with_retry_after_header(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_429_with_retry_after_header(self, client, create_api_methods, op):
         """HTTP 429 with Retry-After header populates retry_after field."""
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {'Retry-After': '10'}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         client._max_retries = 0
         with pytest.raises(SmriteaTooManyRequestsError) as exc_info:
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         assert exc_info.value.retry_after == 10
 
-    def test_500_generic_error(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_500_generic_error(self, client, create_api_methods, op):
         """HTTP 500 raises SmriteaError (base class)."""
         exc = ApiException(status=500)
         exc.body = 'internal server error'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         client._max_retries = 0
         with pytest.raises(SmriteaError) as exc_info:
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         assert exc_info.value.http_status == 500
-        assert not isinstance(exc_info.value, SmriteaBadRequestError)
+        assert type(exc_info.value) is SmriteaError
 
-    def test_error_retryable_flag_from_body(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_error_retryable_flag_from_body(self, client, create_api_methods, op):
         """retryable flag from response body is propagated onto the typed exception."""
         exc = ApiException(status=500)
         exc.body = '{"code": "INTERNAL_ERROR", "message": "internal error", "retryable": true}'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         client._max_retries = 0
         with pytest.raises(SmriteaError) as exc_info:
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         assert exc_info.value.retryable is True
 
-    def test_non_api_exception_wrapped(self, client, mock_api):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_non_api_exception_wrapped(self, client, create_api_methods, op):
         """Non-ApiException errors are wrapped as SmriteaError."""
-        mock_api.create_memory.side_effect = RuntimeError('network error')
+        create_api_methods[op].side_effect = RuntimeError('network error')
 
         client._max_retries = 0
         with pytest.raises(SmriteaError) as exc_info:
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         assert 'network error' in exc_info.value.message
 
@@ -464,54 +582,75 @@ class TestErrorMapping:
 
 
 class TestRetryLogic:
-    """Test automatic retry on HTTP 429."""
+    """Test automatic retry on HTTP 429, through both create methods."""
 
-    def test_429_twice_then_success(self, client, mock_api, mocker):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_429_twice_then_success(self, client, create_api_methods, mocker, op):
         """After two 429s, third attempt succeeds. Sleeps twice."""
         sleep_mock = mocker.patch('smritea.client.time.sleep')
-        mock_memory = MagicMock()
+        mock_result = MagicMock()
 
         # First two calls return 429, third succeeds
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {}
-        mock_api.create_memory.side_effect = [exc, exc, mock_memory]
+        create_api_methods[op].side_effect = [exc, exc, mock_result]
 
-        result = client.add('content')
+        result = _CREATE_CALLS[op](client)
 
-        assert result is mock_memory
-        assert mock_api.create_memory.call_count == 3
+        assert result is mock_result
+        assert create_api_methods[op].call_count == 3
         assert sleep_mock.call_count == 2
 
-    def test_max_retries_zero(self, client, mock_api, mocker):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_429_then_success_sends_app_id_on_every_attempt(
+        self, client, create_api_methods, mocker, op
+    ):
+        """Each retried attempt carries the same X-App-ID value and the same request."""
+        mocker.patch('smritea.client.time.sleep')
+        exc = ApiException(status=429)
+        exc.body = 'rate limited'
+        exc.headers = {}
+        create_api_methods[op].side_effect = [exc, MagicMock()]
+
+        _CREATE_CALLS[op](client)
+
+        calls = create_api_methods[op].call_args_list
+        assert len(calls) == 2
+        assert [c.kwargs['x_app_id'] for c in calls] == ['app-123', 'app-123']
+        assert calls[0].kwargs['request'] is calls[1].kwargs['request']
+
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_max_retries_zero(self, client, create_api_methods, mocker, op):
         """With max_retries=0, no retries on 429. Raises immediately."""
         sleep_mock = mocker.patch('smritea.client.time.sleep')
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         client._max_retries = 0
         with pytest.raises(SmriteaTooManyRequestsError):
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
-        assert mock_api.create_memory.call_count == 1
+        assert create_api_methods[op].call_count == 1
         assert sleep_mock.call_count == 0
 
-    def test_retries_exhausted(self, client, mock_api, mocker):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_retries_exhausted(self, client, create_api_methods, mocker, op):
         """After max_retries exhausted, final exception is raised."""
         sleep_mock = mocker.patch('smritea.client.time.sleep')
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        create_api_methods[op].side_effect = exc
 
         client._max_retries = 2
         with pytest.raises(SmriteaTooManyRequestsError):
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
         # max_retries=2 means: attempt 0, attempt 1, attempt 2 (all fail)
-        assert mock_api.create_memory.call_count == 3
+        assert create_api_methods[op].call_count == 3
         assert sleep_mock.call_count == 2
 
     def test_non_429_not_retried(self, client, mock_api, mocker):
@@ -529,6 +668,7 @@ class TestRetryLogic:
         assert mock_api.get_memory.call_count == 1
         assert sleep_mock.call_count == 0
 
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
     @pytest.mark.parametrize(
         ('name', 'max_retries'),
         [
@@ -537,25 +677,25 @@ class TestRetryLogic:
         ],
     )
     def test_negative_max_retries_makes_one_attempt(
-        self, mock_api, mocker, name, max_retries
+        self, mock_api, mock_document_api, mocker, op, name, max_retries
     ):
         """A negative max_retries is treated as 0: one request, mapped 429 error, no sleep."""
         sleep_mock = mocker.patch('smritea.client.time.sleep')
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {}
-        mock_api.create_memory.side_effect = exc
+        method = {
+            'add': mock_document_api.sdk_create_document,
+            'add_conversation': mock_api.create_memory,
+        }[op]
+        method.side_effect = exc
         client = SmriteaClient(api_key='test-key', app_id='app-123', max_retries=max_retries)
 
         with pytest.raises(SmriteaTooManyRequestsError):
-            client.add('content')
+            _CREATE_CALLS[op](client)
 
-        assert mock_api.create_memory.call_count == 1, (
-            f'{name}: expected exactly 1 request, got {mock_api.create_memory.call_count}'
-        )
-        assert sleep_mock.call_count == 0, (
-            f'{name}: expected no sleep, got {sleep_mock.call_count} calls'
-        )
+        assert method.call_count == 1, f'{op} {name}: expected exactly 1 request'
+        assert sleep_mock.call_count == 0, f'{op} {name}: expected no sleep'
 
 
 # ==============================================================================
@@ -668,7 +808,8 @@ class TestGetAll:
 class TestRetryWithActualSleep:
     """Test retry with mocked time.sleep to verify sleep calls."""
 
-    def test_retry_sleeps_with_exponential_backoff(self, client, mock_api, mocker):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_retry_sleeps_with_exponential_backoff(self, client, create_api_methods, mocker, op):
         """Verify that sleep is called with approximately correct exponential values."""
         sleep_calls = []
 
@@ -676,23 +817,24 @@ class TestRetryWithActualSleep:
             sleep_calls.append(duration)
 
         mocker.patch('smritea.client.time.sleep', side_effect=capture_sleep)
-        mock_memory = MagicMock()
+        mock_result = MagicMock()
         exc = ApiException(status=429)
         exc.body = 'rate limited'
         exc.headers = {}
 
-        mock_api.create_memory.side_effect = [exc, exc, mock_memory]
+        create_api_methods[op].side_effect = [exc, exc, mock_result]
 
-        result = client.add('content')
+        result = _CREATE_CALLS[op](client)
 
-        assert result is mock_memory
+        assert result is mock_result
         assert len(sleep_calls) == 2
         # First sleep: base = 1.0, jitter range [0.75, 1.25]
         assert 0.75 <= sleep_calls[0] <= 1.25
         # Second sleep: base = 2.0, jitter range [1.5, 2.5]
         assert 1.5 <= sleep_calls[1] <= 2.5
 
-    def test_retry_respects_retry_after_header(self, client, mock_api, mocker):
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    def test_retry_respects_retry_after_header(self, client, create_api_methods, mocker, op):
         """Verify that Retry-After header is respected (90% of value, capped at 30)."""
         sleep_calls = []
 
@@ -700,7 +842,7 @@ class TestRetryWithActualSleep:
             sleep_calls.append(duration)
 
         mocker.patch('smritea.client.time.sleep', side_effect=capture_sleep)
-        mock_memory = MagicMock()
+        mock_result = MagicMock()
 
         exc1 = ApiException(status=429)
         exc1.body = 'rate limited'
@@ -710,11 +852,11 @@ class TestRetryWithActualSleep:
         exc2.body = 'rate limited'
         exc2.headers = {'Retry-After': '5'}
 
-        mock_api.create_memory.side_effect = [exc1, exc2, mock_memory]
+        create_api_methods[op].side_effect = [exc1, exc2, mock_result]
 
-        result = client.add('content')
+        result = _CREATE_CALLS[op](client)
 
-        assert result is mock_memory
+        assert result is mock_result
         assert len(sleep_calls) == 2
         # 10 * 0.9 = 9.0
         assert sleep_calls[0] == 9.0
@@ -798,14 +940,14 @@ class TestSearchResponseHandling:
 class TestClientInitialization:
     """Test SmriteaClient initialization."""
 
-    def test_default_initialization(self, mock_api):
+    def test_default_initialization(self, mock_api, mock_document_api):
         """Client initializes with default base_url and max_retries."""
         client = SmriteaClient(api_key='test-key', app_id='app-123')
 
         assert client._app_id == 'app-123'
         assert client._max_retries == 2
 
-    def test_custom_base_url(self, mock_api):
+    def test_custom_base_url(self, mock_api, mock_document_api):
         """Client accepts custom base_url."""
         client = SmriteaClient(
             api_key='test-key',
@@ -815,7 +957,7 @@ class TestClientInitialization:
 
         assert client._api_client.configuration.host == 'https://custom.api.com'
 
-    def test_custom_max_retries(self, mock_api):
+    def test_custom_max_retries(self, mock_api, mock_document_api):
         """Client accepts custom max_retries."""
         client = SmriteaClient(
             api_key='test-key',
@@ -825,7 +967,7 @@ class TestClientInitialization:
 
         assert client._max_retries == 5
 
-    def test_zero_max_retries(self, mock_api):
+    def test_zero_max_retries(self, mock_api, mock_document_api):
         """Client accepts max_retries=0 to disable retries."""
         client = SmriteaClient(
             api_key='test-key',
@@ -844,7 +986,9 @@ class TestClientInitialization:
             ('positive is kept', 3, 3),
         ],
     )
-    def test_max_retries_clamped_at_zero(self, mock_api, name, max_retries, expected):
+    def test_max_retries_clamped_at_zero(
+        self, mock_api, mock_document_api, name, max_retries, expected
+    ):
         """Constructor clamps a negative max_retries to 0 and keeps other values."""
         client = SmriteaClient(
             api_key='test-key',

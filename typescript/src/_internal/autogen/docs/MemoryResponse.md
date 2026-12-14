@@ -14,7 +14,7 @@ Name | Type
 `id` | string
 `metadata` | object
 `relativeStanding` | [RelativeStandingConfig](RelativeStandingConfig.md)
-`scope` | [MemoryScope](MemoryScope.md)
+`scope` | [MemoryResponseScope](MemoryResponseScope.md)
 `updatedAt` | string
 
 ## Example

@@ -41,42 +41,28 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="CreateMemoryRequest" /> class.
         /// </summary>
-        /// <param name="content">Content is the memory content (required, min 1 char) (required).</param>
         /// <param name="entityExtractionOverrides">EntityExtractionOverrides is the per-request entity extraction override (nil &#x3D; none). Only model is read today (it has no effect); reflection passes are set only in app config..</param>
-        /// <param name="eventOccurredAt">EventOccurredAt is when the content happened or was written (optional). Relative words in the content, such as \&quot;yesterday\&quot; or \&quot;last year\&quot;, are resolved from this time. When an extracted fact states no date of its own, active_from of the stored memory is set to this time. When omitted, relative words are resolved from the server&#39;s current time and active_from stays empty for such a fact. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026, 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT..</param>
         /// <param name="factExtractionOverrides">FactExtractionOverrides is the per-request fact extraction override (nil &#x3D; none). Only model is read today (it has no effect); reflection passes are set only in app config..</param>
+        /// <param name="messages">Messages are the conversation messages to ingest, in order (at least one). (required).</param>
         /// <param name="metadata">Metadata contains flexible memory metadata (optional).</param>
         /// <param name="personaExtractionOverrides">PersonaExtractionOverrides overrides App-level persona extraction config (nil &#x3D; use App defaults). Only non-zero fields in overrides replace app-level values. This is a stub for v1 - the actual LLM-based persona extraction is deferred to a future task..</param>
         /// <param name="relativeStanding">RelativeStanding groups importance and temporal decay parameters. If nil on input, the app decay applies, else the system decay (services.memory.relative_standing)..</param>
-        /// <param name="scope">Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage). (required).</param>
-        public CreateMemoryRequest(string content = default, EntityExtractionOverrides entityExtractionOverrides = default, string eventOccurredAt = default, FactExtractionOverrides factExtractionOverrides = default, Object metadata = default, PersonaExtractionConfig personaExtractionOverrides = default, RelativeStandingConfig relativeStanding = default, MemoryScope scope = default)
+        /// <param name="scope">Scope is the request scope: the optional document identifier of the conversation&#39;s document..</param>
+        public CreateMemoryRequest(EntityExtractionOverrides entityExtractionOverrides = default, FactExtractionOverrides factExtractionOverrides = default, List<MemoryMessageInput> messages = default, Object metadata = default, PersonaExtractionConfig personaExtractionOverrides = default, RelativeStandingConfig relativeStanding = default, MemoryCreateScope scope = default)
         {
-            // to ensure "content" is required (not null)
-            if (content == null)
+            // to ensure "messages" is required (not null)
+            if (messages == null)
             {
-                throw new ArgumentNullException("content is a required property for CreateMemoryRequest and cannot be null");
+                throw new ArgumentNullException("messages is a required property for CreateMemoryRequest and cannot be null");
             }
-            this.Content = content;
-            // to ensure "scope" is required (not null)
-            if (scope == null)
-            {
-                throw new ArgumentNullException("scope is a required property for CreateMemoryRequest and cannot be null");
-            }
-            this.Scope = scope;
+            this.Messages = messages;
             this.EntityExtractionOverrides = entityExtractionOverrides;
-            this.EventOccurredAt = eventOccurredAt;
             this.FactExtractionOverrides = factExtractionOverrides;
             this.Metadata = metadata;
             this.PersonaExtractionOverrides = personaExtractionOverrides;
             this.RelativeStanding = relativeStanding;
+            this.Scope = scope;
         }
-
-        /// <summary>
-        /// Content is the memory content (required, min 1 char)
-        /// </summary>
-        /// <value>Content is the memory content (required, min 1 char)</value>
-        [DataMember(Name = "content", IsRequired = true, EmitDefaultValue = true)]
-        public string Content { get; set; }
 
         /// <summary>
         /// EntityExtractionOverrides is the per-request entity extraction override (nil &#x3D; none). Only model is read today (it has no effect); reflection passes are set only in app config.
@@ -86,21 +72,18 @@ namespace Smritea.Internal.Autogen.Model
         public EntityExtractionOverrides EntityExtractionOverrides { get; set; }
 
         /// <summary>
-        /// EventOccurredAt is when the content happened or was written (optional). Relative words in the content, such as \&quot;yesterday\&quot; or \&quot;last year\&quot;, are resolved from this time. When an extracted fact states no date of its own, active_from of the stored memory is set to this time. When omitted, relative words are resolved from the server&#39;s current time and active_from stays empty for such a fact. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026, 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.
-        /// </summary>
-        /// <value>EventOccurredAt is when the content happened or was written (optional). Relative words in the content, such as \&quot;yesterday\&quot; or \&quot;last year\&quot;, are resolved from this time. When an extracted fact states no date of its own, active_from of the stored memory is set to this time. When omitted, relative words are resolved from the server&#39;s current time and active_from stays empty for such a fact. Send an Instant: UTC, whole seconds, in the form YYYY-MM-DDTHH:MM:SSZ (year, month, day, the letter T, hour 00 to 23, minute, second, the letter Z for UTC). The example 2026-05-20T18:05:00Z is 20 May 2026, 18:05:00 UTC. The letters T and Z are upper case. A UTC offset is rejected, +00:00 included. A fraction of a second is accepted and cut off, not rounded. Any other form returns INVALID_INSTANT.</value>
-        /*
-        <example>2026-05-20T18:05:00Z</example>
-        */
-        [DataMember(Name = "event_occurred_at", EmitDefaultValue = false)]
-        public string EventOccurredAt { get; set; }
-
-        /// <summary>
         /// FactExtractionOverrides is the per-request fact extraction override (nil &#x3D; none). Only model is read today (it has no effect); reflection passes are set only in app config.
         /// </summary>
         /// <value>FactExtractionOverrides is the per-request fact extraction override (nil &#x3D; none). Only model is read today (it has no effect); reflection passes are set only in app config.</value>
         [DataMember(Name = "fact_extraction_overrides", EmitDefaultValue = false)]
         public FactExtractionOverrides FactExtractionOverrides { get; set; }
+
+        /// <summary>
+        /// Messages are the conversation messages to ingest, in order (at least one).
+        /// </summary>
+        /// <value>Messages are the conversation messages to ingest, in order (at least one).</value>
+        [DataMember(Name = "messages", IsRequired = true, EmitDefaultValue = true)]
+        public List<MemoryMessageInput> Messages { get; set; }
 
         /// <summary>
         /// Metadata contains flexible memory metadata (optional)
@@ -124,11 +107,11 @@ namespace Smritea.Internal.Autogen.Model
         public RelativeStandingConfig RelativeStanding { get; set; }
 
         /// <summary>
-        /// Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage).
+        /// Scope is the request scope: the optional document identifier of the conversation&#39;s document.
         /// </summary>
-        /// <value>Scope groups actor, conversation, and source context fields. ActorID and ActorType are required for memory creation (scoped storage).</value>
-        [DataMember(Name = "scope", IsRequired = true, EmitDefaultValue = true)]
-        public MemoryScope Scope { get; set; }
+        /// <value>Scope is the request scope: the optional document identifier of the conversation&#39;s document.</value>
+        [DataMember(Name = "scope", EmitDefaultValue = false)]
+        public MemoryCreateScope Scope { get; set; }
 
         /// <summary>
         /// Returns the string presentation of the object
@@ -138,10 +121,9 @@ namespace Smritea.Internal.Autogen.Model
         {
             StringBuilder sb = new StringBuilder();
             sb.Append("class CreateMemoryRequest {\n");
-            sb.Append("  Content: ").Append(Content).Append("\n");
             sb.Append("  EntityExtractionOverrides: ").Append(EntityExtractionOverrides).Append("\n");
-            sb.Append("  EventOccurredAt: ").Append(EventOccurredAt).Append("\n");
             sb.Append("  FactExtractionOverrides: ").Append(FactExtractionOverrides).Append("\n");
+            sb.Append("  Messages: ").Append(Messages).Append("\n");
             sb.Append("  Metadata: ").Append(Metadata).Append("\n");
             sb.Append("  PersonaExtractionOverrides: ").Append(PersonaExtractionOverrides).Append("\n");
             sb.Append("  RelativeStanding: ").Append(RelativeStanding).Append("\n");
@@ -166,12 +148,6 @@ namespace Smritea.Internal.Autogen.Model
         /// <returns>Validation Result</returns>
         IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
         {
-            // Content (string) minLength
-            if (this.Content != null && this.Content.Length < 1)
-            {
-                yield return new ValidationResult("Invalid value for Content, length must be greater than 1.", new [] { "Content" });
-            }
-
             yield break;
         }
     }

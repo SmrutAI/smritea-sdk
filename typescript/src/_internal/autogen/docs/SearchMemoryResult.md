@@ -11,7 +11,7 @@ Name | Type
 `content` | string
 `id` | string
 `metadata` | object
-`scope` | [MemoryScope](MemoryScope.md)
+`scope` | [MemoryResponseScope](MemoryResponseScope.md)
 
 ## Example
 
