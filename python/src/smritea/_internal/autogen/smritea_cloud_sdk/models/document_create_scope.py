@@ -28,7 +28,7 @@ class DocumentCreateScope(BaseModel):
     """
     DocumentCreateScope
     """ # noqa: E501
-    document_identifier: Optional[Annotated[str, Field(strict=True, max_length=64)]] = Field(default=None, description="DocumentIdentifier is an optional caller-chosen identifier for the document.")
+    document_identifier: Optional[Annotated[str, Field(strict=True, max_length=255)]] = Field(default=None, description="DocumentIdentifier is an optional caller-chosen identifier for the document.")
     __properties: ClassVar[List[str]] = ["document_identifier"]
 
     model_config = ConfigDict(

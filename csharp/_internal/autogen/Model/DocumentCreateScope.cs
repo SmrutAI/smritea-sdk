@@ -79,9 +79,9 @@ namespace Smritea.Internal.Autogen.Model
         IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
         {
             // DocumentIdentifier (string) maxLength
-            if (this.DocumentIdentifier != null && this.DocumentIdentifier.Length > 64)
+            if (this.DocumentIdentifier != null && this.DocumentIdentifier.Length > 255)
             {
-                yield return new ValidationResult("Invalid value for DocumentIdentifier, length must be less than 64.", new [] { "DocumentIdentifier" });
+                yield return new ValidationResult("Invalid value for DocumentIdentifier, length must be less than 255.", new [] { "DocumentIdentifier" });
             }
 
             yield break;
