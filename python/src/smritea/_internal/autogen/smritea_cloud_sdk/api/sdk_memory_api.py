@@ -101,6 +101,7 @@ class SDKMemoryApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "CreateMemoryResponse",
+            '207': "CreateMemoryResponse",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -177,6 +178,7 @@ class SDKMemoryApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "CreateMemoryResponse",
+            '207': "CreateMemoryResponse",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -253,6 +255,7 @@ class SDKMemoryApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "CreateMemoryResponse",
+            '207': "CreateMemoryResponse",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",

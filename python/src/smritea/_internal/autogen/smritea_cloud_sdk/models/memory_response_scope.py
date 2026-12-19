@@ -30,9 +30,10 @@ class MemoryResponseScope(BaseModel):
     actor_id: Optional[StrictStr] = Field(default=None, description="ActorID is the speaker's identifier.")
     actor_name: Optional[StrictStr] = Field(default=None, description="ActorName is the speaker's display name.")
     actor_type: Optional[StrictStr] = Field(default=None, description="ActorType is the speaker's type: user, agent or system.")
+    chunk_id: Optional[StrictStr] = Field(default=None, description="ChunkID is the document chunk the memory was extracted from, when it has one. Response only.")
     document_id: Optional[StrictStr] = Field(default=None, description="DocumentID is the document the memory belongs to, when it has one.")
     source_type: Optional[StrictStr] = Field(default=None, description="SourceType is how the memory was created: conversation, document or api.")
-    __properties: ClassVar[List[str]] = ["actor_id", "actor_name", "actor_type", "document_id", "source_type"]
+    __properties: ClassVar[List[str]] = ["actor_id", "actor_name", "actor_type", "chunk_id", "document_id", "source_type"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -88,6 +89,7 @@ class MemoryResponseScope(BaseModel):
             "actor_id": obj.get("actor_id"),
             "actor_name": obj.get("actor_name"),
             "actor_type": obj.get("actor_type"),
+            "chunk_id": obj.get("chunk_id"),
             "document_id": obj.get("document_id"),
             "source_type": obj.get("source_type")
         })

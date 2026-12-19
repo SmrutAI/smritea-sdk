@@ -39,13 +39,15 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="actorId">ActorID is the speaker&#39;s identifier..</param>
         /// <param name="actorName">ActorName is the speaker&#39;s display name..</param>
         /// <param name="actorType">ActorType is the speaker&#39;s type: user, agent or system..</param>
+        /// <param name="chunkId">ChunkID is the document chunk the memory was extracted from, when it has one. Response only..</param>
         /// <param name="documentId">DocumentID is the document the memory belongs to, when it has one..</param>
         /// <param name="sourceType">SourceType is how the memory was created: conversation, document or api..</param>
-        public MemoryResponseScope(string actorId = default, string actorName = default, string actorType = default, string documentId = default, string sourceType = default)
+        public MemoryResponseScope(string actorId = default, string actorName = default, string actorType = default, string chunkId = default, string documentId = default, string sourceType = default)
         {
             this.ActorId = actorId;
             this.ActorName = actorName;
             this.ActorType = actorType;
+            this.ChunkId = chunkId;
             this.DocumentId = documentId;
             this.SourceType = sourceType;
         }
@@ -72,6 +74,13 @@ namespace Smritea.Internal.Autogen.Model
         public string ActorType { get; set; }
 
         /// <summary>
+        /// ChunkID is the document chunk the memory was extracted from, when it has one. Response only.
+        /// </summary>
+        /// <value>ChunkID is the document chunk the memory was extracted from, when it has one. Response only.</value>
+        [DataMember(Name = "chunk_id", EmitDefaultValue = false)]
+        public string ChunkId { get; set; }
+
+        /// <summary>
         /// DocumentID is the document the memory belongs to, when it has one.
         /// </summary>
         /// <value>DocumentID is the document the memory belongs to, when it has one.</value>
@@ -96,6 +105,7 @@ namespace Smritea.Internal.Autogen.Model
             sb.Append("  ActorId: ").Append(ActorId).Append("\n");
             sb.Append("  ActorName: ").Append(ActorName).Append("\n");
             sb.Append("  ActorType: ").Append(ActorType).Append("\n");
+            sb.Append("  ChunkId: ").Append(ChunkId).Append("\n");
             sb.Append("  DocumentId: ").Append(DocumentId).Append("\n");
             sb.Append("  SourceType: ").Append(SourceType).Append("\n");
             sb.Append("}\n");

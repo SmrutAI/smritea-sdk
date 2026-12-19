@@ -26,6 +26,8 @@ type MemoryResponseScope struct {
 	ActorName *string `json:"actor_name,omitempty"`
 	// ActorType is the speaker's type: user, agent or system.
 	ActorType *string `json:"actor_type,omitempty"`
+	// ChunkID is the document chunk the memory was extracted from, when it has one. Response only.
+	ChunkId *string `json:"chunk_id,omitempty"`
 	// DocumentID is the document the memory belongs to, when it has one.
 	DocumentId *string `json:"document_id,omitempty"`
 	// SourceType is how the memory was created: conversation, document or api.
@@ -145,6 +147,38 @@ func (o *MemoryResponseScope) SetActorType(v string) {
 	o.ActorType = &v
 }
 
+// GetChunkId returns the ChunkId field value if set, zero value otherwise.
+func (o *MemoryResponseScope) GetChunkId() string {
+	if o == nil || IsNil(o.ChunkId) {
+		var ret string
+		return ret
+	}
+	return *o.ChunkId
+}
+
+// GetChunkIdOk returns a tuple with the ChunkId field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *MemoryResponseScope) GetChunkIdOk() (*string, bool) {
+	if o == nil || IsNil(o.ChunkId) {
+		return nil, false
+	}
+	return o.ChunkId, true
+}
+
+// HasChunkId returns a boolean if a field has been set.
+func (o *MemoryResponseScope) HasChunkId() bool {
+	if o != nil && !IsNil(o.ChunkId) {
+		return true
+	}
+
+	return false
+}
+
+// SetChunkId gets a reference to the given string and assigns it to the ChunkId field.
+func (o *MemoryResponseScope) SetChunkId(v string) {
+	o.ChunkId = &v
+}
+
 // GetDocumentId returns the DocumentId field value if set, zero value otherwise.
 func (o *MemoryResponseScope) GetDocumentId() string {
 	if o == nil || IsNil(o.DocumentId) {
@@ -227,6 +261,9 @@ func (o MemoryResponseScope) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.ActorType) {
 		toSerialize["actor_type"] = o.ActorType
+	}
+	if !IsNil(o.ChunkId) {
+		toSerialize["chunk_id"] = o.ChunkId
 	}
 	if !IsNil(o.DocumentId) {
 		toSerialize["document_id"] = o.DocumentId

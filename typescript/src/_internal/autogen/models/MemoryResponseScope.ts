@@ -38,6 +38,12 @@ export interface MemoryResponseScope {
      */
     actorType?: string;
     /**
+     * ChunkID is the document chunk the memory was extracted from, when it has one. Response only.
+     * @type {string}
+     * @memberof MemoryResponseScope
+     */
+    chunkId?: string;
+    /**
      * DocumentID is the document the memory belongs to, when it has one.
      * @type {string}
      * @memberof MemoryResponseScope
@@ -71,6 +77,7 @@ export function MemoryResponseScopeFromJSONTyped(json: any, ignoreDiscriminator:
         'actorId': json['actor_id'] == null ? undefined : json['actor_id'],
         'actorName': json['actor_name'] == null ? undefined : json['actor_name'],
         'actorType': json['actor_type'] == null ? undefined : json['actor_type'],
+        'chunkId': json['chunk_id'] == null ? undefined : json['chunk_id'],
         'documentId': json['document_id'] == null ? undefined : json['document_id'],
         'sourceType': json['source_type'] == null ? undefined : json['source_type'],
     };
@@ -90,6 +97,7 @@ export function MemoryResponseScopeToJSONTyped(value?: MemoryResponseScope | nul
         'actor_id': value['actorId'],
         'actor_name': value['actorName'],
         'actor_type': value['actorType'],
+        'chunk_id': value['chunkId'],
         'document_id': value['documentId'],
         'source_type': value['sourceType'],
     };

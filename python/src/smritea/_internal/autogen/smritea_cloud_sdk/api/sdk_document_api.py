@@ -98,6 +98,7 @@ class SDKDocumentApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "DocumentCreateResponse",
+            '207': "DocumentCreateResponse",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -174,6 +175,7 @@ class SDKDocumentApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "DocumentCreateResponse",
+            '207': "DocumentCreateResponse",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -250,6 +252,7 @@ class SDKDocumentApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "DocumentCreateResponse",
+            '207': "DocumentCreateResponse",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",

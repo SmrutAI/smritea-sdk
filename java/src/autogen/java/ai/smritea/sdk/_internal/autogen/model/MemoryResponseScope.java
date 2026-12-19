@@ -36,6 +36,7 @@ import ai.smritea.sdk._internal.autogen.ApiClient;
   MemoryResponseScope.JSON_PROPERTY_ACTOR_ID,
   MemoryResponseScope.JSON_PROPERTY_ACTOR_NAME,
   MemoryResponseScope.JSON_PROPERTY_ACTOR_TYPE,
+  MemoryResponseScope.JSON_PROPERTY_CHUNK_ID,
   MemoryResponseScope.JSON_PROPERTY_DOCUMENT_ID,
   MemoryResponseScope.JSON_PROPERTY_SOURCE_TYPE
 })
@@ -52,6 +53,10 @@ public class MemoryResponseScope {
   public static final String JSON_PROPERTY_ACTOR_TYPE = "actor_type";
   @javax.annotation.Nullable
   private String actorType;
+
+  public static final String JSON_PROPERTY_CHUNK_ID = "chunk_id";
+  @javax.annotation.Nullable
+  private String chunkId;
 
   public static final String JSON_PROPERTY_DOCUMENT_ID = "document_id";
   @javax.annotation.Nullable
@@ -136,6 +141,30 @@ public class MemoryResponseScope {
   }
 
 
+  public MemoryResponseScope chunkId(@javax.annotation.Nullable String chunkId) {
+    this.chunkId = chunkId;
+    return this;
+  }
+
+  /**
+   * ChunkID is the document chunk the memory was extracted from, when it has one. Response only.
+   * @return chunkId
+   */
+  @javax.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_CHUNK_ID, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getChunkId() {
+    return chunkId;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_CHUNK_ID, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setChunkId(@javax.annotation.Nullable String chunkId) {
+    this.chunkId = chunkId;
+  }
+
+
   public MemoryResponseScope documentId(@javax.annotation.Nullable String documentId) {
     this.documentId = documentId;
     return this;
@@ -199,13 +228,14 @@ public class MemoryResponseScope {
     return Objects.equals(this.actorId, memoryResponseScope.actorId) &&
         Objects.equals(this.actorName, memoryResponseScope.actorName) &&
         Objects.equals(this.actorType, memoryResponseScope.actorType) &&
+        Objects.equals(this.chunkId, memoryResponseScope.chunkId) &&
         Objects.equals(this.documentId, memoryResponseScope.documentId) &&
         Objects.equals(this.sourceType, memoryResponseScope.sourceType);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(actorId, actorName, actorType, documentId, sourceType);
+    return Objects.hash(actorId, actorName, actorType, chunkId, documentId, sourceType);
   }
 
   @Override
@@ -215,6 +245,7 @@ public class MemoryResponseScope {
     sb.append("    actorId: ").append(toIndentedString(actorId)).append("\n");
     sb.append("    actorName: ").append(toIndentedString(actorName)).append("\n");
     sb.append("    actorType: ").append(toIndentedString(actorType)).append("\n");
+    sb.append("    chunkId: ").append(toIndentedString(chunkId)).append("\n");
     sb.append("    documentId: ").append(toIndentedString(documentId)).append("\n");
     sb.append("    sourceType: ").append(toIndentedString(sourceType)).append("\n");
     sb.append("}");
@@ -277,6 +308,11 @@ public class MemoryResponseScope {
     // add `actor_type` to the URL query string
     if (getActorType() != null) {
       joiner.add(String.format(java.util.Locale.ROOT, "%sactor_type%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getActorType()))));
+    }
+
+    // add `chunk_id` to the URL query string
+    if (getChunkId() != null) {
+      joiner.add(String.format(java.util.Locale.ROOT, "%schunk_id%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getChunkId()))));
     }
 
     // add `document_id` to the URL query string

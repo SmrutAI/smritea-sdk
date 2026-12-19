@@ -9,6 +9,7 @@ Name | Type
 `actorId` | string
 `actorName` | string
 `actorType` | string
+`chunkId` | string
 `documentId` | string
 `sourceType` | string
 
@@ -22,6 +23,7 @@ const example = {
   "actorId": null,
   "actorName": null,
   "actorType": null,
+  "chunkId": null,
   "documentId": null,
   "sourceType": null,
 } satisfies MemoryResponseScope

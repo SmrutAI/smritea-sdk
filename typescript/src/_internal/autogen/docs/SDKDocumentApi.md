@@ -78,6 +78,7 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **201** | Document created successfully |  -  |
+| **207** | Partial success - some content could not be processed; created memories returned |  -  |
 | **400** | Invalid request |  -  |
 | **401** | Unauthorized - invalid or missing API key |  -  |
 | **402** | Quota exhausted - payment required |  -  |
