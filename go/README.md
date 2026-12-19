@@ -4,10 +4,10 @@ title: smritea SDK — Go
 status: stable
 tags:
 - readme
-stale_after: 2026-12-31
+stale_after: 2027-04-15
 generated:
   by: Tushar Dwivedi
-  at: 2026-08-25T00:00:00Z
+  at: 2026-12-19T00:00:00Z
 ---
 
 # smritea SDK — Go
@@ -15,15 +15,20 @@ generated:
 
 | Section | What it covers |
 |---------|----------------|
-| [Installation](#installation) | Requires Go 1.22+. |
-| [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
-| [Quickstart](#quickstart) | Quickstart |
-| [Constructor](#constructor) | Constructor |
-| [Methods](#methods) | `Add`, `AddConversation`, `Search`, `Get`, `Delete`, `GetAll` |
-| [Error handling](#error-handling) | Error handling |
-| [`SearchScope`](#searchscope) | Document and source type filter for `Search` |
+| [Installation](#installation) | Install the module. Requires Go 1.22+. |
+| [Get your API key](#get-your-api-key) | Create an app and export the API key and App ID |
+| [Quickstart](#quickstart) | Store a conversation and a document, then search |
+| [Constructor](#constructor) | `ClientConfig` options: base URL, trace ID, retries, HTTP client |
+| [Methods](#methods) | `Add`, `AddConversation`, `Search`, `Get`, `Delete`, `GetAll` and their options |
+| [Error handling](#error-handling) | Typed errors and their fields |
+| [Request IDs](#request-ids) | Read the server request ID of a failed call |
+| [Retry](#retry) | Automatic retry on HTTP 429 |
+| [Time values (Instant)](#time-values-instant) | Time input and output format |
 | [`RelativeStanding` and `Decay`](#relative-standing-and-decay) | Importance and temporal decay |
-| [`Memory` type reference](#memory-type-reference) | Memory type reference |
+| [`SearchScope`](#searchscope) | Document and source type filter for `Search` |
+| [`Memory` type reference](#memory-type-reference) | Fields of a stored memory |
+| [`SearchResult` type reference](#searchresult-type-reference) | Fields of a search hit |
+| [`MemoryCreationResult` type reference](#memorycreationresult-type-reference) | Fields of the `AddConversation` result |
 
 Go SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -87,7 +92,7 @@ func main() {
     // Retrieve it later
     results, _ := client.Search(ctx, "What are Alice's food preferences?", nil)
     for _, r := range results {
-        fmt.Printf("%v  %v\n", r.Score, r.Memory.Content)
+        fmt.Printf("%v  %v\n", r.GetScore(), r.Memory.GetContent())
     }
 }
 ```
@@ -189,13 +194,20 @@ func addConversation(ctx context.Context, client *smritea.SmriteaClient) {
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(result.Memories[0].GetId()) // mem_...
+    memories := result.GetMemories()
+    if len(memories) == 0 { // empty when result.GetExplicitSkip() is true
+        fmt.Println("no memory stored")
+        return
+    }
+    fmt.Println(memories[0].GetId()) // mem_...
 }
 ```
 
 `messages` must hold at least one message and no `nil` element. Otherwise `AddConversation` returns a
 `*SmriteaBadRequestError` (HTTP 400, `Code` `"INVALID_MESSAGES"`, constant `smritea.ErrCodeInvalidMessages`) and sends
-no request. It returns a `*MemoryCreationResult` with the extracted memories and the extraction counts.
+no request. It returns a `*MemoryCreationResult` with the extracted memories and the extraction counts. See
+[`MemoryCreationResult` type reference](#memorycreationresult-type-reference). `Memories` is empty when
+`ExplicitSkip` is true, so check its length before you index it.
 
 | `Message` field or method | Type | Description |
 |---|---|---|
@@ -232,12 +244,15 @@ func searchMemories(ctx context.Context, client *smritea.SmriteaClient) {
         log.Fatal(err)
     }
     for _, r := range results {
-        fmt.Println(r.Score, r.Memory.Content)
+        fmt.Println(r.GetScore(), r.Memory.GetContent())
     }
 }
 ```
 
-Results are ordered by relevance (descending). Each result exposes `Score` (0.0–1.0) and a `Memory` struct.
+Results are ordered by relevance (descending). Fields are pointers, so read them with the generated getters.
+The getters are safe on a `nil` field, including `r.Memory`. Each result holds a `Score` and a `Memory` of type
+`*SearchMemoryResult`, which is not the `Memory` type. See
+[`SearchResult` type reference](#searchresult-type-reference).
 
 | `SearchOptions` method | Type | Default | Description |
 |---|---|---|---|
@@ -268,11 +283,11 @@ import (
 
 func getMemory(ctx context.Context, client *smritea.SmriteaClient) {
     memory, err := client.Get(ctx, "mem_abc123")
-    // Returns SmriteaNotFoundError if the ID does not exist
+    // Returns *SmriteaNotFoundError if the ID does not exist
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(memory.Content, memory.CreatedAt)
+    fmt.Println(memory.GetContent(), memory.GetCreatedAt())
 }
 ```
 
@@ -290,7 +305,7 @@ import (
 
 func deleteMemory(ctx context.Context, client *smritea.SmriteaClient) {
     err := client.Delete(ctx, "mem_abc123")
-    // Returns SmriteaNotFoundError if the ID does not exist
+    // Returns *SmriteaNotFoundError if the ID does not exist
     if err != nil {
         log.Fatal(err)
     }
@@ -351,11 +366,13 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
         var conflictErr *smritea.SmriteaConflictError
         var unprocessableErr *smritea.SmriteaUnprocessableError
         var tooManyErr *smritea.SmriteaTooManyRequestsError
+        var deserErr *smritea.SmriteaDeserializationError
         var smriteaErr *smritea.SmriteaError
 
         // Typed errors embed SmriteaError by value and do not unwrap to it, so each
         // typed error must be matched first. *smritea.SmriteaError only matches the
-        // base error returned for statuses without a dedicated type (e.g. 5xx).
+        // base error returned for statuses without a dedicated type (e.g. 5xx) and for
+        // failures with no HTTP response (network errors and timeouts).
         switch {
         case errors.As(err, &badRequestErr):
             fmt.Printf("Invalid request: %s\n", badRequestErr.Message)
@@ -377,6 +394,8 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
             } else {
                 fmt.Println("Rate limited — no Retry-After header")
             }
+        case errors.As(err, &deserErr):
+            fmt.Printf("Unreadable response: %s\n", deserErr.Message)
         case errors.As(err, &smriteaErr):
             fmt.Printf("Unexpected error: %s\n", smriteaErr.Message)
         default:
@@ -388,18 +407,31 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
 
 | Error type | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters. Includes `INVALID_INSTANT`: a time input is not an Instant (`smritea.ErrCodeInvalidInstant`), and `INVALID_DECAY`: the decay of `Add` or `AddConversation` is invalid, rejected locally (`smritea.ErrCodeInvalidDecay`) |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. Includes `INVALID_INSTANT`: a time input is not an Instant (`smritea.ErrCodeInvalidInstant`); `INVALID_DECAY`: the decay of `Add` or `AddConversation` is invalid, rejected locally (`smritea.ErrCodeInvalidDecay`); `INVALID_TRACE_ID`: the constructor `TraceID` is invalid, rejected locally (`smritea.ErrCodeInvalidTraceID`); and `INVALID_MESSAGES`: `AddConversation` got no message or a `nil` message, rejected locally (`smritea.ErrCodeInvalidMessages`) |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
 | `SmriteaNotFoundError` | 404 | Memory ID does not exist |
 | `SmriteaConflictError` | 409 | Conflicting resource state |
 | `SmriteaUnprocessableError` | 422 | Request understood but cannot be processed |
-| `SmriteaTooManyRequestsError` | 429 | Rate limit hit — check `.RetryAfter` |
-| `SmriteaError` | other | Unexpected server error |
+| `SmriteaTooManyRequestsError` | 429 | Rate limit hit. The SDK has already retried (see [Retry](#retry)); check `.RetryAfter` |
+| `SmriteaDeserializationError` | none | Defined for completeness. The client does not return it today. |
+| `SmriteaError` | other, or none | A status without a dedicated type (for example 5xx), or a failure with no HTTP response such as a network error or a timeout |
 
 Every error type also carries `.Code` (machine-readable wire code), `.HTTPStatus`, and `.Retryable`
 (parsed from the response body's optional `retryable` field, always `true` for 429).
+
+A failure with no HTTP response returns a bare `*SmriteaError`: `HTTPStatus` is `0` and `Code` is empty. This
+covers network errors and timeouts. The default client has a 10 second timeout (see
+[Constructor](#constructor)); a timeout is never retried. A server that sends the headers and then stalls the
+body surfaces as `*SmriteaError` with `Code` `"INTERNAL_ERROR"`, `HTTPStatus` `200` and message `"Unknown error"`.
+
+A response body that is not a valid error envelope does not return `*SmriteaDeserializationError`. The error
+has the type of its HTTP status, with `Code` `"INTERNAL_ERROR"` and message `"Unknown error"`.
+
+---
+
+## Request IDs
 
 `RequestID` holds the server's request ID for the failed call: the response body's `request_id` when present,
 otherwise the `X-Request-ID` response header. It is empty when neither is returned.
@@ -428,6 +460,33 @@ func printRequestID(ctx context.Context, client *smritea.SmriteaClient) {
     case errors.As(err, &se):
         fmt.Println("request id:", se.RequestID)
     }
+}
+```
+
+---
+
+## Retry
+
+The SDK retries a call automatically on HTTP 429 and on nothing else.
+
+- **Count:** `ClientConfig.MaxRetries` is a `*int`. `nil` means the default of 2. Set it with `smritea.Int(n)`;
+  `smritea.Int(0)` turns retry off. A negative value counts as 0.
+- **Wait:** with a `Retry-After` header, the SDK sleeps for 90 % of that many seconds. Without it, the SDK sleeps
+  `1s × 2^attempt` with ±25 % random jitter.
+- **Cap:** one sleep never exceeds 30 seconds.
+- **Timeouts:** a timeout is never retried. Each retry sends a new HTTP exchange with a new timeout.
+- **Out of retries:** the call returns the last `*SmriteaTooManyRequestsError`.
+- **Cancelled context:** if `ctx` ends during a sleep, the call returns `ctx.Err()`.
+
+```go
+import smritea "github.com/SmrutAI/smritea-sdk/go"
+
+func clientWithoutRetry() *smritea.SmriteaClient {
+    return smritea.NewClient(smritea.ClientConfig{
+        APIKey:     "smrt_<prefix>_<secret>",
+        AppID:      "app_...",
+        MaxRetries: smritea.Int(0), // no retry
+    })
 }
 ```
 
@@ -516,7 +575,8 @@ The request body carries the decay as one object:
 "relative_standing": {"importance": 0.8, "decay": {"function": "exponential", "rate_per_day": 0.05}}
 ```
 
-`Importance` is optional. If `Decay` is `nil`, the app decay applies, or the system decay when the app has none.
+`Importance` is a `*float32` in the range 0.0 to 1.0 and is optional. The default is 1.0. A higher value ranks the
+memory higher in search. If `Decay` is `nil`, the app decay applies, or the system decay when the app has none.
 An invalid `Decay` is rejected before any request is sent: `Add` and `AddConversation` return a `*SmriteaBadRequestError` (HTTP 400)
 with `Code` `"INVALID_DECAY"` (constant `smritea.ErrCodeInvalidDecay`). Invalid means an unknown `Function`, a
 missing, non-finite or non-positive own parameter, or a parameter that belongs to another function.
@@ -535,15 +595,51 @@ unset field does not filter. Each field is set through a chained method.
 
 ## `Memory` type reference
 
+`Get` returns a `*Memory`. Every field is optional on the wire, so scalar fields are pointers. Read them with the
+getters, for example `GetId()` and `GetCreatedAt()`.
+
 | Field | Type | Description |
 |---|---|---|
-| `Id` | string | Memory ID (`mem_...`) |
-| `AppId` | string | App this memory belongs to |
-| `Content` | string | Memory text |
-| `Scope` | *MemoryResponseScope | The speaker of the memory (`ActorId`, `ActorType`, `ActorName`), its `DocumentId` and its `SourceType` |
+| `Id` | *string | Memory ID (`mem_...`) |
+| `AppId` | *string | App this memory belongs to |
+| `Content` | *string | Memory text |
+| `Scope` | *MemoryResponseScope | The speaker of the memory (`ActorId`, `ActorType`, `ActorName`), its `DocumentId`, its `ChunkId` and its `SourceType` |
 | `Metadata` | map[string]any | Arbitrary key-value pairs |
 | `RelativeStanding` | *RelativeStandingConfig | Importance and temporal decay. Its `Decay` field is a `*DecayConfig` with `Function` and the one matching parameter. |
 | `ActiveFrom` | *string | Instant when the Validity window starts. `nil` = Timeless start. |
 | `ActiveTo` | *string | Instant when the Validity window ends. `nil` = still valid. |
-| `CreatedAt` | *string | When the memory was created, Instant millis text such as `2026-06-01T10:20:30.123Z` |
-| `UpdatedAt` | *string | When the memory was last updated, same form as `CreatedAt` |
+| `CreatedAt` | *string | When the memory was created, Instant millis text such as `2026-06-01T10:20:30.123Z`. Omitted when not set. |
+| `UpdatedAt` | *string | When the memory was last updated, same form as `CreatedAt`. Omitted when not set. |
+
+## `SearchResult` type reference
+
+`Search` returns a `[]*SearchResult`. `Memory` is a `*SearchMemoryResult`, a smaller type than `Memory`.
+
+| Field | Type | Description |
+|---|---|---|
+| `Score` | *float32 | Relevance score. Read it with `GetScore()`. |
+| `Memory` | *SearchMemoryResult | The matching memory. Read it with `GetMemory()` or through its own getters. |
+
+`SearchMemoryResult` has these fields. It has no `AppId`, `RelativeStanding`, `CreatedAt` or `UpdatedAt`.
+
+| Field | Type | Description |
+|---|---|---|
+| `Id` | *string | Memory ID (`mem_...`) |
+| `Content` | *string | Memory text |
+| `Scope` | *MemoryResponseScope | Same as in the `Memory` type |
+| `Metadata` | map[string]any | Arbitrary key-value pairs |
+| `ActiveFrom` | *string | Instant when the Validity window starts. `nil` = Timeless start. |
+| `ActiveTo` | *string | Instant when the Validity window ends. `nil` = still valid. |
+
+## `MemoryCreationResult` type reference
+
+`AddConversation` returns a `*MemoryCreationResult`.
+
+| Field | Type | Getter | Description |
+|---|---|---|---|
+| `Memories` | []MemoryResponse | `GetMemories()` | Memories created from the extracted facts. Empty when `ExplicitSkip` is true. |
+| `FactsExtracted` | *int32 | `GetFactsExtracted()` | Number of facts extracted from the input |
+| `SkippedCount` | *int32 | `GetSkippedCount()` | Facts skipped as exact duplicates |
+| `UpdatedCount` | *int32 | `GetUpdatedCount()` | Facts that updated an existing memory |
+| `ExplicitSkip` | *bool | `GetExplicitSkip()` | `true` when no facts were extracted and nothing was stored |
+| `ExplainTrace` | *Trace | `GetExplainTrace()` | Extraction trace, when returned |

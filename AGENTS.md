@@ -81,7 +81,8 @@ a scope. The speaker of a memory comes from each `Message`. `search` takes a `Se
 error class the SDK uses elsewhere. In Go, Java and C# the code is `INVALID_MESSAGES`.
 
 **Response scope**: the `scope` of a returned memory holds `actor_id`, `actor_type` and `actor_name` of the
-speaker of that memory, plus `document_id` and `source_type`.
+speaker of that memory, plus `document_id`, `chunk_id` and `source_type`. `chunk_id` is the chunk of the
+document that the memory came from. It is optional and absent when the memory has no chunk.
 
 **Trace ID on constructor**: Optional. When set, it is sent as the `X-Trace-ID` request header on every
 call — `add`, `add_conversation`, `search`, `get`, and `delete`. It is validated in the constructor, before any network call,
@@ -391,3 +392,7 @@ Also add the extension to the `sdk-build` hook `files` pattern, and the language
   stalls the response body (see "Request Timeout").
 - Do not make HTTP calls outside of `_internal/`. All networking goes through the auto-gen client.
 - Do not catch and swallow errors from `_internal/` without re-raising as a typed `SmriteaError`.
+- Do not change a response field in one place only. A response-field change updates the root `README.md`, the
+  README of every language, and the "Response scope" and type tables in this file. Search for every spelling of
+  the field name: `snake_case`, `camelCase`, `PascalCase` and the Java getter. A search for one spelling finds
+  one language and misses the rest.

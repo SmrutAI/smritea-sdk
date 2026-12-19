@@ -15,16 +15,17 @@ generated:
 
 | Section | What it covers |
 |---------|----------------|
-| [Installation](#installation) | Maven |
+| [Installation](#installation) | Maven and Gradle dependency snippets |
 | [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
-| [Quickstart](#quickstart) | Quickstart |
-| [Constructor](#constructor) | All methods are synchronous and return values directly. For async use, wrap calls in a |
-| [Methods](#methods) | Methods |
-| [Error handling](#error-handling) | Error handling |
+| [Quickstart](#quickstart) | Store a document and a conversation, then search |
+| [Constructor](#constructor) | Client options: base URL, retries, Trace ID, HTTP client, timeout |
+| [Methods](#methods) | `add`, `addConversation`, `search`, `get`, `delete`, `getAll` |
+| [Retries](#retries) | Automatic retry on HTTP 429 |
+| [Error handling](#error-handling) | Exception types, error codes and timeouts |
 | [`SearchScope`](#searchscope) | The search filter |
 | [Time values](#time-values) | Instant strings for time filters and Validity windows |
 | [`RelativeStanding` and `Decay`](#relativestanding-and-decay) | Importance and decay configuration |
-| [`Memory` type reference](#memory-type-reference) | Memory type reference |
+| [`Memory` type reference](#memory-type-reference) | Getters of `Memory`, `SearchResult` and `MemoryCreationResult` |
 
 Java SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -42,14 +43,14 @@ Java SDK for the [smritea](https://smritea.ai) AI memory system.
 <dependency>
     <groupId>ai.smritea</groupId>
     <artifactId>smritea-sdk</artifactId>
-    <version>LATEST</version> <!-- latest release: see the Maven Central badge above -->
+    <version>0.1.16</version> <!-- check the Maven Central badge above for a newer release -->
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'ai.smritea:smritea-sdk:LATEST' // latest release: see the Maven Central badge above
+implementation 'ai.smritea:smritea-sdk:0.1.16' // check the Maven Central badge above for a newer release
 ```
 
 Requires Java 11+.
@@ -143,6 +144,17 @@ The sixth argument `httpClient` (a `java.net.http.HttpClient`, optional) sends e
 your own proxy, TLS, timeouts or executor on it before you pass it. `null` builds a default client. The
 `SmriteaClient` does not close it.
 
+### Request timeout
+
+The default client allows 10 seconds (`SmriteaClient.DEFAULT_TIMEOUT`) for one HTTP exchange, from
+sending the request until the whole response body is read. A server that never answers, or that
+stalls the body, fails the call within that time. A 429 retry starts a new exchange with a new
+10 seconds. The constructors have no timeout option.
+
+A client you pass in gets no SDK timeout: set the timeouts on it yourself. A timeout throws a plain
+`SmriteaError` with `getHttpStatus()` 0 and a `java.net.http.HttpTimeoutException` as the cause. The
+SDK does not retry a timeout. The stalled-body timeout was verified on JDK 21 only.
+
 All methods are **synchronous** and return values directly. For async use, wrap calls in a
 `CompletableFuture` or virtual thread (`Thread.ofVirtual()`).
 
@@ -214,6 +226,17 @@ class AddConversationExample {
 `getMemories()`. It throws `SmriteaBadRequestError` (code `INVALID_MESSAGES`) when the list is null, empty or
 contains a null element, before any request is sent. It uses the same `AddOptions` as `add`.
 
+`MemoryCreationResult` getters:
+
+| Getter | Type | Description |
+|---|---|---|
+| `getMemories()` | `List<Memory>` | Memories created from the extracted facts; never null, empty when none |
+| `getFactsExtracted()` | `Integer` | Facts extracted from the content; null if the server sent none |
+| `getSkippedCount()` | `Integer` | Candidate facts skipped (for example duplicates); nullable |
+| `getUpdatedCount()` | `Integer` | Existing memories updated instead of created; nullable |
+| `getExplicitSkip()` | `Boolean` | `true` when nothing was extracted on purpose, such as a greeting; nullable |
+| `getExplainTrace()` | `Trace` | Pipeline stages with timings; nullable |
+
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `messages` | `List<Message>` | required | The messages of the conversation; at least one |
@@ -224,7 +247,7 @@ contains a null element, before any request is sent. It uses the same `AddOption
 | Field | Type | Description |
 |---|---|---|
 | `actorId` | `String` | Speaker ID, required |
-| `actorType` | `String` | `"user"` \| `"agent"` \| `"system"`, required |
+| `actorType` | `String` | `"user"` \| `"agent"` \| `"system"`, required. Any other value throws `IllegalArgumentException` before any request is sent. |
 | `content` | `String` | Message text, required |
 | `actorName(v)` | `String` | Display name, optional |
 | `eventOccurredAt(v)` | `String` | Instant string (see [Time values](#time-values)) of when the message happened, optional |
@@ -253,14 +276,24 @@ class SearchExample {
 }
 ```
 
-Results are ordered by relevance (descending). Each result exposes `getScore()` (0.0–1.0) and all `Memory` fields via getter methods.
+Results are ordered by relevance (descending). Each `SearchResult` has the getters in the table
+below. It is not a `Memory`: `getAppId()`, `getCreatedAt()` and `getUpdatedAt()` do not exist on it, and
+`getMetadata()`, `getActiveFrom()` and `getActiveTo()` exist only on `getMemory()`.
+
+| Getter | Type | Description |
+|---|---|---|
+| `getId()` | `String` | Memory ID (`mem_...`) |
+| `getContent()` | `String` | Memory text |
+| `getScore()` | `Double` | Relevance score |
+| `getScope()` | `MemoryResponseScope` | Same scope as `Memory.getScope()` |
+| `getMemory()` | `SearchMemoryResult` | The memory itself: `getId()`, `getContent()`, `getScope()`, `getMetadata()`, `getActiveFrom()`, `getActiveTo()` |
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `query` | `String` | required | Search text |
 | `withScope(v)` | `SearchScope` | `null` | Filter by document and/or source type (see [`SearchScope`](#searchscope)) |
-| `withLimit(v)` | `Integer` | app default | Max results to return; at most the server's `top_n_max` |
-| `withGraphDepth(v)` | `Integer` | `null` | Graph traversal depth, 1 to 5 |
+| `withLimit(v)` | `Integer` | app default | Max results to return. Must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`. |
+| `withGraphDepth(v)` | `Integer` | `null` | Graph traversal depth. `0` or omitted uses the system default. The server sets the upper limit. |
 | `withFromTime(v)` | `String` | `null` | Instant string, start of a Time filter. Cannot be combined with `withValidAt`. |
 | `withToTime(v)` | `String` | `null` | Instant string, end of a Time filter. Cannot be combined with `withValidAt`. |
 | `withValidAt(v)` | `String` | `null` | Instant string; returns memories whose Validity window contains it |
@@ -321,7 +354,15 @@ class ListAllExample {
 }
 ```
 
-`limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
+---
+
+## Retries
+
+The client retries a request only on HTTP 429. `maxRetries` defaults to 2; `0` disables retry and a
+negative value counts as 0. Before each retry it sleeps 90 % of the `Retry-After` header when the server
+sends one. Otherwise it uses exponential backoff with random jitter. A sleep never exceeds 30 seconds.
+When the retries run out, the client throws `SmriteaTooManyRequestsError`. No other error is retried,
+and a timeout is not retried.
 
 ---
 
@@ -361,7 +402,7 @@ class ErrorHandlingExample {
 
 | Exception | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters. Code `INVALID_INSTANT` marks a malformed time value (see [Time values](#time-values)). |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. Code `INVALID_INSTANT` marks a malformed time value (see [Time values](#time-values)). Code `INVALID_MESSAGES` marks a null, empty or null-containing message list in `addConversation`. |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Caller is authenticated but not permitted to perform the action |
@@ -370,11 +411,11 @@ class ErrorHandlingExample {
 | `SmriteaUnprocessableError` | 422 | Request body is well-formed but semantically invalid |
 | `SmriteaTooManyRequestsError` | 429 | Rate limit hit — check `.getRetryAfter()` |
 | `SmriteaDeserializationError` | — | Server returned an unexpected response body |
-| `SmriteaError` | other | Unexpected server error |
+| `SmriteaError` | other | Unexpected server error. A transport failure or a timeout is also a plain `SmriteaError`, with `getHttpStatus()` 0 and the original exception as its cause. |
 
 Every exception carries `getCode()` (the server's machine-readable wire code, e.g.
 `MEMORY_NOT_FOUND`), `getHttpStatus()`, and `isRetryable()`, in addition to `getBody()` for the
-full parsed response body.
+full parsed response body. `getHttpStatus()` returns an `Integer` and can be `null`.
 
 `getRequestId()` returns the server's request ID for the failed call. It is taken from the response
 body's `request_id` field, or from the `X-Request-ID` response header if the body has none. It
@@ -451,7 +492,7 @@ The request carries `"relative_standing": {"importance": 0.9, "decay": {"functio
 | `getId()` | String | Memory ID (`mem_...`) |
 | `getAppId()` | String | App this memory belongs to |
 | `getContent()` | String | Memory text |
-| `getScope()` | MemoryResponseScope | Speaker of the memory (`getActorId()`, `getActorType()`, `getActorName()`), `getDocumentId()` and `getSourceType()` (nullable) |
+| `getScope()` | MemoryResponseScope | Speaker of the memory (`getActorId()`, `getActorType()`, `getActorName()`), `getDocumentId()`, `getChunkId()` and `getSourceType()` (nullable) |
 | `getMetadata()` | Map<String, Object> | Arbitrary key-value pairs (nullable) |
 | `getActiveFrom()` | String | Instant string (`2026-06-01T00:00:00Z`) — start of the Validity window |
 | `getActiveTo()` | String | Instant string — end of the Validity window (nullable) |

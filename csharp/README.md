@@ -15,13 +15,21 @@ generated:
 
 | Section | What it covers |
 |---------|----------------|
-| [Installation](#installation) | Requires .NET 8+. |
+| [Installation](#installation) | Install the NuGet package; requires .NET 10 |
 | [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
-| [Quickstart](#quickstart) | Quickstart |
-| [Constructor](#constructor) | Constructor |
-| [Methods](#methods) | `AddAsync`, `AddConversationAsync`, `SearchAsync`, `GetAsync`, `DeleteAsync` |
-| [Error handling](#error-handling) | Error handling |
-| [`Memory` type reference](#memory-type-reference) | Memory type reference |
+| [Quickstart](#quickstart) | Store a document and a conversation, then search |
+| [Constructor](#constructor) | Client options, `IDisposable`, the default timeout and retries |
+| [Methods](#methods) | `AddAsync`, `AddConversationAsync`, `SearchAsync`, `GetAsync`, `DeleteAsync`, `GetAllAsync` |
+| [Instant text](#instant-text) | The text form of every time input and output |
+| [Result types](#result-types) | Real type names behind `Memory`, `SearchResult` and the creation results |
+| [Relative standing](#relative-standing) | Importance and decay of what you store |
+| [Error handling](#error-handling) | Exception types, timeouts and retry on HTTP 429 |
+| [Request IDs](#request-ids) | The server request ID on every exception |
+| [Input types](#input-types) | Public members of `Message`, `SearchScope`, `RelativeStanding` and `Decay` |
+| [`SearchScope`](#searchscope) | Narrow a search to one document or source type |
+| [`Memory` type reference](#memory-type-reference) | Properties of a stored memory |
+| [Search result memory reference](#search-result-memory-reference) | Properties of the memory inside a search result |
+| [`MemoryCreationResult` reference](#memorycreationresult-reference) | Properties returned by `AddConversationAsync` |
 
 C# SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -35,7 +43,7 @@ C# SDK for the [smritea](https://smritea.ai) AI memory system.
 dotnet add package Smritea.Sdk
 ```
 
-Requires .NET 8+.
+Requires .NET 10. The package targets `net10.0` only, so a project on .NET 8 or 9 cannot reference it.
 
 ---
 
@@ -57,7 +65,7 @@ export SMRITEA_APP_ID="app_..."
 ```csharp
 using Smritea.Sdk;
 
-var client = new SmriteaClient(
+using var client = new SmriteaClient(
     apiKey: Environment.GetEnvironmentVariable("SMRITEA_API_KEY")!,
     appId: Environment.GetEnvironmentVariable("SMRITEA_APP_ID")!
 );
@@ -86,7 +94,7 @@ foreach (var r in results)
 ```csharp
 using Smritea.Sdk;
 
-var client = new SmriteaClient(
+using var client = new SmriteaClient(
     apiKey: "smrt_<prefix>_<secret>",           // required
     appId: "app_...",                           // required
     baseUrl: "https://api-us.smritea.ai",         // optional, default shown
@@ -102,11 +110,64 @@ var client = new SmriteaClient(
 | `baseUrl` | `string?` | `https://api-us.smritea.ai` | Base URL of the smritea API |
 | `maxRetries` | `int` | `2` | Retries on HTTP 429. `0` disables retry |
 | `traceId` | `string?` | `null` | Trace ID sent as the `X-Trace-ID` header on every call |
-| `httpClient` | `HttpClient?` | `null` | Sends every request (your own handler, proxy, TLS or timeout). `null`: the SDK creates its own. `Dispose` does not dispose this client. Sixth constructor parameter |
 
 When set, `traceId` must be 8-100 characters long and contain only ASCII letters, digits, dots (`.`),
 underscores (`_`), colons (`:`) or hyphens (`-`). An invalid value throws `ArgumentException` when the client
 is constructed. Leave it unset to send no `X-Trace-ID` header.
+
+### Your own `HttpClient`
+
+To send every request through your own `HttpClient` (your handler, proxy or TLS settings), use the
+six-argument constructor. This overload has no default values, so pass all six arguments. Named arguments
+are fine, but none may be left out:
+
+```csharp
+using Smritea.Sdk;
+
+var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+using var client = new SmriteaClient(
+    apiKey: "smrt_<prefix>_<secret>",
+    appId: "app_...",
+    baseUrl: null,          // null: https://api-us.smritea.ai
+    maxRetries: 2,
+    traceId: null,
+    httpClient: http);
+```
+
+`new SmriteaClient(apiKey: k, appId: a, httpClient: h)` does not compile. Pass `null` for `httpClient` (or
+use the five-argument form) to let the SDK create its own client. `Dispose` never disposes the `HttpClient`
+you supply; you own its life cycle.
+
+### Dispose and reuse
+
+`SmriteaClient` implements `IDisposable`. `Dispose` releases the two generated API clients it holds. Create
+one instance and reuse it for all calls; wrap it in `using` (as above) or dispose it when your app stops.
+
+### Timeout
+
+When the SDK builds its own HTTP client, it limits each HTTP exchange to `SmriteaClient.DefaultTimeout` (10
+seconds, a public `TimeSpan`). The 10 seconds cover one exchange from sending the request until the whole
+response body is read. A retry after HTTP 429 starts a new exchange with a new budget, and the retry sleep is
+not counted. A timeout is never retried.
+
+There is no timeout parameter. A `HttpClient` you supply gets no SDK timeout: only its own
+`HttpClient.Timeout` and the `CancellationToken` of the call limit a request. To use another limit, supply a
+client configured with it. See [Error handling](#error-handling) for the exception a timeout throws.
+
+### Result types
+
+The names `DocumentCreationResult`, `MemoryCreationResult`, `Memory` and `SearchResult` used in this README
+are `global using` aliases that are visible only inside the SDK's own compilation. They do not exist in your
+code. Use `var`, or the real types from the `Smritea.Internal.Autogen.Model` namespace:
+
+| Name used in this README | Real type |
+|---|---|
+| `DocumentCreationResult` | `DocumentCreateResponse` |
+| `MemoryCreationResult` | `CreateMemoryResponse` |
+| `Memory` | `MemoryResponse` |
+| `SearchResult` | `SearchMemoryResponse` |
+
+The examples below use `var`.
 
 ---
 
@@ -127,7 +188,7 @@ var result = await client.AddAsync("User prefers concise replies",
 Console.WriteLine(result.Document.DocumentId); // doc_...
 ```
 
-`AddAsync` returns a `DocumentCreationResult`. Its `Document` holds `DocumentId`, `DocumentIdentifier`, `Kind`,
+`AddAsync` returns a `DocumentCreationResult` (see [Result types](#result-types)). Its `Document` holds `DocumentId`, `DocumentIdentifier`, `Kind`,
 `State`, `ContentOmitted` and `StorageUrl`.
 
 | `AddOptions` method | Type | Default | Description |
@@ -190,8 +251,9 @@ Console.WriteLine(result.Memories[0].Id); // mem_...
 ```
 
 `AddConversationAsync` returns a `MemoryCreationResult`. One call can store several facts, so read each one from
-`Memories`. It takes the same `AddOptions` as `AddAsync`. `AddConversationAsync` rejects a null list, an empty list, or a list
+`Memories`; see the [`MemoryCreationResult` reference](#memorycreationresult-reference). It takes the same `AddOptions` as `AddAsync`. `AddConversationAsync` rejects a null list, an empty list, or a list
 with a null element with a `SmriteaBadRequestException` (HTTP status 400, code `INVALID_MESSAGES`), before any request is sent.
+A message whose `actorType` is not `"user"`, `"agent"` or `"system"` throws `ArgumentException`, also before any request is sent.
 
 | `Message` member | Type | Description |
 |---|---|---|
@@ -216,11 +278,20 @@ foreach (var r in results)
     Console.WriteLine($"{r.Score}  {r.Memory.Content}");
 ```
 
-Results are ordered by relevance (descending). Each result exposes `Score` (0.0–1.0) and `Memory`, which holds the memory fields such as `Content` and `Id`.
+`SearchAsync(string query, SearchOptions? opts = null, CancellationToken ct = default)` takes the search text as
+its first parameter. It is required and is not part of `SearchOptions`. The call returns an `IReadOnlyList` of
+`SearchResult`, empty when nothing matches.
+
+Results are ordered by relevance (descending). Each result exposes `Score` (0.0–1.0) and `Memory`, a smaller
+memory object that holds only `ActiveFrom`, `ActiveTo`, `Content`, `Id`, `Metadata` and `Scope` (see the
+[search result memory reference](#search-result-memory-reference)). It has no `AppId`, `RelativeStanding`,
+`CreatedAt` or `UpdatedAt`; call `GetAsync` with its `Id` to read the full memory.
+
+`WithLimit(v)` sets the number of results. It must not exceed the server's `top_n_max` (default 20); a larger
+value returns a 400 error. Omit it to use the app's `top_n`.
 
 | `SearchOptions` method | Type | Default | Description |
 |---|---|---|---|
-| `query` | `string` | required | Search text |
 | `WithScope(v)` | `SearchScope` | `null` | Filter by document ID or source type (see [`SearchScope`](#searchscope)) |
 | `WithLimit(v)` | `int` | app default | Max results to return; at most the server's `top_n_max` |
 | `WithGraphDepth(v)` | `int` | `null` | Graph traversal depth, 1 to 5 |
@@ -228,9 +299,12 @@ Results are ordered by relevance (descending). Each result exposes `Score` (0.0�
 | `WithToTime(v)` | `string` | `null` | End of the Time filter, as Instant text. Cannot be combined with `WithValidAt`. |
 | `WithValidAt(v)` | `string` | `null` | Instant as Instant text; returns memories whose Validity window contains it |
 | `WithMethod(v)` | `string` | app default | `"quick_search"` \| `"deep_search"` \| `"context_aware_search"` |
-| `WithRerankerType(v)` | `string` | app default | Applies to `deep_search` only |
+| `WithRerankerType(v)` | `string` | app default | Applies to `deep_search` only. One of `"rrf"`, `"mmr"`, `"temporal"`, `"cross_encoder"`, `"node_distance"`, `"rrf_temporal"`, `"cross_encoder_temporal"` |
 | `WithMetadataFilter(v)` | `Dictionary<string, object>` | `null` | Operator filter over memory metadata |
 | `WithSpeakerActorId(v)` | `string` | `null` | Who is asking. Never filters results. |
+
+An unknown `WithRerankerType` value (or an unknown `WithMethod` value) throws `ArgumentException` before any
+request is sent. Matching is case-insensitive.
 
 ---
 
@@ -264,8 +338,6 @@ using Smritea.Sdk;
 var results = await client.SearchAsync("",
     new SearchOptions().WithLimit(20));
 ```
-
-`limit` must not exceed the server's `top_n_max` (default 20); a larger value returns a 400 error. Omit it to use the app's `top_n`.
 
 ---
 
@@ -310,8 +382,51 @@ catch (SmriteaException ex)
 | `SmriteaDeserializationException` | — | Server returned an unexpected response body |
 | `SmriteaException` | other | Unexpected server error (5xx / unknown) |
 
-Every exception carries `Code` (the server's machine-readable wire code), `HTTPStatus`, `Retryable`,
-and `Body` (the full parsed response body).
+Every exception carries these properties:
+
+| Property | Type | Description |
+|---|---|---|
+| `Code` | `string?` | The server's machine-readable wire code; `"INTERNAL_ERROR"` when none is given |
+| `HTTPStatus` | `int?` | The HTTP status code; `null` when there is none |
+| `Retryable` | `bool` | `true` when the server marked the error retryable |
+| `Body` | `object?` | The full parsed response body; `null` when not available |
+| `RequestId` | `string?` | See [Request IDs](#request-ids) |
+
+`SmriteaTooManyRequestsException` adds `RetryAfter` (`int?`, seconds), read from the `Retry-After` response header.
+
+### Retry on HTTP 429
+
+The SDK retries only HTTP 429. Other errors are thrown at once.
+
+- `maxRetries` defaults to 2. A negative value is treated as 0, which turns retry off.
+- The sleep before a retry is 90 % of the `Retry-After` header, when the server sends one above 0. Otherwise it is
+  `1s * 2^attempt` with plus or minus 25 % random jitter.
+- Each sleep is capped at 30 seconds.
+- When the retries run out, the last `SmriteaTooManyRequestsException` is thrown with `RetryAfter` set from the
+  last response, so you can apply your own backoff.
+
+### Timeouts
+
+A call that exceeds the [timeout](#timeout) does not throw a `SmriteaException`. It throws
+`TaskCanceledException` from the generated client, and its `InnerException` is a `TimeoutException`. So
+`catch (SmriteaException)` does not catch it.
+
+```csharp
+using Smritea.Sdk;
+
+try
+{
+    var results = await client.SearchAsync("preferences");
+}
+catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
+{
+    Console.WriteLine("The request timed out");
+}
+catch (SmriteaException ex)
+{
+    Console.WriteLine($"smritea error: {ex.Code}");
+}
+```
 
 ### Request IDs
 
@@ -334,6 +449,28 @@ catch (SmriteaException e)
 
 ---
 
+## Input types
+
+Each type below is built with a constructor or with chained `With*` methods, as in the examples above.
+
+| Type | Member | Type | Description |
+|---|---|---|---|
+| `Message` | `ActorId` | `string` | Speaker identifier (constructor argument). Max 64 characters. |
+| `Message` | `ActorType` | `string` | `"user"` \| `"agent"` \| `"system"` (constructor argument) |
+| `Message` | `Content` | `string` | Message text (constructor argument) |
+| `Message` | `ActorName` | `string?` | Display name; set with `WithActorName(v)` |
+| `Message` | `EventOccurredAt` | `string?` | [Instant text](#instant-text); set with `WithEventOccurredAt(v)` |
+| `SearchScope` | `DocumentId` | `string?` | See [`SearchScope`](#searchscope) |
+| `SearchScope` | `SourceType` | `string?` | See [`SearchScope`](#searchscope) |
+| `RelativeStanding` | `Importance` | `float?` | 0.0 to 1.0; higher ranks higher. Set with `WithImportance(v)` |
+| `RelativeStanding` | `Decay` | `Decay?` | Set with `WithDecay(v)` |
+| `Decay` | `Function` | `string?` | `"none"` \| `"exponential"` \| `"linear"` \| `"gaussian"`; set with `WithFunction(v)` |
+| `Decay` | `RatePerDay` | `float?` | Greater than 0; only with `"exponential"` |
+| `Decay` | `ZeroAfterDays` | `float?` | Greater than 0; only with `"linear"` |
+| `Decay` | `ScaleDays` | `float?` | Greater than 0; only with `"gaussian"` |
+
+---
+
 ## SearchScope
 
 `new SearchScope()` builds the filter passed to `WithScope(...)` on `SearchOptions`. Every field is optional.
@@ -351,10 +488,39 @@ Each field is set through a chained method. A search never filters by actor.
 | `Id` | `string?` | Memory ID (`mem_...`) |
 | `AppId` | `string?` | App this memory belongs to |
 | `Content` | `string?` | Memory text |
-| `Scope` | `MemoryResponseScope?` | Who said it and where it came from: `ActorId`, `ActorType`, `ActorName`, `DocumentId`, `SourceType`. |
-| `Metadata` | `Dictionary<string, object>?` | Arbitrary key-value pairs |
+| `Scope` | `MemoryResponseScope?` | Who said it and where it came from: `ActorId`, `ActorType`, `ActorName`, `DocumentId`, `ChunkId`, `SourceType`. |
+| `Metadata` | `Object` | The key-value pairs you stored. The input is a `Dictionary<string, object>`; the output is typed as `Object` |
 | `RelativeStanding` | `RelativeStandingConfig?` | Importance and temporal decay configuration. Its `Decay` holds the function and its one parameter. |
 | `ActiveFrom` | `string?` | Start of the Validity window, as [Instant text](#instant-text) |
 | `ActiveTo` | `string?` | End of the Validity window, as Instant text; `null` when open-ended |
 | `CreatedAt` | `string?` | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
 | `UpdatedAt` | `string?` | Last update time, same form as `CreatedAt` |
+
+## Search result memory reference
+
+`SearchResult.Memory` is a smaller object than `Memory`. It has no `AppId`, `RelativeStanding`, `CreatedAt`
+or `UpdatedAt`.
+
+| Property | Type | Description |
+|---|---|---|
+| `Id` | `string` | Memory ID (`mem_...`) |
+| `Content` | `string` | Memory text |
+| `Scope` | `MemoryResponseScope` | Same scope object as in the `Memory` table |
+| `Metadata` | `Object` | The stored key-value pairs. Typed as `Object` on output |
+| `ActiveFrom` | `string` | Start of the Validity window, as [Instant text](#instant-text) |
+| `ActiveTo` | `string` | End of the Validity window, as Instant text; `null` when open-ended |
+
+## `MemoryCreationResult` reference
+
+The result of `AddConversationAsync`. The real type is `CreateMemoryResponse`.
+
+| Property | Type | Description |
+|---|---|---|
+| `Memories` | `List<MemoryResponse>` | The memories created from the extracted facts. Empty when `ExplicitSkip` is `true` |
+| `FactsExtracted` | `int` | Number of discrete facts extracted from the input; 0 when extraction is off or fails |
+| `SkippedCount` | `int` | Number of facts skipped as exact duplicates |
+| `UpdatedCount` | `int` | Number of facts that updated existing memories |
+| `ExplicitSkip` | `bool` | `true` when no facts were extracted on purpose and nothing was stored |
+| `ExplainTrace` | `Trace` | Trace detail of the extraction (generated type `Trace`) |
+
+The generated models carry no nullability annotations, so these property types are shown without `?`.

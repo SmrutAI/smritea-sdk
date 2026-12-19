@@ -566,7 +566,7 @@ In Go, Java and C# you create it with `NewDecay(function)` / `new Decay(function
 | `content`         | `content`          | `Content`      | `getContent()`       | `Content`      | string  | Memory text                          |
 | `scope`           | `scope`            | `Scope`        | `getScope()`         | `Scope`        | object? | Origin of the memory. See [response scope](#response-scope). |
 | `metadata`        | `metadata`         | `Metadata`     | `getMetadata()`      | `Metadata`     | object? | Arbitrary key-value pairs            |
-| `relative_standing` | `relativeStanding` | `RelativeStanding` | `getRelativeStanding()` | `RelativeStanding` | object? | Importance and temporal decay. See [`RelativeStanding`](#relativestanding-and-decay). |
+| `relative_standing` | `relativeStanding` | `RelativeStanding` | — | `RelativeStanding` | object? | Importance and temporal decay. See [`RelativeStanding`](#relativestanding-and-decay). |
 | `active_from`     | `activeFrom`       | `ActiveFrom`   | `getActiveFrom()`    | `ActiveFrom`   | string  | ISO 8601 — when memory becomes valid |
 | `active_to`       | `activeTo`         | `ActiveTo`     | `getActiveTo()`      | `ActiveTo`     | string? | ISO 8601 — when memory expires       |
 | `created_at`      | `createdAt`        | `CreatedAt`    | `getCreatedAt()`     | `CreatedAt`    | string  | Instant millis, `2026-06-01T10:20:30.123Z` |
@@ -584,6 +584,7 @@ The `scope` of a `Memory` (and of the memory inside a `SearchResult`) says who s
 | `actor_type`   | `actorType`        | `ActorType`  | `getActorType()`  | `ActorType`  | `"user"` \| `"agent"` \| `"system"`         |
 | `actor_name`   | `actorName`        | `ActorName`  | `getActorName()`  | `ActorName`  | Display name of the speaker                 |
 | `document_id`  | `documentId`       | `DocumentId` | `getDocumentId()` | `DocumentId` | Document the memory belongs to              |
+| `chunk_id`     | `chunkId`          | `ChunkId`    | `getChunkId()`    | `ChunkId`    | Chunk of the document the memory came from. Absent when the memory has no chunk. |
 | `source_type`  | `sourceType`       | `SourceType` | `getSourceType()` | `SourceType` | `"conversation"` \| `"document"` \| `"api"` |
 
 ---

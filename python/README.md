@@ -397,7 +397,7 @@ except SmriteaError as e:
 | `id` | str | Memory ID (`mem_...`) |
 | `app_id` | str | App this memory belongs to |
 | `content` | str | Memory text |
-| `scope` | object \| None | Origin of the memory: `actor_id`, `actor_type` and `actor_name` of its speaker, plus `document_id` and `source_type`. |
+| `scope` | object \| None | Origin of the memory: `actor_id`, `actor_type` and `actor_name` of its speaker, plus `document_id`, `chunk_id` and `source_type`. |
 | `metadata` | dict \| None | Arbitrary key-value pairs |
 | `relative_standing` | object \| None | Importance and temporal decay configuration. See [Input types](#input-types). |
 | `active_from` | str \| None | Instant string: start of the Validity window; `None` is a Timeless start. See [Instant strings](#instant-strings). |

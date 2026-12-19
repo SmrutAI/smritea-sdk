@@ -15,13 +15,16 @@ generated:
 
 | Section | What it covers |
 |---------|----------------|
-| [Installation](#installation) | Requires Node.js 18+. Ships as ESM + CJS with bundled type declarations. |
-| [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
-| [Quickstart](#quickstart) | Quickstart |
-| [Constructor](#constructor) | Constructor |
-| [Methods](#methods) | All methods are async and return Promises. |
-| [Error handling](#error-handling) | Error handling |
-| [`Memory` type reference](#memory-type-reference) | All fields use camelCase. |
+| [Installation](#installation) | Install the package from npm. |
+| [Get your API key](#get-your-api-key) | Create an account, an app and your credentials. |
+| [Quickstart](#quickstart) | Save a document and a conversation, then search. |
+| [Constructor](#constructor) | Client options: base URL, retries, trace ID and custom `fetch`. Retry and timeout behaviour. |
+| [Methods](#methods) | `add`, `addConversation`, `search`, `get`, `delete` and `getAll`. |
+| [Time values](#time-values) | The Instant form used for every time input and output. |
+| [Error handling](#error-handling) | Error classes, error fields and when each is thrown. |
+| [SearchScope](#searchscope) | The `scope` filter of `search`. |
+| [RelativeStanding](#relativestanding) | Importance and temporal decay of a memory. |
+| [`Memory` type reference](#memory-type-reference) | Fields of the result types: `Memory`, `SearchResult` and `MemoryCreationResult`. |
 
 TypeScript SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -35,7 +38,7 @@ TypeScript SDK for the [smritea](https://smritea.ai) AI memory system.
 npm install smritea-sdk
 ```
 
-Requires Node.js 18+. Ships as ESM + CJS with bundled type declarations.
+Ships as ESM + CJS with bundled type declarations.
 
 ---
 
@@ -94,15 +97,42 @@ import { SmriteaClient } from 'smritea-sdk';
 const client = new SmriteaClient({
   apiKey: 'smrt_<prefix>_<secret>',       // required
   appId: 'app_...',                       // required
-  baseUrl: 'https://api-us.smritea.ai',      // optional, default shown
+  baseUrl: 'https://api-us.smritea.ai',   // optional, default shown
   maxRetries: 2,                          // optional, default 2; 0 disables retry
   traceId: 'checkout-flow-2026',          // optional, see below
+  fetch: globalThis.fetch,                // optional, see below
 });
 ```
 
+| Option | Default | Description |
+|---|---|---|
+| `apiKey` | required | Your API key (format `smrt_<prefix>_<secret>`) |
+| `appId` | required | The app ID used for all memory operations |
+| `baseUrl` | `https://api-us.smritea.ai` | Override the API base URL. One trailing slash is removed. |
+| `maxRetries` | `2` | Automatic retries on HTTP 429. `0` disables retry. A negative value is treated as `0`. See [Retries](#retries). |
+| `traceId` | `undefined` | Trace ID sent as the `X-Trace-ID` header. See below. |
+| `fetch` | the global `fetch`, with a 10 s timeout | The `fetch` function that sends every request. See [Timeout](#timeout). |
+
 `traceId` is sent as the `X-Trace-ID` header on every request, so your own logs and the smritea request logs can be correlated. It must be 8-100 characters, limited to A-Z, a-z, 0-9, `.`, `_`, `:` and `-`. An invalid value throws a `TypeError` from the constructor, before any network call is made.
 
-`fetch` (optional) is the `fetch` function that sends every request: pass your own for an HTTP agent, proxy, timeout or instrumentation. The default is the global `fetch`.
+### Retries
+
+The SDK retries on HTTP 429 only. Other errors are never retried.
+
+- `maxRetries` is the number of retries after the first attempt. The default is 2.
+- When the response has a `Retry-After` header, the SDK sleeps 90 % of that many seconds.
+- Otherwise it sleeps `1s * 2^attempt` with ±25 % random jitter.
+- A sleep never exceeds 30 seconds.
+- When the retries run out, the SDK throws `SmriteaTooManyRequestsError`. Its `retryAfter` holds the `Retry-After` value of the last response, in seconds, when the header was present.
+
+### Timeout
+
+When you pass no `fetch`, the SDK uses the global `fetch` limited to 10 seconds in total for one HTTP exchange, from sending the request until the whole response body has been read. The value is exported as `DEFAULT_TIMEOUT_MS` (`10_000`).
+
+- A retry after a 429 starts a new exchange with a fresh 10 second budget. The retry sleep does not count.
+- There is no timeout option. For another value, pass your own `fetch` that applies it.
+- A `fetch` you pass is used exactly as given. The SDK adds no timeout or signal to it.
+- A timeout or a network failure throws `SmriteaError`. See [Error handling](#error-handling).
 
 ---
 
@@ -126,7 +156,7 @@ Returns a `DocumentCreationResult`. Its `document` field has `documentId`, `docu
 | Option | Default | Description |
 |---|---|---|
 | `documentIdentifier` | `undefined` | Your own identifier for the document |
-| `metadata` | `undefined` | Arbitrary key-value object |
+| `metadata` | `undefined` | Plain key-value object. An array, `null` or a non-object throws `SmriteaBadRequestError` (message `metadata must be a plain object (dictionary)`, HTTP status 400, default code `INTERNAL_ERROR`) before any request is sent. |
 | `relativeStanding` | `undefined` | Importance and temporal decay, see [`RelativeStanding`](#relativestanding) |
 
 ---
@@ -144,7 +174,9 @@ const result = await client.addConversation(
 console.log(result.memories?.[0]?.id); // mem_...
 ```
 
-`messages` must hold at least one message. An empty list throws `SmriteaBadRequestError` before any request is sent.
+Returns a `MemoryCreationResult`, see [`MemoryCreationResult`](#memorycreationresult).
+
+`messages` must hold at least one message. An empty list throws `SmriteaBadRequestError` before any request is sent. `metadata` that is not a plain object throws `SmriteaBadRequestError` in the same way, as for `add`.
 
 | `Message` field | Required | Description |
 |---|---|---|
@@ -152,12 +184,12 @@ console.log(result.memories?.[0]?.id); // mem_...
 | `actorType` | yes | `"user"` \| `"agent"` \| `"system"` |
 | `content` | yes | What the speaker said |
 | `actorName` | no | Display name of the speaker |
-| `eventOccurredAt` | no | Instant when the message happened, in the form described under [Time values](#time-values), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. When an extracted fact states no date of its own, this time becomes its `activeFrom`. When omitted, relative words resolve from the server's current time and `activeFrom` stays empty for such a fact. |
+| `eventOccurredAt` | no | Instant when the message happened, in the form described under [Time values](#time-values), for example `2026-05-20T18:05:00Z`. Relative words such as "yesterday" resolve from it. When an extracted fact states no date of its own, this time becomes its `activeFrom`. When omitted, it defaults to the current time. |
 
 | Option | Default | Description |
 |---|---|---|
 | `documentIdentifier` | `undefined` | Your own identifier for the conversation's document |
-| `metadata` | `undefined` | Arbitrary key-value object |
+| `metadata` | `undefined` | Plain key-value object, validated as for `add` |
 | `relativeStanding` | `undefined` | Importance and temporal decay, see [`RelativeStanding`](#relativestanding) |
 
 ---
@@ -173,7 +205,7 @@ const results = await client.search('dietary restrictions', {
 results.forEach(r => console.log(r.score, r.memory?.content));
 ```
 
-Results are ordered by relevance (descending). Each result exposes `score` (0.0–1.0) and a `memory` object holding the `Memory` fields.
+Results are ordered by relevance (descending). Each result is a `SearchResult`, see the [result types](#memory-type-reference). Its `memory` is a `SearchMemoryResult`, a smaller object than `Memory`: it has no `appId`, `relativeStanding`, `createdAt` or `updatedAt`.
 
 | Search method | When to use |
 |---|---|
@@ -186,13 +218,26 @@ Results are ordered by relevance (descending). Each result exposes `score` (0.0�
 | `scope` | `undefined` | Filter by `documentId` or `sourceType`, see [`SearchScope`](#searchscope) |
 | `limit` | app default | Max results to return; at most the server's `top_n_max` |
 | `method` | app default | Search strategy |
-| `rerankerType` | app default | Applies to `deep_search` only |
+| `rerankerType` | app default | Reranker override. Applies to `deep_search` only. One of `rrf_temporal`, `rrf`, `temporal`, `node_distance`, `mmr`, `cross_encoder`, `cross_encoder_temporal`. |
 | `graphDepth` | `undefined` | Graph traversal depth, 1 to 5 |
 | `fromTime` | `undefined` | Instant (see [Time values](#time-values)) starting a time range. Cannot be combined with `validAt`. |
 | `toTime` | `undefined` | Instant ending a time range. Cannot be combined with `validAt`. |
 | `validAt` | `undefined` | Instant used as the Reference time; returns memories whose Validity window contains it. Cannot be combined with `fromTime` or `toTime`. |
-| `metadataFilter` | `undefined` | Operator filter over memory metadata |
-| `speakerActorId` | `undefined` | Who is asking. Never filters results. |
+| `metadataFilter` | `undefined` | MongoDB-style operator filter over memory metadata. See [`metadataFilter`](#metadatafilter). |
+| `speakerActorId` | `undefined` | Who is asking. Never filters results. Max 64 characters. |
+
+#### `metadataFilter`
+
+Supported operators: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$and`, `$or`, `$not` and the wildcard `"*"`.
+
+- Values must be a string or a number (integer or float). The server rejects booleans and nested objects.
+- `$contains` is not supported. A search that uses it is rejected with HTTP 422 and code `CONTAINS_NOT_SUPPORTED`.
+
+```typescript
+await client.search('engineers', {
+  metadataFilter: { $and: [{ department: 'eng' }, { level: { $gt: 3 } }] },
+});
+```
 
 ---
 
@@ -258,6 +303,7 @@ import {
   SmriteaConflictError,
   SmriteaUnprocessableError,
   SmriteaTooManyRequestsError,
+  SmriteaDeserializationError,
   SmriteaError,
 } from 'smritea-sdk';
 
@@ -270,6 +316,18 @@ try {
   if (e instanceof SmriteaPaymentRequiredError) console.log('Plan quota exceeded');
 }
 ```
+
+Every error class extends `SmriteaError` and has these fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `message` | `string` | The server's `message` when the response body has one, otherwise a fallback text. |
+| `httpStatus` | `number?` | The HTTP status code. `undefined` for a timeout or network failure. |
+| `code` | `string` | The server's stable error code, for example `MEMORY_NOT_FOUND`. `'INTERNAL_ERROR'` when none is available. |
+| `body` | `unknown` | The full parsed response body, when it was JSON. |
+| `retryable` | `boolean` | `true` when the server marked the error retryable. Always `true` on `SmriteaTooManyRequestsError`. Otherwise `false` when the server did not say. |
+| `requestId` | `string?` | See below. |
+| `retryAfter` | `number?` | Only on `SmriteaTooManyRequestsError`. The `Retry-After` header value in seconds, when present. |
 
 Every `SmriteaError` and its subclasses expose `requestId`, the server's request ID for the failed call. It is taken from the response body's `request_id` field when that is a non-empty string, otherwise from the `X-Request-ID` response header. It is `undefined` when neither is present:
 
@@ -285,15 +343,16 @@ try {
 
 | Exception | HTTP | When |
 |---|---|---|
-| `SmriteaBadRequestError` | 400 | Invalid request parameters. A malformed time value is code `INVALID_INSTANT` (see [Time values](#time-values)). |
+| `SmriteaBadRequestError` | 400 | Invalid request parameters. A malformed time value is code `INVALID_INSTANT` (see [Time values](#time-values)). Also thrown by the SDK, before any request, for an empty `messages` list or `metadata` that is not a plain object. |
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
 | `SmriteaNotFoundError` | 404 | Memory ID does not exist |
 | `SmriteaConflictError` | 409 | Resource conflict |
 | `SmriteaUnprocessableError` | 422 | Unprocessable entity |
-| `SmriteaTooManyRequestsError` | 429 | Rate limit hit — check `.retryAfter` |
-| `SmriteaError` | other | Unexpected server error |
+| `SmriteaTooManyRequestsError` | 429 | Rate limit hit and the retries ran out. Check `.retryAfter`. See [Retries](#retries). |
+| `SmriteaDeserializationError` | none | Exported for a response that cannot be deserialized. The SDK does not throw it today. |
+| `SmriteaError` | other | Any other status, for example 5xx. Also a timeout or a network failure: then `message` is `String(err)` of the underlying error, `httpStatus` is `undefined` and `code` is `'INTERNAL_ERROR'`. |
 
 ---
 
@@ -337,17 +396,54 @@ An invalid decay object (unknown `function`, missing, non-finite or non-positive
 
 ## `Memory` type reference
 
-All fields use `camelCase`.
+All fields use `camelCase`. Every field of every result type below is optional in the generated types, so check for `undefined` before use.
+
+### Memory
+
+Returned by `get`, and in `memories` of a `MemoryCreationResult`.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | `string` | Memory ID (`mem_...`) |
-| `appId` | `string` | App this memory belongs to |
-| `content` | `string` | Memory text |
-| `scope` | `object?` | `actorId`, `actorType` and `actorName` of the speaker of this memory, plus `documentId` and `sourceType`. |
+| `id` | `string?` | Memory ID (`mem_...`) |
+| `appId` | `string?` | App this memory belongs to |
+| `content` | `string?` | Memory text |
+| `scope` | `object?` | `actorId`, `actorType` and `actorName` of the speaker of this memory, plus `documentId`, `chunkId` and `sourceType`. |
 | `metadata` | `object?` | Arbitrary key-value pairs |
 | `relativeStanding` | `object?` | Importance and temporal decay configuration, see [`RelativeStanding`](#relativestanding). |
-| `activeFrom` | `string` | Instant (see [Time values](#time-values)) when the memory becomes valid |
+| `activeFrom` | `string?` | Instant (see [Time values](#time-values)) when the memory becomes valid |
 | `activeTo` | `string?` | Instant when the memory expires |
-| `createdAt` | `string` | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
-| `updatedAt` | `string` | Last update time, same form as `createdAt` |
+| `createdAt` | `string?` | Creation time, Instant millis text such as `2026-06-01T10:20:30.123Z` |
+| `updatedAt` | `string?` | Last update time, same form as `createdAt` |
+
+### SearchResult
+
+Returned by `search`, as a list.
+
+| Field | Type | Description |
+|---|---|---|
+| `score` | `number?` | Relevance score, 0.0–1.0 |
+| `memory` | `SearchMemoryResult?` | The matching memory, see below |
+
+`SearchMemoryResult` has only these fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string?` | Memory ID (`mem_...`) |
+| `content` | `string?` | Memory text |
+| `scope` | `object?` | Same as the `Memory` `scope`: `actorId`, `actorType`, `actorName`, `documentId`, `chunkId` and `sourceType`. |
+| `metadata` | `object?` | Arbitrary key-value pairs |
+| `activeFrom` | `string?` | Instant when the memory becomes valid |
+| `activeTo` | `string?` | Instant when the memory expires |
+
+### MemoryCreationResult
+
+Returned by `addConversation`.
+
+| Field | Type | Description |
+|---|---|---|
+| `memories` | `Memory[]?` | All memories created from the extracted facts. When extraction is disabled or fails, one memory with the original content. Empty when `explicitSkip` is true. |
+| `factsExtracted` | `number?` | Number of discrete facts extracted from the input. 0 when extraction is disabled or fails, or when no facts were found. |
+| `skippedCount` | `number?` | Number of facts skipped as exact duplicates |
+| `updatedCount` | `number?` | Number of facts that updated existing memories |
+| `explicitSkip` | `boolean?` | `true` when the LLM intentionally extracted no facts. Nothing was stored. |
+| `explainTrace` | `object?` | Trace of how the result was produced. Optional. |
