@@ -7,16 +7,12 @@
  */
 
 export type {
-  CreateMemoryResponse as MemoryCreationResult,
-  DocumentCreateResponse as DocumentCreationResult,
+  IngestionJobHandle,
   MemoryResponse as Memory,
   SearchMemoryResponse as SearchResult,
 } from './_internal/autogen/models/index.js';
-// MemoryCreationResult is the response from addConversation(). Contains all memories
-// created from the extracted facts (memories[]), plus extraction metadata:
-// factsExtracted, skippedCount, updatedCount.
-// DocumentCreationResult is the response from add(). Its `document` field describes the
-// saved document: documentId, documentIdentifier, kind, state, contentOmitted, storageUrl.
+// The server answers POST /memories and POST /documents with 202 and an IngestionJobHandle
+// (jobId, status): the content is queued, not yet stored. add() and addConversation() return it.
 
 /** One message of a conversation passed to `addConversation`. */
 export interface Message {

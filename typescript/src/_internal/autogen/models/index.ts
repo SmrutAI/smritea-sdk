@@ -2,14 +2,13 @@
 /* eslint-disable */
 export * from './APIError';
 export * from './CreateMemoryRequest';
-export * from './CreateMemoryResponse';
 export * from './DecayConfig';
 export * from './DocumentCreateRequest';
-export * from './DocumentCreateResponse';
 export * from './DocumentCreateScope';
-export * from './DocumentView';
 export * from './EntityExtractionOverrides';
 export * from './FactExtractionOverrides';
+export * from './IngestionJobHandle';
+export * from './IngestionJobStatus';
 export * from './MemoryCreateScope';
 export * from './MemoryFilterScope';
 export * from './MemoryMessageInput';
@@ -17,6 +16,7 @@ export * from './MemoryResponse';
 export * from './MemoryResponseScope';
 export * from './PersonaDomainConfig';
 export * from './PersonaExtractionConfig';
+export * from './PublicIngestionJobView';
 export * from './RelativeStandingConfig';
 export * from './RerankerType';
 export * from './SearchMemoriesResponse';

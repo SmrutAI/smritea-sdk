@@ -3,10 +3,8 @@ package ai.smritea.sdk;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
-import ai.smritea.sdk._internal.autogen.model.DocumentCreateResponse;
-import ai.smritea.sdk._internal.autogen.model.DocumentView;
-import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
 import ai.smritea.sdk.errors.SmriteaBadRequestError;
 import ai.smritea.sdk.errors.SmriteaConflictError;
 import ai.smritea.sdk.errors.SmriteaDeserializationError;
@@ -19,19 +17,15 @@ import ai.smritea.sdk.errors.SmriteaUnauthorizedError;
 import ai.smritea.sdk.errors.SmriteaUnprocessableError;
 import ai.smritea.sdk.model.AddOptions;
 import ai.smritea.sdk.model.Decay;
-import ai.smritea.sdk.model.DocumentCreationResult;
 import ai.smritea.sdk.model.Memory;
-import ai.smritea.sdk.model.MemoryCreationResult;
 import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.RelativeStanding;
 import ai.smritea.sdk.model.SearchOptions;
 import ai.smritea.sdk.model.SearchResult;
 import ai.smritea.sdk.model.SearchScope;
-import ai.smritea.sdk.model.StageTrace;
-import ai.smritea.sdk.model.StepTrace;
-import ai.smritea.sdk.model.Trace;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
@@ -44,9 +38,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 @WireMockTest
 class SmriteaClientTest {
@@ -57,15 +50,26 @@ class SmriteaClientTest {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
-  private static String memCreateJson(String id, String content) {
-    CreateMemoryResponse resp =
-        new CreateMemoryResponse()
-            .addMemoriesItem(new MemoryResponse().id(id).content(content).appId("app-test"));
+  /** The body the server sends with 202 for an accepted ingestion job. */
+  private static String jobHandleJson(String jobId, IngestionJobStatus status) {
+    IngestionJobHandle resp = new IngestionJobHandle().jobId(jobId).status(status);
     try {
       return MAPPER.writeValueAsString(resp);
     } catch (Exception e) {
-      throw new RuntimeException("memCreateJson failed", e);
+      throw new RuntimeException("jobHandleJson failed", e);
     }
+  }
+
+  private static String queuedJobJson(String jobId) {
+    return jobHandleJson(jobId, IngestionJobStatus.IngestionJobStatusQueued);
+  }
+
+  /** A 202 Accepted response with the given JSON body. */
+  private static ResponseDefinitionBuilder accepted(String body) {
+    return aResponse()
+        .withStatus(202)
+        .withHeader("Content-Type", "application/json")
+        .withBody(body);
   }
 
   private SmriteaClient clientFor(WireMockRuntimeInfo wm) {
@@ -78,24 +82,6 @@ class SmriteaClientTest {
 
   private static final List<Message> ONE_MESSAGE =
       List.of(Message.builder("alice", "user", "hello").build());
-
-  private static String docCreateJson(String documentId) {
-    DocumentCreateResponse resp =
-        new DocumentCreateResponse()
-            .document(
-                new DocumentView()
-                    .documentId(documentId)
-                    .documentIdentifier("handbook-v2")
-                    .kind("text")
-                    .state("pending")
-                    .contentOmitted(false)
-                    .storageUrl("s3://bucket/key"));
-    try {
-      return MAPPER.writeValueAsString(resp);
-    } catch (Exception e) {
-      throw new RuntimeException("docCreateJson failed", e);
-    }
-  }
 
   /** The body of the only request that WireMock received on the path, parsed. */
   private static JsonNode sentBody(String path) throws Exception {
@@ -126,11 +112,11 @@ class SmriteaClientTest {
 
   private static List<AddOperation> addOperations() {
     return List.of(
-        new AddOperation("add", DOCUMENTS_PATH, docCreateJson("doc-ok"), c -> c.add("x", null)),
+        new AddOperation("add", DOCUMENTS_PATH, queuedJobJson("job-doc-ok"), c -> c.add("x", null)),
         new AddOperation(
             "addConversation",
             MEMORIES_PATH,
-            memCreateJson("mem-ok", "ok"),
+            queuedJobJson("job-mem-ok"),
             c -> c.addConversation(ONE_MESSAGE, null)));
   }
 
@@ -142,28 +128,28 @@ class SmriteaClientTest {
   // Add (document)
   // -----------------------------------------------------------------------
 
+  // Tests add(): a 202 body with a job id and a status is exposed as the job id and the status.
   @Test
   void testAdd_Success(WireMockRuntimeInfo wm) {
-    stubFor(post(DOCUMENTS_PATH).willReturn(okJson(docCreateJson("doc-1"))));
+    stubFor(post(DOCUMENTS_PATH).willReturn(accepted(queuedJobJson("job-1"))));
 
-    DocumentCreationResult result = clientFor(wm).add("hello world", null);
+    IngestionJobHandle result = clientFor(wm).add("hello world", null);
 
-    assertNotNull(result);
-    DocumentView document = result.getDocument();
-    assertNotNull(document);
-    assertEquals("doc-1", document.getDocumentId());
-    assertEquals("handbook-v2", document.getDocumentIdentifier());
-    assertEquals("text", document.getKind());
-    assertEquals("pending", document.getState());
-    assertEquals(Boolean.FALSE, document.getContentOmitted());
-    assertEquals("s3://bucket/key", document.getStorageUrl());
+    assertNotNull(result, "add must return a result for a 202 response");
+    assertEquals("job-1", result.getJobId(), "job id of the 202 body");
+    assertEquals(
+        IngestionJobStatus.IngestionJobStatusQueued, result.getStatus(), "status of the 202 body");
   }
 
+  // Tests add(): an empty 202 body gives a result with no job id and no status.
   @Test
-  void testAdd_NoDocumentInResponse(WireMockRuntimeInfo wm) {
-    stubFor(post(DOCUMENTS_PATH).willReturn(okJson("{}")));
+  void testAdd_NoJobHandleFieldsInResponse(WireMockRuntimeInfo wm) {
+    stubFor(post(DOCUMENTS_PATH).willReturn(accepted("{}")));
 
-    assertNull(clientFor(wm).add("hello", null).getDocument());
+    IngestionJobHandle result = clientFor(wm).add("hello", null);
+
+    assertNull(result.getJobId(), "job id must be null when the body omits it");
+    assertNull(result.getStatus(), "status must be null when the body omits it");
   }
 
   private static Stream<Arguments> addRequestCases() {
@@ -220,7 +206,7 @@ class SmriteaClientTest {
   @MethodSource("addRequestCases")
   void testAdd_SendsRequest(String name, AddOptions opts, String wantBody, WireMockRuntimeInfo wm)
       throws Exception {
-    stubFor(post(DOCUMENTS_PATH).willReturn(okJson(docCreateJson("doc-1"))));
+    stubFor(post(DOCUMENTS_PATH).willReturn(accepted(queuedJobJson("job-1"))));
 
     clientFor(wm).add("hello", opts);
 
@@ -247,17 +233,17 @@ class SmriteaClientTest {
   // Add conversation
   // -----------------------------------------------------------------------
 
+  // Tests addConversation(): a 202 body with a job id and a status is exposed unchanged.
   @Test
   void testAddConversation_Success(WireMockRuntimeInfo wm) {
-    stubFor(post(MEMORIES_PATH).willReturn(okJson(memCreateJson("mem-1", "hello world"))));
+    stubFor(post(MEMORIES_PATH).willReturn(accepted(queuedJobJson("job-1"))));
 
-    MemoryCreationResult result = clientFor(wm).addConversation(ONE_MESSAGE, null);
+    IngestionJobHandle result = clientFor(wm).addConversation(ONE_MESSAGE, null);
 
-    assertNotNull(result);
-    assertEquals(1, result.getMemories().size());
-    assertEquals("mem-1", result.getMemories().get(0).getId());
-    assertEquals("hello world", result.getMemories().get(0).getContent());
-    assertEquals("app-test", result.getMemories().get(0).getAppId());
+    assertNotNull(result, "addConversation must return a result for a 202 response");
+    assertEquals("job-1", result.getJobId(), "job id of the 202 body");
+    assertEquals(
+        IngestionJobStatus.IngestionJobStatusQueued, result.getStatus(), "status of the 202 body");
   }
 
   private static Stream<Arguments> addConversationRequestCases() {
@@ -317,7 +303,7 @@ class SmriteaClientTest {
   void testAddConversation_SendsRequest(
       String name, List<Message> messages, AddOptions opts, String wantBody, WireMockRuntimeInfo wm)
       throws Exception {
-    stubFor(post(MEMORIES_PATH).willReturn(okJson(memCreateJson("mem-1", "ok"))));
+    stubFor(post(MEMORIES_PATH).willReturn(accepted(queuedJobJson("job-1"))));
 
     clientFor(wm).addConversation(messages, opts);
 
@@ -371,7 +357,7 @@ class SmriteaClientTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("addOperationStream")
   void testAddOperations_SendAppIdAndApiKeyHeaders(AddOperation op, WireMockRuntimeInfo wm) {
-    stubFor(post(op.path).willReturn(okJson(op.okBody)));
+    stubFor(post(op.path).willReturn(accepted(op.okBody)));
 
     op.call.accept(clientFor(wm));
 
@@ -386,94 +372,26 @@ class SmriteaClientTest {
   // Response mapping of addConversation
   // -----------------------------------------------------------------------
 
-  @ParameterizedTest
-  @NullSource
-  @ValueSource(booleans = {true, false})
-  void testAddConversation_ExplicitSkip(Boolean explicitSkip, WireMockRuntimeInfo wm)
-      throws Exception {
-    CreateMemoryResponse resp = new CreateMemoryResponse().explicitSkip(explicitSkip);
-    stubFor(post(MEMORIES_PATH).willReturn(okJson(MAPPER.writeValueAsString(resp))));
+  // Tests addConversation(): every job status of the 202 body is exposed as the same status.
+  @ParameterizedTest(name = "{0}")
+  @EnumSource(IngestionJobStatus.class)
+  void testAddConversation_JobStatus(IngestionJobStatus status, WireMockRuntimeInfo wm) {
+    stubFor(post(MEMORIES_PATH).willReturn(accepted(jobHandleJson("job-1", status))));
 
-    MemoryCreationResult result = clientFor(wm).addConversation(ONE_MESSAGE, null);
+    IngestionJobHandle result = clientFor(wm).addConversation(ONE_MESSAGE, null);
 
-    assertEquals(explicitSkip, result.getExplicitSkip());
+    assertEquals(status, result.getStatus(), "status must map one to one from the 202 body");
   }
 
+  // Tests addConversation(): an empty 202 body gives a result with no job id and no status.
   @Test
-  void testAddConversation_ExplainTraceAbsent(WireMockRuntimeInfo wm) throws Exception {
-    stubFor(
-        post(MEMORIES_PATH)
-            .willReturn(okJson(MAPPER.writeValueAsString(new CreateMemoryResponse()))));
+  void testAddConversation_NoJobHandleFieldsInResponse(WireMockRuntimeInfo wm) {
+    stubFor(post(MEMORIES_PATH).willReturn(accepted("{}")));
 
-    assertNull(clientFor(wm).addConversation(ONE_MESSAGE, null).getExplainTrace());
-  }
+    IngestionJobHandle result = clientFor(wm).addConversation(ONE_MESSAGE, null);
 
-  @Test
-  void testAddConversation_ExplainTraceMapsStagesAndSteps(WireMockRuntimeInfo wm) throws Exception {
-    ai.smritea.sdk._internal.autogen.model.StepTrace rawStep =
-        new ai.smritea.sdk._internal.autogen.model.StepTrace()
-            .stepName("embed")
-            .durationMs(10)
-            .error("step-error")
-            .input("step-in")
-            .output("step-out")
-            .resultCount(1);
-    ai.smritea.sdk._internal.autogen.model.StageTrace rawStage =
-        new ai.smritea.sdk._internal.autogen.model.StageTrace()
-            .stageName("extract")
-            .durationMs(30)
-            .error("stage-error")
-            .input("stage-in")
-            .output("stage-out")
-            .resultCount(3)
-            .addStepsItem(rawStep);
-    ai.smritea.sdk._internal.autogen.model.Trace rawTrace =
-        new ai.smritea.sdk._internal.autogen.model.Trace().totalMs(42).addStagesItem(rawStage);
-    stubFor(
-        post(MEMORIES_PATH)
-            .willReturn(
-                okJson(
-                    MAPPER.writeValueAsString(new CreateMemoryResponse().explainTrace(rawTrace)))));
-
-    Trace trace = clientFor(wm).addConversation(ONE_MESSAGE, null).getExplainTrace();
-
-    assertNotNull(trace);
-    assertEquals(Integer.valueOf(42), trace.getTotalMs());
-    assertEquals(1, trace.getStages().size());
-    StageTrace stage = trace.getStages().get(0);
-    assertEquals("extract", stage.getStageName());
-    assertEquals(Integer.valueOf(30), stage.getDurationMs());
-    assertEquals("stage-error", stage.getError());
-    assertEquals("stage-in", stage.getInput());
-    assertEquals("stage-out", stage.getOutput());
-    assertEquals(Integer.valueOf(3), stage.getResultCount());
-    assertEquals(1, stage.getSteps().size());
-    StepTrace step = stage.getSteps().get(0);
-    assertEquals("embed", step.getStepName());
-    assertEquals(Integer.valueOf(10), step.getDurationMs());
-    assertEquals("step-error", step.getError());
-    assertEquals("step-in", step.getInput());
-    assertEquals("step-out", step.getOutput());
-    assertEquals(Integer.valueOf(1), step.getResultCount());
-  }
-
-  @Test
-  void testAddConversation_ExplainTraceWithoutStagesOrSteps(WireMockRuntimeInfo wm)
-      throws Exception {
-    ai.smritea.sdk._internal.autogen.model.Trace rawTrace =
-        new ai.smritea.sdk._internal.autogen.model.Trace()
-            .addStagesItem(new ai.smritea.sdk._internal.autogen.model.StageTrace());
-    stubFor(
-        post(MEMORIES_PATH)
-            .willReturn(
-                okJson(
-                    MAPPER.writeValueAsString(new CreateMemoryResponse().explainTrace(rawTrace)))));
-
-    Trace trace = clientFor(wm).addConversation(ONE_MESSAGE, null).getExplainTrace();
-
-    assertNotNull(trace);
-    assertEquals(1, trace.getStages().size());
-    assertTrue(trace.getStages().get(0).getSteps().isEmpty());
+    assertNull(result.getJobId(), "job id must be null when the body omits it");
+    assertNull(result.getStatus(), "status must be null when the body omits it");
   }
 
   // -----------------------------------------------------------------------
@@ -778,7 +696,7 @@ class SmriteaClientTest {
         post(op.path)
             .inScenario("retry-" + op.name)
             .whenScenarioStateIs("retried")
-            .willReturn(okJson(op.okBody)));
+            .willReturn(accepted(op.okBody)));
 
     assertDoesNotThrow(() -> op.call.accept(clientFor(wm)));
 

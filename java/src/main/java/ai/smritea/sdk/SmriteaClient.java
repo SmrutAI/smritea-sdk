@@ -5,11 +5,10 @@ import ai.smritea.sdk._internal.autogen.ApiException;
 import ai.smritea.sdk._internal.autogen.api.SdkDocumentApi;
 import ai.smritea.sdk._internal.autogen.api.SdkMemoryApi;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryRequest;
-import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.DecayConfig;
 import ai.smritea.sdk._internal.autogen.model.DocumentCreateRequest;
-import ai.smritea.sdk._internal.autogen.model.DocumentCreateResponse;
 import ai.smritea.sdk._internal.autogen.model.DocumentCreateScope;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk._internal.autogen.model.MemoryCreateScope;
 import ai.smritea.sdk._internal.autogen.model.MemoryFilterScope;
 import ai.smritea.sdk._internal.autogen.model.MemoryMessageInput;
@@ -32,9 +31,7 @@ import ai.smritea.sdk.errors.SmriteaUnauthorizedError;
 import ai.smritea.sdk.errors.SmriteaUnprocessableError;
 import ai.smritea.sdk.model.AddOptions;
 import ai.smritea.sdk.model.Decay;
-import ai.smritea.sdk.model.DocumentCreationResult;
 import ai.smritea.sdk.model.Memory;
-import ai.smritea.sdk.model.MemoryCreationResult;
 import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.RelativeStanding;
 import ai.smritea.sdk.model.SearchOptions;
@@ -209,10 +206,10 @@ public class SmriteaClient {
    *
    * @param content the document text
    * @param opts optional parameters: document identifier, metadata and relative standing
-   * @return a DocumentCreationResult holding the stored document
+   * @return the handle of the accepted ingestion job
    * @throws SmriteaError on any API error
    */
-  public DocumentCreationResult add(String content, AddOptions opts) {
+  public IngestionJobHandle add(String content, AddOptions opts) {
     DocumentCreateRequest request = new DocumentCreateRequest();
     request.setContent(content);
 
@@ -232,13 +229,13 @@ public class SmriteaClient {
     return executeWithRetry(
         () -> {
           try {
-            DocumentCreateResponse resp = documentApi.sdkCreateDocument(appId, request);
+            IngestionJobHandle resp = documentApi.sdkCreateDocument(appId, request);
             if (resp == null) {
               throw new SmriteaDeserializationError(
-                  "server returned null body for add() — expected a DocumentCreateResponse"
+                  "server returned null body for add() — expected an IngestionJobHandle"
                       + " object");
             }
-            return new DocumentCreationResult(resp);
+            return resp;
           } catch (ApiException e) {
             throw mapError(e);
           }
@@ -251,15 +248,14 @@ public class SmriteaClient {
    *
    * @param messages the messages of the conversation; must not be null, empty or contain null
    * @param opts optional parameters: document identifier, metadata and relative standing
-   * @return a MemoryCreationResult containing all memories created from the extracted facts, plus
-   *     metadata: factsExtracted, skippedCount, updatedCount
+   * @return the handle of the accepted ingestion job
    * @throws SmriteaBadRequestError when {@code messages} is null, empty or contains null, before
    *     any request is sent
    * @throws IllegalArgumentException when a message has an actor type that is not {@code "user"},
    *     {@code "agent"} or {@code "system"}, before any request is sent
    * @throws SmriteaError on any API error
    */
-  public MemoryCreationResult addConversation(List<Message> messages, AddOptions opts) {
+  public IngestionJobHandle addConversation(List<Message> messages, AddOptions opts) {
     if (messages == null || messages.isEmpty()) {
       throw invalidMessages();
     }
@@ -287,13 +283,13 @@ public class SmriteaClient {
     return executeWithRetry(
         () -> {
           try {
-            CreateMemoryResponse resp = api.createMemory(appId, request);
+            IngestionJobHandle resp = api.createMemory(appId, request);
             if (resp == null) {
               throw new SmriteaDeserializationError(
-                  "server returned null body for addConversation() — expected a"
-                      + " CreateMemoryResponse object");
+                  "server returned null body for addConversation() — expected an"
+                      + " IngestionJobHandle object");
             }
-            return new MemoryCreationResult(resp);
+            return resp;
           } catch (ApiException e) {
             throw mapError(e);
           }

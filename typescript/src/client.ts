@@ -9,9 +9,8 @@ import type {
   AddConversationOptions,
   AddOptions,
   Decay,
-  DocumentCreationResult,
+  IngestionJobHandle,
   Memory,
-  MemoryCreationResult,
   Message,
   RelativeStanding,
   SearchOptions,
@@ -88,8 +87,8 @@ export class SmriteaClient {
     this.documentApi = new SDKDocumentApi(configuration);
   }
 
-  /** Save one document. Calls POST /documents and returns the saved document. */
-  async add(content: string, options?: AddOptions): Promise<DocumentCreationResult> {
+  /** Save one document. Calls POST /documents and returns the queued ingestion job handle. */
+  async add(content: string, options?: AddOptions): Promise<IngestionJobHandle> {
     validateDecay(options?.relativeStanding?.decay);
     this.validateMetadata(options?.metadata);
 
@@ -109,8 +108,8 @@ export class SmriteaClient {
     );
   }
 
-  /** Save a conversation. Calls POST /memories with a non-empty list of messages. */
-  async addConversation(messages: Message[], options?: AddConversationOptions): Promise<MemoryCreationResult> {
+  /** Save a conversation. Calls POST /memories and returns the queued ingestion job handle. */
+  async addConversation(messages: Message[], options?: AddConversationOptions): Promise<IngestionJobHandle> {
     if (!Array.isArray(messages) || messages.length === 0) {
       throw new SmriteaBadRequestError('messages must be a non-empty list', 400);
     }

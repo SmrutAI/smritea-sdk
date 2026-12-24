@@ -10,7 +10,7 @@ All URIs are relative to *http://api.smritea.ai/api/v1*
 
 ## sdkCreateDocument
 
-> DocumentCreateResponse sdkCreateDocument(xAppID, request)
+> IngestionJobHandle sdkCreateDocument(xAppID, request)
 
 Create a document
 
@@ -62,7 +62,7 @@ example().catch(console.error);
 
 ### Return type
 
-[**DocumentCreateResponse**](DocumentCreateResponse.md)
+[**IngestionJobHandle**](IngestionJobHandle.md)
 
 ### Authorization
 
@@ -77,8 +77,7 @@ example().catch(console.error);
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-| **201** | Document created successfully |  -  |
-| **207** | Partial success - some content could not be processed; created memories returned |  -  |
+| **202** | Document ingest accepted; poll the job at the Location header |  * Retry-After - Seconds to wait before polling the job <br>  * Location - Path of the ingestion job <br>  |
 | **400** | Invalid request |  -  |
 | **401** | Unauthorized - invalid or missing API key |  -  |
 | **402** | Quota exhausted - payment required |  -  |

@@ -166,10 +166,10 @@ func validateRelativeStanding(rs *RelativeStanding) error {
 }
 
 // Add saves one document with the given content. The optional AddOptions set the document
-// identifier, metadata and relative standing. Returns a DocumentCreationResult whose
-// GetDocument() describes the saved document. A Decay that fails validation returns a
+// identifier, metadata and relative standing. Returns an IngestionJobHandle, the handle
+// of the queued ingestion job. A Decay that fails validation returns a
 // *SmriteaBadRequestError (Code ErrCodeInvalidDecay) and sends no request.
-func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*DocumentCreationResult, error) {
+func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*IngestionJobHandle, error) {
 	if c.initErr != nil {
 		return nil, c.initErr
 	}
@@ -194,7 +194,7 @@ func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOption
 		req.RelativeStanding = toRelativeStandingConfig(opts.RelativeStanding)
 	}
 
-	return withRetry[*DocumentCreationResult](ctx, c.maxRetries, func() (*DocumentCreationResult, error) {
+	return withRetry[*IngestionJobHandle](ctx, c.maxRetries, func() (*IngestionJobHandle, error) {
 		result, httpResp, err := c.docs.SdkCreateDocument(ctx).XAppID(c.appID).Request(req).Execute()
 		if wErr := wrapHTTPError(httpResp, err); wErr != nil {
 			return nil, wErr
@@ -208,14 +208,13 @@ func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOption
 // ErrCodeInvalidMessages) and sends no request. The optional
 // AddConversationOptions set the document identifier, metadata and relative
 // standing. A Decay that fails validation returns a *SmriteaBadRequestError (Code
-// ErrCodeInvalidDecay) and sends no request. Returns a MemoryCreationResult containing all
-// memories created from the extracted facts, plus metadata (FactsExtracted, SkippedCount,
-// UpdatedCount).
+// ErrCodeInvalidDecay) and sends no request. Returns an IngestionJobHandle, the handle
+// of the queued ingestion job.
 func (c *SmriteaClient) AddConversation(
 	ctx context.Context,
 	messages []*Message,
 	opts *AddConversationOptions,
-) (*MemoryCreationResult, error) {
+) (*IngestionJobHandle, error) {
 	if c.initErr != nil {
 		return nil, c.initErr
 	}
@@ -245,7 +244,7 @@ func (c *SmriteaClient) AddConversation(
 		req.RelativeStanding = toRelativeStandingConfig(opts.RelativeStanding)
 	}
 
-	return withRetry[*MemoryCreationResult](ctx, c.maxRetries, func() (*MemoryCreationResult, error) {
+	return withRetry[*IngestionJobHandle](ctx, c.maxRetries, func() (*IngestionJobHandle, error) {
 		result, httpResp, callErr := c.api.CreateMemory(ctx).XAppID(c.appID).Request(req).Execute()
 		if wErr := wrapHTTPError(httpResp, callErr); wErr != nil {
 			return nil, wErr

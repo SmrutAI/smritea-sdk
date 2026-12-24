@@ -18,9 +18,8 @@ from smritea.exceptions import (
 )
 from smritea.types import (
     Decay,
-    DocumentCreationResult,
+    IngestionJobHandle,
     Memory,
-    MemoryCreationResult,
     Message,
     RelativeStanding,
     SearchResult,
@@ -31,9 +30,8 @@ __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
     "SmriteaClient",
     "Decay",
-    "DocumentCreationResult",
+    "IngestionJobHandle",
     "Memory",
-    "MemoryCreationResult",
     "Message",
     "RelativeStanding",
     "SearchResult",

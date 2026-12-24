@@ -20,7 +20,7 @@ import ai.smritea.sdk._internal.autogen.Pair;
 
 import ai.smritea.sdk._internal.autogen.model.APIError;
 import ai.smritea.sdk._internal.autogen.model.DocumentCreateRequest;
-import ai.smritea.sdk._internal.autogen.model.DocumentCreateResponse;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -169,10 +169,10 @@ public class SdkDocumentApi {
    * Save a document and create its memories with quota and rate limit enforcement
    * @param xAppID App ID (required)
    * @param request Document creation details (required)
-   * @return DocumentCreateResponse
+   * @return IngestionJobHandle
    * @throws ApiException if fails to make API call
    */
-  public DocumentCreateResponse sdkCreateDocument(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request) throws ApiException {
+  public IngestionJobHandle sdkCreateDocument(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request) throws ApiException {
     return sdkCreateDocument(xAppID, request, null);
   }
 
@@ -182,11 +182,11 @@ public class SdkDocumentApi {
    * @param xAppID App ID (required)
    * @param request Document creation details (required)
    * @param headers Optional headers to include in the request
-   * @return DocumentCreateResponse
+   * @return IngestionJobHandle
    * @throws ApiException if fails to make API call
    */
-  public DocumentCreateResponse sdkCreateDocument(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request, Map<String, String> headers) throws ApiException {
-    ApiResponse<DocumentCreateResponse> localVarResponse = sdkCreateDocumentWithHttpInfo(xAppID, request, headers);
+  public IngestionJobHandle sdkCreateDocument(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request, Map<String, String> headers) throws ApiException {
+    ApiResponse<IngestionJobHandle> localVarResponse = sdkCreateDocumentWithHttpInfo(xAppID, request, headers);
     return localVarResponse.getData();
   }
 
@@ -195,10 +195,10 @@ public class SdkDocumentApi {
    * Save a document and create its memories with quota and rate limit enforcement
    * @param xAppID App ID (required)
    * @param request Document creation details (required)
-   * @return ApiResponse&lt;DocumentCreateResponse&gt;
+   * @return ApiResponse&lt;IngestionJobHandle&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<DocumentCreateResponse> sdkCreateDocumentWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request) throws ApiException {
+  public ApiResponse<IngestionJobHandle> sdkCreateDocumentWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request) throws ApiException {
     return sdkCreateDocumentWithHttpInfo(xAppID, request, null);
   }
 
@@ -208,10 +208,10 @@ public class SdkDocumentApi {
    * @param xAppID App ID (required)
    * @param request Document creation details (required)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;DocumentCreateResponse&gt;
+   * @return ApiResponse&lt;IngestionJobHandle&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<DocumentCreateResponse> sdkCreateDocumentWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request, Map<String, String> headers) throws ApiException {
+  public ApiResponse<IngestionJobHandle> sdkCreateDocumentWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull DocumentCreateRequest request, Map<String, String> headers) throws ApiException {
     HttpRequest.Builder localVarRequestBuilder = sdkCreateDocumentRequestBuilder(xAppID, request, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
@@ -227,7 +227,7 @@ public class SdkDocumentApi {
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<DocumentCreateResponse>(
+          return new ApiResponse<IngestionJobHandle>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -237,10 +237,10 @@ public class SdkDocumentApi {
         
         
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        DocumentCreateResponse responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<DocumentCreateResponse>() {});
+        IngestionJobHandle responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<IngestionJobHandle>() {});
         
 
-        return new ApiResponse<DocumentCreateResponse>(
+        return new ApiResponse<IngestionJobHandle>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue

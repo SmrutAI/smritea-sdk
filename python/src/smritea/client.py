@@ -39,9 +39,8 @@ from smritea.exceptions import (
     extract_request_id,
 )
 from smritea.types import (
-    DocumentCreationResult,
+    IngestionJobHandle,
     Memory,
-    MemoryCreationResult,
     Message,
     RelativeStanding,
     SearchResult,
@@ -159,10 +158,10 @@ class SmriteaClient:
         document_identifier: str | None = None,
         metadata: dict[str, Any] | None = None,
         relative_standing: RelativeStanding | None = None,
-    ) -> DocumentCreationResult:
+    ) -> IngestionJobHandle:
         """Add a document.
 
-        The service saves the document and creates its memories from it.
+        The service accepts the document and creates its memories from it asynchronously.
 
         Args:
             content: The full document text to store.
@@ -173,8 +172,8 @@ class SmriteaClient:
             relative_standing: Optional importance and temporal decay configuration.
 
         Returns:
-            DocumentCreationResult whose ``document`` field holds the document_id,
-            document_identifier, kind, state, content_omitted and storage_url.
+            IngestionJobHandle with ``job_id`` (the document id) and ``status``
+            (a fresh job is queued).
 
         Raises:
             SmriteaBadRequestError: If metadata is not a dict.
@@ -202,7 +201,7 @@ class SmriteaClient:
         document_identifier: str | None = None,
         metadata: dict[str, Any] | None = None,
         relative_standing: RelativeStanding | None = None,
-    ) -> MemoryCreationResult:
+    ) -> IngestionJobHandle:
         """Add a conversation.
 
         Args:
@@ -217,9 +216,8 @@ class SmriteaClient:
                 the Decay parameter that belongs to the function.
 
         Returns:
-            MemoryCreationResult containing all memories created from the extracted
-            facts (result.memories), plus metadata: facts_extracted,
-            skipped_count, updated_count.
+            IngestionJobHandle with ``job_id`` (the document id) and ``status``
+            (a fresh job is queued).
 
         Raises:
             SmriteaBadRequestError: If messages is empty or metadata is not a dict. Raised

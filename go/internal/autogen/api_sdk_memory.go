@@ -43,7 +43,7 @@ func (r ApiCreateMemoryRequest) Request(request CreateMemoryRequest) ApiCreateMe
 	return r
 }
 
-func (r ApiCreateMemoryRequest) Execute() (*CreateMemoryResponse, *http.Response, error) {
+func (r ApiCreateMemoryRequest) Execute() (*IngestionJobHandle, *http.Response, error) {
 	return r.ApiService.CreateMemoryExecute(r)
 }
 
@@ -63,13 +63,13 @@ func (a *SDKMemoryAPIService) CreateMemory(ctx context.Context) ApiCreateMemoryR
 }
 
 // Execute executes the request
-//  @return CreateMemoryResponse
-func (a *SDKMemoryAPIService) CreateMemoryExecute(r ApiCreateMemoryRequest) (*CreateMemoryResponse, *http.Response, error) {
+//  @return IngestionJobHandle
+func (a *SDKMemoryAPIService) CreateMemoryExecute(r ApiCreateMemoryRequest) (*IngestionJobHandle, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodPost
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  *CreateMemoryResponse
+		localVarReturnValue  *IngestionJobHandle
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "SDKMemoryAPIService.CreateMemory")

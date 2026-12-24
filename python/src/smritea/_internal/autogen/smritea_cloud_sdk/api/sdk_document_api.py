@@ -19,7 +19,7 @@ from typing_extensions import Annotated
 from pydantic import Field, StrictStr
 from typing_extensions import Annotated
 from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_request import DocumentCreateRequest
-from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_response import DocumentCreateResponse
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_handle import IngestionJobHandle
 
 from smritea._internal.autogen.smritea_cloud_sdk.api_client import ApiClient, RequestSerialized
 from smritea._internal.autogen.smritea_cloud_sdk.api_response import ApiResponse
@@ -56,7 +56,7 @@ class SDKDocumentApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> DocumentCreateResponse:
+    ) -> IngestionJobHandle:
         """Create a document
 
         Save a document and create its memories with quota and rate limit enforcement
@@ -97,8 +97,7 @@ class SDKDocumentApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "DocumentCreateResponse",
-            '207': "DocumentCreateResponse",
+            '202': "IngestionJobHandle",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -133,7 +132,7 @@ class SDKDocumentApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[DocumentCreateResponse]:
+    ) -> ApiResponse[IngestionJobHandle]:
         """Create a document
 
         Save a document and create its memories with quota and rate limit enforcement
@@ -174,8 +173,7 @@ class SDKDocumentApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "DocumentCreateResponse",
-            '207': "DocumentCreateResponse",
+            '202': "IngestionJobHandle",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -251,8 +249,7 @@ class SDKDocumentApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "DocumentCreateResponse",
-            '207': "DocumentCreateResponse",
+            '202': "IngestionJobHandle",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",

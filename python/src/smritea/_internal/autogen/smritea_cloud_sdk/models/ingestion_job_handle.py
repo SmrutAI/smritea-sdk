@@ -19,17 +19,19 @@ import re  # noqa: F401
 import json
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Any, ClassVar, Dict, List, Optional
-from smritea._internal.autogen.smritea_cloud_sdk.models.document_view import DocumentView
+from typing import Any, ClassVar, Dict, List
+from typing_extensions import Annotated
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_status import IngestionJobStatus
 from typing import Optional, Set
 from typing_extensions import Self
 
-class DocumentCreateResponse(BaseModel):
+class IngestionJobHandle(BaseModel):
     """
-    DocumentCreateResponse
+    IngestionJobHandle
     """ # noqa: E501
-    document: Optional[DocumentView] = Field(default=None, description="Document is the document the content was saved to.")
-    __properties: ClassVar[List[str]] = ["document"]
+    job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job; it equals the document id.")
+    status: IngestionJobStatus = Field(description="Status is the coarse job state; a fresh handle is queued.")
+    __properties: ClassVar[List[str]] = ["job_id", "status"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -49,7 +51,7 @@ class DocumentCreateResponse(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of DocumentCreateResponse from a JSON string"""
+        """Create an instance of IngestionJobHandle from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -70,14 +72,11 @@ class DocumentCreateResponse(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # override the default output from pydantic by calling `to_dict()` of document
-        if self.document:
-            _dict['document'] = self.document.to_dict()
         return _dict
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of DocumentCreateResponse from a dict"""
+        """Create an instance of IngestionJobHandle from a dict"""
         if obj is None:
             return None
 
@@ -85,7 +84,8 @@ class DocumentCreateResponse(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "document": DocumentView.from_dict(obj["document"]) if obj.get("document") is not None else None
+            "job_id": obj.get("job_id"),
+            "status": obj.get("status")
         })
         return _obj
 

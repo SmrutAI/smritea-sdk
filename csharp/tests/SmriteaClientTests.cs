@@ -41,20 +41,13 @@ public class SmriteaClientTests : IDisposable
     // Test response helpers — build from autogen types so field names stay in sync
     // -----------------------------------------------------------------------
 
-    internal static string MemCreateJson(string id, string content) =>
-        new CreateMemoryResponse(
-            memories: new List<MemoryResponse>
-            {
-                new MemoryResponse(id: id, content: content, appId: "app-test"),
-            }).ToJson();
+    // The 202 body of POST /memories: the handle of the queued ingestion job.
+    internal static string MemCreateJson(string jobId) =>
+        new IngestionJobHandle(jobId: jobId, status: IngestionJobStatus.IngestionJobStatusQueued).ToJson();
 
-    internal static string DocCreateJson(string documentId, string identifier) =>
-        new DocumentCreateResponse(
-            document: new DocumentView(
-                documentId: documentId,
-                documentIdentifier: identifier,
-                kind: "document",
-                state: "completed")).ToJson();
+    // The 202 body of POST /documents: the handle of the queued ingestion job.
+    internal static string DocCreateJson(string jobId) =>
+        new IngestionJobHandle(jobId: jobId, status: IngestionJobStatus.IngestionJobStatusQueued).ToJson();
 
     // The helpers below are shared with the other test classes: they run one add method by kind.
     internal static Task InvokeAdd(SmriteaClient client, AddKind kind, AddOptions? opts = null, CancellationToken ct = default) =>
@@ -69,7 +62,7 @@ public class SmriteaClientTests : IDisposable
         kind == AddKind.Document ? DocumentsPath : MemoriesPath;
 
     internal static string AddSuccessBody(AddKind kind) =>
-        kind == AddKind.Document ? DocCreateJson("doc_1", "doc-1") : MemCreateJson("mem-ok", "ok");
+        kind == AddKind.Document ? DocCreateJson("doc_1") : MemCreateJson("mem-ok");
 
     private SmriteaClient CreateClient(int maxRetries = 2)
     {
@@ -82,11 +75,11 @@ public class SmriteaClientTests : IDisposable
         return new SmriteaClient("app-test", maxRetries, new SDKMemoryApi(config), new SDKDocumentApi(config));
     }
 
-    // Stubs a 200 for the given path and returns the request body the SDK sent on the next call.
-    private void StubOk(string path, string body)
+    // Stubs a response with the given status (200 by default) for the given path.
+    private void StubOk(string path, string body, int status = 200)
     {
         _server.Given(Request.Create().WithPath(path).UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200)
+            .RespondWith(Response.Create().WithStatusCode(status)
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(body));
     }
@@ -102,19 +95,18 @@ public class SmriteaClientTests : IDisposable
     // Add (document)
     // -----------------------------------------------------------------------
 
+    // A 202 with an IngestionJobHandle body: AddAsync returns the handle with its job id and queued status.
     [Fact]
-    public async Task AddAsync_Success_ReturnsDocument()
+    public async Task AddAsync_Accepted_ReturnsJobHandle()
     {
-        StubOk(DocumentsPath, DocCreateJson("doc_1", "handbook"));
+        StubOk(DocumentsPath, DocCreateJson("doc_1"), 202);
 
         using var client = CreateClient();
         var result = await client.AddAsync("hello world");
 
-        Assert.NotNull(result.Document);
-        Assert.Equal("doc_1", result.Document.DocumentId);
-        Assert.Equal("handbook", result.Document.DocumentIdentifier);
-        Assert.Equal("document", result.Document.Kind);
-        Assert.Equal("completed", result.Document.State);
+        Assert.NotNull(result);
+        Assert.Equal("doc_1", result.JobId);
+        Assert.Equal(IngestionJobStatus.IngestionJobStatusQueued, result.Status);
     }
 
     // Each row is (name, document identifier, metadata, relative standing, the whole body the request must carry).
@@ -152,7 +144,7 @@ public class SmriteaClientTests : IDisposable
         RelativeStanding? standing,
         string expected)
     {
-        StubOk(DocumentsPath, DocCreateJson("doc_1", "doc-1"));
+        StubOk(DocumentsPath, DocCreateJson("doc_1"), 202);
         var opts = new AddOptions();
         if (identifier is not null)
         {
@@ -184,19 +176,18 @@ public class SmriteaClientTests : IDisposable
     // Add (conversation)
     // -----------------------------------------------------------------------
 
+    // A 202 with an IngestionJobHandle body: AddConversationAsync returns the handle with its job id and queued status.
     [Fact]
-    public async Task AddConversationAsync_Success_ReturnsMemories()
+    public async Task AddConversationAsync_Accepted_ReturnsJobHandle()
     {
-        StubOk(MemoriesPath, MemCreateJson("mem-1", "hello world"));
+        StubOk(MemoriesPath, MemCreateJson("job-1"), 202);
 
         using var client = CreateClient();
-        var mem = await client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") });
+        var result = await client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") });
 
-        Assert.NotNull(mem.Memories);
-        Assert.Single(mem.Memories);
-        Assert.Equal("mem-1", mem.Memories[0].Id);
-        Assert.Equal("hello world", mem.Memories[0].Content);
-        Assert.Equal("app-test", mem.Memories[0].AppId);
+        Assert.NotNull(result);
+        Assert.Equal("job-1", result.JobId);
+        Assert.Equal(IngestionJobStatus.IngestionJobStatusQueued, result.Status);
     }
 
     // Each row is (name, messages, document identifier, the messages array and scope the request must carry).
@@ -239,7 +230,7 @@ public class SmriteaClientTests : IDisposable
         string? identifier,
         string expected)
     {
-        StubOk(MemoriesPath, MemCreateJson("mem-1", "x"));
+        StubOk(MemoriesPath, MemCreateJson("job-1"), 202);
         var opts = identifier is null ? null : new AddOptions().WithDocumentIdentifier(identifier);
 
         using var client = CreateClient();
@@ -275,7 +266,7 @@ public class SmriteaClientTests : IDisposable
         string expectedMetadata,
         string expectedStanding)
     {
-        StubOk(MemoriesPath, MemCreateJson("mem-1", "x"));
+        StubOk(MemoriesPath, MemCreateJson("job-1"), 202);
         var opts = new AddOptions();
         if (metadata is not null)
         {
@@ -344,7 +335,7 @@ public class SmriteaClientTests : IDisposable
     [MemberData(nameof(AddKinds))]
     public async Task Add_SendsTheAppIdAndApiKeyHeaders(AddKind kind)
     {
-        StubOk(AddPath(kind), AddSuccessBody(kind));
+        StubOk(AddPath(kind), AddSuccessBody(kind), 202);
 
         using var client = CreateClient();
         await InvokeAdd(client, kind);
@@ -632,7 +623,7 @@ public class SmriteaClientTests : IDisposable
         _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
             .InScenario("retry")
             .WhenStateIs("retried")
-            .RespondWith(Response.Create().WithStatusCode(200)
+            .RespondWith(Response.Create().WithStatusCode(202)
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(AddSuccessBody(kind)));
 
@@ -815,7 +806,7 @@ public class SmriteaClientTests : IDisposable
     public async Task Add_RelativeStanding_SendsExplicitValuesAndOmitsUnset(
         AddKind kind, float? importance, string? decayFunction, float? ratePerDay, float? zeroAfterDays, float? scaleDays, string expected)
     {
-        StubOk(AddPath(kind), AddSuccessBody(kind));
+        StubOk(AddPath(kind), AddSuccessBody(kind), 202);
         var standing = BuildStanding(importance, decayFunction, ratePerDay, zeroAfterDays, scaleDays);
 
         using var client = CreateClient();
@@ -940,7 +931,7 @@ public class SmriteaClientTests : IDisposable
     [MemberData(nameof(InstantTextRows))]
     public async Task AddConversationAsync_MessageEventOccurredAt_SentAsGivenText(string instant)
     {
-        StubOk(MemoriesPath, MemCreateJson("mem-ev", "content"));
+        StubOk(MemoriesPath, MemCreateJson("job-ev"), 202);
 
         using var client = CreateClient();
         await client.AddConversationAsync(new[] { new Message("alice", "user", "content").WithEventOccurredAt(instant) });

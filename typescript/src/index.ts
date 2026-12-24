@@ -3,8 +3,7 @@ export { DEFAULT_TIMEOUT_MS } from './default-fetch.js';
 export type { SmriteaClientConfig } from './types.js';
 export type {
   Memory,
-  MemoryCreationResult,
-  DocumentCreationResult,
+  IngestionJobHandle,
   SearchResult,
   AddOptions,
   AddConversationOptions,

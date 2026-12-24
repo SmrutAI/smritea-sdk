@@ -20,7 +20,7 @@ import ai.smritea.sdk._internal.autogen.Pair;
 
 import ai.smritea.sdk._internal.autogen.model.APIError;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryRequest;
-import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.SearchMemoriesResponse;
 import ai.smritea.sdk._internal.autogen.model.SearchMemoryRequest;
@@ -172,10 +172,10 @@ public class SdkMemoryApi {
    * Create a new memory with quota and rate limit enforcement
    * @param xAppID App ID (required)
    * @param request Memory creation details (required)
-   * @return CreateMemoryResponse
+   * @return IngestionJobHandle
    * @throws ApiException if fails to make API call
    */
-  public CreateMemoryResponse createMemory(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request) throws ApiException {
+  public IngestionJobHandle createMemory(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request) throws ApiException {
     return createMemory(xAppID, request, null);
   }
 
@@ -185,11 +185,11 @@ public class SdkMemoryApi {
    * @param xAppID App ID (required)
    * @param request Memory creation details (required)
    * @param headers Optional headers to include in the request
-   * @return CreateMemoryResponse
+   * @return IngestionJobHandle
    * @throws ApiException if fails to make API call
    */
-  public CreateMemoryResponse createMemory(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request, Map<String, String> headers) throws ApiException {
-    ApiResponse<CreateMemoryResponse> localVarResponse = createMemoryWithHttpInfo(xAppID, request, headers);
+  public IngestionJobHandle createMemory(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request, Map<String, String> headers) throws ApiException {
+    ApiResponse<IngestionJobHandle> localVarResponse = createMemoryWithHttpInfo(xAppID, request, headers);
     return localVarResponse.getData();
   }
 
@@ -198,10 +198,10 @@ public class SdkMemoryApi {
    * Create a new memory with quota and rate limit enforcement
    * @param xAppID App ID (required)
    * @param request Memory creation details (required)
-   * @return ApiResponse&lt;CreateMemoryResponse&gt;
+   * @return ApiResponse&lt;IngestionJobHandle&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<CreateMemoryResponse> createMemoryWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request) throws ApiException {
+  public ApiResponse<IngestionJobHandle> createMemoryWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request) throws ApiException {
     return createMemoryWithHttpInfo(xAppID, request, null);
   }
 
@@ -211,10 +211,10 @@ public class SdkMemoryApi {
    * @param xAppID App ID (required)
    * @param request Memory creation details (required)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;CreateMemoryResponse&gt;
+   * @return ApiResponse&lt;IngestionJobHandle&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<CreateMemoryResponse> createMemoryWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request, Map<String, String> headers) throws ApiException {
+  public ApiResponse<IngestionJobHandle> createMemoryWithHttpInfo(@javax.annotation.Nonnull String xAppID, @javax.annotation.Nonnull CreateMemoryRequest request, Map<String, String> headers) throws ApiException {
     HttpRequest.Builder localVarRequestBuilder = createMemoryRequestBuilder(xAppID, request, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
@@ -230,7 +230,7 @@ public class SdkMemoryApi {
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<CreateMemoryResponse>(
+          return new ApiResponse<IngestionJobHandle>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -240,10 +240,10 @@ public class SdkMemoryApi {
         
         
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        CreateMemoryResponse responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<CreateMemoryResponse>() {});
+        IngestionJobHandle responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<IngestionJobHandle>() {});
         
 
-        return new ApiResponse<CreateMemoryResponse>(
+        return new ApiResponse<IngestionJobHandle>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue

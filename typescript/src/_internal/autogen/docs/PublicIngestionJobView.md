@@ -1,32 +1,30 @@
 
-# DocumentView
+# PublicIngestionJobView
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`contentOmitted` | boolean
 `documentId` | string
-`documentIdentifier` | string
-`kind` | string
-`state` | string
-`storageUrl` | string
+`error` | string
+`jobId` | string
+`retryable` | boolean
+`status` | [IngestionJobStatus](IngestionJobStatus.md)
 
 ## Example
 
 ```typescript
-import type { DocumentView } from ''
+import type { PublicIngestionJobView } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "contentOmitted": null,
   "documentId": null,
-  "documentIdentifier": null,
-  "kind": null,
-  "state": null,
-  "storageUrl": null,
-} satisfies DocumentView
+  "error": null,
+  "jobId": null,
+  "retryable": null,
+  "status": null,
+} satisfies PublicIngestionJobView
 
 console.log(example)
 
@@ -35,7 +33,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as DocumentView
+const exampleParsed = JSON.parse(exampleJSON) as PublicIngestionJobView
 console.log(exampleParsed)
 ```
 

@@ -3,8 +3,8 @@ package ai.smritea.sdk;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import ai.smritea.sdk._internal.autogen.model.DocumentCreateResponse;
-import ai.smritea.sdk._internal.autogen.model.DocumentView;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
 import ai.smritea.sdk.errors.SmriteaError;
 import ai.smritea.sdk.errors.SmriteaTooManyRequestsError;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,13 +37,13 @@ class SmriteaTraceRequestIdTest {
         "abcdefg", "a".repeat(101), "abc defgh", "", "abcdefgh\n", "abcdefgh\0", "abcdefgé");
   }
 
-  private static String docCreateJson(String documentId) {
-    DocumentCreateResponse resp =
-        new DocumentCreateResponse().document(new DocumentView().documentId(documentId));
+  private static String jobHandleJson(String jobId) {
+    IngestionJobHandle resp =
+        new IngestionJobHandle().jobId(jobId).status(IngestionJobStatus.IngestionJobStatusQueued);
     try {
       return MAPPER.writeValueAsString(resp);
     } catch (Exception e) {
-      throw new RuntimeException("docCreateJson failed", e);
+      throw new RuntimeException("jobHandleJson failed", e);
     }
   }
 
@@ -63,7 +63,7 @@ class SmriteaTraceRequestIdTest {
   @ParameterizedTest(name = "valid trace id #{index}")
   @MethodSource("validTraceIds")
   void testTraceId_ValidValueSentAsHeader(String traceId, WireMockRuntimeInfo wm) {
-    stubFor(post(ADD_PATH).willReturn(okJson(docCreateJson("doc-trace"))));
+    stubFor(post(ADD_PATH).willReturn(okJson(jobHandleJson("job-trace"))));
 
     clientFor(wm, traceId).add("x", null);
 
@@ -73,7 +73,7 @@ class SmriteaTraceRequestIdTest {
   @ParameterizedTest(name = "null trace id sends no header")
   @NullSource
   void testTraceId_NullSendsNoHeader(String traceId, WireMockRuntimeInfo wm) {
-    stubFor(post(ADD_PATH).willReturn(okJson(docCreateJson("doc-null"))));
+    stubFor(post(ADD_PATH).willReturn(okJson(jobHandleJson("job-null"))));
 
     clientFor(wm, traceId).add("x", null);
 

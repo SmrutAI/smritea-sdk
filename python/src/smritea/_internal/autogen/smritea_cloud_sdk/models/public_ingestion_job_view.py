@@ -20,20 +20,21 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from typing_extensions import Annotated
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_status import IngestionJobStatus
 from typing import Optional, Set
 from typing_extensions import Self
 
-class DocumentView(BaseModel):
+class PublicIngestionJobView(BaseModel):
     """
-    DocumentView
+    PublicIngestionJobView
     """ # noqa: E501
-    content_omitted: Optional[StrictBool] = Field(default=None, description="ContentOmitted reports that the content was not stored with the document.")
-    document_id: Optional[StrictStr] = Field(default=None, description="DocumentID is the document's id (doc_<nanoid>).")
-    document_identifier: Optional[StrictStr] = Field(default=None, description="DocumentIdentifier is the document's normalized identifier (the caller's, or the generated id).")
-    kind: Optional[StrictStr] = Field(default=None, description="Kind is the source kind of the document: \"document\" for this endpoint.")
-    state: Optional[StrictStr] = Field(default=None, description="State is the processing state: \"completed\" today, \"queued\" once processing is asynchronous.")
-    storage_url: Optional[StrictStr] = Field(default=None, description="StorageURL locates the original bytes in object storage, when stored there.")
-    __properties: ClassVar[List[str]] = ["content_omitted", "document_id", "document_identifier", "kind", "state", "storage_url"]
+    document_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="DocumentID is the id of the saved document.")
+    error: Optional[StrictStr] = Field(default=None, description="Error is a customer-safe failure message; set only when status is failed.")
+    job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job; it equals the document id.")
+    retryable: Optional[StrictBool] = Field(default=None, description="Retryable tells whether sending the same request again can succeed; set only when status is failed.")
+    status: IngestionJobStatus = Field(description="Status is the coarse job state.")
+    __properties: ClassVar[List[str]] = ["document_id", "error", "job_id", "retryable", "status"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -53,7 +54,7 @@ class DocumentView(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of DocumentView from a JSON string"""
+        """Create an instance of PublicIngestionJobView from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -78,7 +79,7 @@ class DocumentView(BaseModel):
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of DocumentView from a dict"""
+        """Create an instance of PublicIngestionJobView from a dict"""
         if obj is None:
             return None
 
@@ -86,12 +87,11 @@ class DocumentView(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "content_omitted": obj.get("content_omitted"),
             "document_id": obj.get("document_id"),
-            "document_identifier": obj.get("document_identifier"),
-            "kind": obj.get("kind"),
-            "state": obj.get("state"),
-            "storage_url": obj.get("storage_url")
+            "error": obj.get("error"),
+            "job_id": obj.get("job_id"),
+            "retryable": obj.get("retryable"),
+            "status": obj.get("status")
         })
         return _obj
 

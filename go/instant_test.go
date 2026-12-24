@@ -33,7 +33,7 @@ func TestAddConversation_EventOccurredAt_SentAsCanonicalText(t *testing.T) {
 				if got != tt.in {
 					t.Errorf("messages[0].event_occurred_at = %v, want %q", got, tt.in)
 				}
-				writeJSON(w, http.StatusOK, memJSON("mem-instant", "content"))
+				writeJSON(w, http.StatusAccepted, handleJSON("mem-instant"))
 			})
 			client := newTestClient(t, handler, 0)
 

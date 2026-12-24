@@ -66,7 +66,7 @@ func addMethodCalls() []addMethodCall {
 		{
 			name:    "Add",
 			path:    pathDocuments,
-			respond: docJSON("doc_1", "doc-1"),
+			respond: handleJSON("doc_1"),
 			call: func(c *SmriteaClient) error {
 				_, err := c.Add(context.Background(), "content", nil)
 				return err
@@ -75,7 +75,7 @@ func addMethodCalls() []addMethodCall {
 		{
 			name:    "AddConversation",
 			path:    pathCreate,
-			respond: memJSON("mem-1", "content"),
+			respond: handleJSON("mem-1"),
 			call: func(c *SmriteaClient) error {
 				_, err := c.AddConversation(context.Background(), []*Message{NewMessage("u1", "user", "content")}, nil)
 				return err
@@ -189,7 +189,7 @@ func TestAdd_RequestBody(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			client, seen := recordingClient(t, http.StatusOK, docJSON("doc_1", "doc-x"), 1)
+			client, seen := recordingClient(t, http.StatusAccepted, handleJSON("doc_1"), 1)
 
 			if _, err := client.Add(context.Background(), "the content", tc.opts); err != nil {
 				t.Fatalf("Add: unexpected error: %v", err)
@@ -291,7 +291,7 @@ func TestAddConversation_RequestBody(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			client, seen := recordingClient(t, http.StatusOK, memJSON("mem-1", "x"), 1)
+			client, seen := recordingClient(t, http.StatusAccepted, handleJSON("mem-1"), 1)
 
 			if _, err := client.AddConversation(context.Background(), tc.messages, tc.opts); err != nil {
 				t.Fatalf("AddConversation: unexpected error: %v", err)
@@ -328,7 +328,7 @@ func TestAddConversation_InvalidMessagesRejectedWithoutRequest(t *testing.T) {
 			var requests atomic.Int32
 			handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				requests.Add(1)
-				writeJSON(w, http.StatusOK, memJSON("mem-1", "x"))
+				writeJSON(w, http.StatusAccepted, handleJSON("mem-1"))
 			})
 			client := newTestClient(t, handler, 1)
 

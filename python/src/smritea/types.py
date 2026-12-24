@@ -15,16 +15,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, model_validator
 
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
-    CreateMemoryResponse as MemoryCreationResult,
-)
-from smritea._internal.autogen.smritea_cloud_sdk.models import (
-    DocumentCreateResponse as DocumentCreationResult,
+    IngestionJobHandle,
+    SearchMemoriesResponse,
 )
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     MemoryResponse as Memory,
-)
-from smritea._internal.autogen.smritea_cloud_sdk.models import (
-    SearchMemoriesResponse,
 )
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     SearchMemoryResponse as SearchResult,
@@ -35,19 +30,16 @@ from smritea._internal.autogen.smritea_cloud_sdk.models import (
 # These are the real pydantic model classes produced by the openapi-generator.
 # Regenerated from the platform's OpenAPI spec via: make generate-public-sdk
 # ---------------------------------------------------------------------------
-# DocumentCreationResult is the response from add(): its ``document`` field
-# describes the stored document.
-# MemoryCreationResult is the response from add_conversation(). Contains all
-# memories created from the extracted facts (memories[]), plus extraction
-# metadata: facts_extracted, skipped_count, updated_count.
+# The server answers add() and add_conversation() with 202 and an ingestion job
+# handle (``job_id``, ``status``); the work then runs asynchronously. Both methods
+# return the generated IngestionJobHandle under its own name.
 # ---------------------------------------------------------------------------
 
 __all__ = [
     "Decay",
     "DecayFunction",
-    "DocumentCreationResult",
+    "IngestionJobHandle",
     "Memory",
-    "MemoryCreationResult",
     "Message",
     "RelativeStanding",
     "SearchMemoriesResponse",

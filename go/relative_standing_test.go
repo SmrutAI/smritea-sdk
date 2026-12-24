@@ -120,7 +120,7 @@ func TestAdd_RelativeStanding_SendsOnlyTheParameterOfItsFunction(t *testing.T) {
 				case tt.want != nil && !reflect.DeepEqual(got, tt.want):
 					t.Errorf("relative_standing = %v, want %v", got, tt.want)
 				}
-				writeJSON(w, http.StatusOK, memJSON("mem-rs", "content"))
+				writeJSON(w, http.StatusAccepted, handleJSON("mem-rs"))
 			})
 			client := newTestClient(t, handler, 0)
 

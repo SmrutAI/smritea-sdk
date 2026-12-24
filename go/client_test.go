@@ -38,38 +38,13 @@ func newTestClient(t *testing.T, handler http.Handler, maxRetries int) *SmriteaC
 	})
 }
 
-// memJSON serialises a minimal CreateMemoryResponse using the autogen struct.
-// Use this for AddConversation endpoint responses (POST /memories).
-func memJSON(id, content string) []byte {
-	appID := "app-test"
-	resp := autogen.CreateMemoryResponse{
-		Memories: []autogen.MemoryResponse{
-			{Id: &id, Content: &content, AppId: &appID},
-		},
-	}
+// handleJSON serialises a queued IngestionJobHandle using the autogen struct.
+// Use this for the 202 bodies of Add (POST /documents) and AddConversation (POST /memories).
+func handleJSON(jobID string) []byte {
+	resp := autogen.IngestionJobHandle{JobId: jobID, Status: autogen.IngestionJobStatusQueued}
 	b, err := json.Marshal(resp)
 	if err != nil {
-		panic(fmt.Sprintf("memJSON: %v", err))
-	}
-	return b
-}
-
-// docJSON serialises a minimal DocumentCreateResponse using the autogen struct.
-// Use this for Add endpoint responses (POST /documents).
-func docJSON(documentID, identifier string) []byte {
-	kind := "document"
-	state := "completed"
-	resp := autogen.DocumentCreateResponse{
-		Document: &autogen.DocumentView{
-			DocumentId:         &documentID,
-			DocumentIdentifier: &identifier,
-			Kind:               &kind,
-			State:              &state,
-		},
-	}
-	b, err := json.Marshal(resp)
-	if err != nil {
-		panic(fmt.Sprintf("docJSON: %v", err))
+		panic(fmt.Sprintf("handleJSON: %v", err))
 	}
 	return b
 }
@@ -364,7 +339,7 @@ func TestAdd_Success(t *testing.T) {
 			http.Error(w, "unexpected", http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusOK, docJSON("doc_1", "hello-world"))
+		writeJSON(w, http.StatusAccepted, handleJSON("doc_1"))
 	})
 	client := newTestClient(t, handler, 1)
 
@@ -372,15 +347,11 @@ func TestAdd_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add: unexpected error: %v", err)
 	}
-	doc := res.Document
-	if doc == nil {
-		t.Fatal("Add: Document is nil")
+	if res.GetJobId() != "doc_1" {
+		t.Errorf("Add: got job id %q, want doc_1", res.GetJobId())
 	}
-	if doc.GetDocumentId() != "doc_1" || doc.GetDocumentIdentifier() != "hello-world" {
-		t.Errorf("Add: got document %+v, want doc_1 / hello-world", doc)
-	}
-	if doc.GetKind() != "document" || doc.GetState() != "completed" {
-		t.Errorf("Add: got kind=%q state=%q, want document / completed", doc.GetKind(), doc.GetState())
+	if res.GetStatus() != autogen.IngestionJobStatusQueued {
+		t.Errorf("Add: got status %q, want %q", res.GetStatus(), autogen.IngestionJobStatusQueued)
 	}
 }
 
@@ -390,7 +361,7 @@ func TestAddConversation_Success(t *testing.T) {
 			http.Error(w, "unexpected", http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusOK, memJSON("mem-1", "hello world"))
+		writeJSON(w, http.StatusAccepted, handleJSON("mem-1"))
 	})
 	client := newTestClient(t, handler, 1)
 
@@ -398,9 +369,11 @@ func TestAddConversation_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddConversation: unexpected error: %v", err)
 	}
-	mems := res.GetMemories()
-	if len(mems) != 1 || mems[0].GetId() != "mem-1" {
-		t.Errorf("AddConversation: got %+v, want one memory mem-1", res)
+	if res.GetJobId() != "mem-1" {
+		t.Errorf("AddConversation: got job id %q, want mem-1", res.GetJobId())
+	}
+	if res.GetStatus() != autogen.IngestionJobStatusQueued {
+		t.Errorf("AddConversation: got status %q, want %q", res.GetStatus(), autogen.IngestionJobStatusQueued)
 	}
 }
 
@@ -649,7 +622,7 @@ func TestAdd_429_RetryThenSuccess(t *testing.T) {
 			writeJSON(w, http.StatusTooManyRequests, errJSON("rate limited"))
 			return
 		}
-		writeJSON(w, http.StatusOK, docJSON("doc_ok", "ok"))
+		writeJSON(w, http.StatusAccepted, handleJSON("doc_ok"))
 	})
 	client := newTestClient(t, handler, 2)
 
@@ -657,8 +630,8 @@ func TestAdd_429_RetryThenSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add retry-then-success: unexpected error: %v", err)
 	}
-	if got := res.Document.GetDocumentId(); got != "doc_ok" {
-		t.Errorf("Add retry-then-success: got document id %q, want doc_ok", got)
+	if got := res.GetJobId(); got != "doc_ok" {
+		t.Errorf("Add retry-then-success: got job id %q, want doc_ok", got)
 	}
 	if n := callCount.Load(); n != 2 {
 		t.Errorf("expected 2 calls, got %d", n)

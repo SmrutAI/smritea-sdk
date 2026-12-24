@@ -17,15 +17,15 @@ import * as runtime from '../runtime';
 import type {
   APIError,
   DocumentCreateRequest,
-  DocumentCreateResponse,
+  IngestionJobHandle,
 } from '../models/index';
 import {
     APIErrorFromJSON,
     APIErrorToJSON,
     DocumentCreateRequestFromJSON,
     DocumentCreateRequestToJSON,
-    DocumentCreateResponseFromJSON,
-    DocumentCreateResponseToJSON,
+    IngestionJobHandleFromJSON,
+    IngestionJobHandleToJSON,
 } from '../models/index';
 
 export interface SdkCreateDocumentRequest {
@@ -86,18 +86,18 @@ export class SDKDocumentApi extends runtime.BaseAPI {
      * Save a document and create its memories with quota and rate limit enforcement
      * Create a document
      */
-    async sdkCreateDocumentRaw(requestParameters: SdkCreateDocumentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DocumentCreateResponse>> {
+    async sdkCreateDocumentRaw(requestParameters: SdkCreateDocumentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<IngestionJobHandle>> {
         const requestOptions = await this.sdkCreateDocumentRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => DocumentCreateResponseFromJSON(jsonValue));
+        return new runtime.JSONApiResponse(response, (jsonValue) => IngestionJobHandleFromJSON(jsonValue));
     }
 
     /**
      * Save a document and create its memories with quota and rate limit enforcement
      * Create a document
      */
-    async sdkCreateDocument(requestParameters: SdkCreateDocumentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<DocumentCreateResponse> {
+    async sdkCreateDocument(requestParameters: SdkCreateDocumentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<IngestionJobHandle> {
         const response = await this.sdkCreateDocumentRaw(requestParameters, initOverrides);
         return await response.value();
     }

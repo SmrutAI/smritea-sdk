@@ -211,7 +211,7 @@ func TestAdd_InvalidDecay_RejectedWithoutRequest(t *testing.T) {
 			var requests atomic.Int32
 			handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				requests.Add(1)
-				writeJSON(w, http.StatusOK, memJSON("mem-rs", "content"))
+				writeJSON(w, http.StatusAccepted, handleJSON("mem-rs"))
 			})
 			client := newTestClient(t, handler, 0)
 

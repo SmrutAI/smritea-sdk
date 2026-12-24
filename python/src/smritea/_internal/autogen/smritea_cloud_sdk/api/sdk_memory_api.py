@@ -19,7 +19,7 @@ from typing_extensions import Annotated
 from pydantic import Field, StrictStr
 from typing_extensions import Annotated
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_request import CreateMemoryRequest
-from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_response import CreateMemoryResponse
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_handle import IngestionJobHandle
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response import MemoryResponse
 from smritea._internal.autogen.smritea_cloud_sdk.models.search_memories_response import SearchMemoriesResponse
 from smritea._internal.autogen.smritea_cloud_sdk.models.search_memory_request import SearchMemoryRequest
@@ -59,7 +59,7 @@ class SDKMemoryApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> CreateMemoryResponse:
+    ) -> IngestionJobHandle:
         """Create memory (SDK)
 
         Create a new memory with quota and rate limit enforcement
@@ -100,8 +100,7 @@ class SDKMemoryApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "CreateMemoryResponse",
-            '207': "CreateMemoryResponse",
+            '202': "IngestionJobHandle",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -136,7 +135,7 @@ class SDKMemoryApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[CreateMemoryResponse]:
+    ) -> ApiResponse[IngestionJobHandle]:
         """Create memory (SDK)
 
         Create a new memory with quota and rate limit enforcement
@@ -177,8 +176,7 @@ class SDKMemoryApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "CreateMemoryResponse",
-            '207': "CreateMemoryResponse",
+            '202': "IngestionJobHandle",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
@@ -254,8 +252,7 @@ class SDKMemoryApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '201': "CreateMemoryResponse",
-            '207': "CreateMemoryResponse",
+            '202': "IngestionJobHandle",
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",

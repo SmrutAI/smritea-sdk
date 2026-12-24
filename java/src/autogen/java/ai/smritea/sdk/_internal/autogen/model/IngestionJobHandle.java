@@ -19,7 +19,7 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
-import ai.smritea.sdk._internal.autogen.model.DocumentView;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -31,46 +31,75 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import ai.smritea.sdk._internal.autogen.ApiClient;
 /**
- * DocumentCreateResponse
+ * IngestionJobHandle
  */
 @JsonPropertyOrder({
-  DocumentCreateResponse.JSON_PROPERTY_DOCUMENT
+  IngestionJobHandle.JSON_PROPERTY_JOB_ID,
+  IngestionJobHandle.JSON_PROPERTY_STATUS
 })
 @javax.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.20.0")
-public class DocumentCreateResponse {
-  public static final String JSON_PROPERTY_DOCUMENT = "document";
-  @javax.annotation.Nullable
-  private DocumentView document;
+public class IngestionJobHandle {
+  public static final String JSON_PROPERTY_JOB_ID = "job_id";
+  @javax.annotation.Nonnull
+  private String jobId;
 
-  public DocumentCreateResponse() { 
+  public static final String JSON_PROPERTY_STATUS = "status";
+  @javax.annotation.Nonnull
+  private IngestionJobStatus status;
+
+  public IngestionJobHandle() { 
   }
 
-  public DocumentCreateResponse document(@javax.annotation.Nullable DocumentView document) {
-    this.document = document;
+  public IngestionJobHandle jobId(@javax.annotation.Nonnull String jobId) {
+    this.jobId = jobId;
     return this;
   }
 
   /**
-   * Document is the document the content was saved to.
-   * @return document
+   * JobID is the id of the ingestion job; it equals the document id.
+   * @return jobId
    */
-  @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_DOCUMENT, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public DocumentView getDocument() {
-    return document;
+  @javax.annotation.Nonnull
+  @JsonProperty(value = JSON_PROPERTY_JOB_ID, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public String getJobId() {
+    return jobId;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_DOCUMENT, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setDocument(@javax.annotation.Nullable DocumentView document) {
-    this.document = document;
+  @JsonProperty(value = JSON_PROPERTY_JOB_ID, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setJobId(@javax.annotation.Nonnull String jobId) {
+    this.jobId = jobId;
+  }
+
+
+  public IngestionJobHandle status(@javax.annotation.Nonnull IngestionJobStatus status) {
+    this.status = status;
+    return this;
+  }
+
+  /**
+   * Status is the coarse job state; a fresh handle is queued.
+   * @return status
+   */
+  @javax.annotation.Nonnull
+  @JsonProperty(value = JSON_PROPERTY_STATUS, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public IngestionJobStatus getStatus() {
+    return status;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_STATUS, required = true)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setStatus(@javax.annotation.Nonnull IngestionJobStatus status) {
+    this.status = status;
   }
 
 
   /**
-   * Return true if this DocumentCreateResponse object is equal to o.
+   * Return true if this IngestionJobHandle object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -80,20 +109,22 @@ public class DocumentCreateResponse {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    DocumentCreateResponse documentCreateResponse = (DocumentCreateResponse) o;
-    return Objects.equals(this.document, documentCreateResponse.document);
+    IngestionJobHandle ingestionJobHandle = (IngestionJobHandle) o;
+    return Objects.equals(this.jobId, ingestionJobHandle.jobId) &&
+        Objects.equals(this.status, ingestionJobHandle.status);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(document);
+    return Objects.hash(jobId, status);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class DocumentCreateResponse {\n");
-    sb.append("    document: ").append(toIndentedString(document)).append("\n");
+    sb.append("class IngestionJobHandle {\n");
+    sb.append("    jobId: ").append(toIndentedString(jobId)).append("\n");
+    sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("}");
     return sb.toString();
   }
@@ -141,9 +172,14 @@ public class DocumentCreateResponse {
 
     StringJoiner joiner = new StringJoiner("&");
 
-    // add `document` to the URL query string
-    if (getDocument() != null) {
-      joiner.add(getDocument().toUrlQueryString(prefix + "document" + suffix));
+    // add `job_id` to the URL query string
+    if (getJobId() != null) {
+      joiner.add(String.format(java.util.Locale.ROOT, "%sjob_id%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getJobId()))));
+    }
+
+    // add `status` to the URL query string
+    if (getStatus() != null) {
+      joiner.add(String.format(java.util.Locale.ROOT, "%sstatus%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getStatus()))));
     }
 
     return joiner.toString();

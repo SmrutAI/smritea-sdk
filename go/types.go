@@ -9,15 +9,9 @@ import (
 // Memory is the canonical return type for a stored memory.
 type Memory = autogen.MemoryResponse
 
-// MemoryCreationResult is the response from AddConversation(). Contains all memories
-// created from the extracted facts (GetMemories()), plus extraction metadata:
-// GetFactsExtracted(), GetSkippedCount(), GetUpdatedCount().
-type MemoryCreationResult = autogen.CreateMemoryResponse
-
-// DocumentCreationResult is the response from Add(). GetDocument() returns the saved
-// document: GetDocumentId(), GetDocumentIdentifier(), GetKind(), GetState(),
-// GetContentOmitted(), GetStorageUrl().
-type DocumentCreationResult = autogen.DocumentCreateResponse
+// IngestionJobHandle is the response of Add() and AddConversation(): the id and status of
+// the queued ingestion job (GetJobId(), GetStatus()).
+type IngestionJobHandle = autogen.IngestionJobHandle
 
 // SearchResult is a single ranked search result.
 type SearchResult = autogen.SearchMemoryResponse

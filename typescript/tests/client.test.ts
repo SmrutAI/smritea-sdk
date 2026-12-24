@@ -1,29 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SmriteaClient } from '../src/client.js';
 import { ResponseError } from '../src/_internal/autogen/runtime.js';
-import type { CreateMemoryResponse, DocumentCreateResponse } from '../src/_internal/autogen/models/index.js';
-import {
-  CreateMemoryResponseFromJSON,
-  DocumentCreateResponseFromJSON,
-} from '../src/_internal/autogen/models/index.js';
+import type { IngestionJobHandle } from '../src/_internal/autogen/models/index.js';
+import { IngestionJobHandleFromJSON } from '../src/_internal/autogen/models/index.js';
 import type { AddConversationOptions, AddOptions, Message, SearchScope } from '../src/types.js';
 
 // ---------------------------------------------------------------------------
 // Test response helpers — build from autogen types so field names stay in sync
 // ---------------------------------------------------------------------------
 
-function memCreateResponse(id: string, content: string): CreateMemoryResponse {
+/** Build the 202 body of POST /memories and POST /documents through the production deserializer. */
+function jobHandle(jobId: string): IngestionJobHandle {
   // Use the autogen-generated factory so field name mapping (snake_case ↔ camelCase)
   // goes through the same code path as production deserialization.
-  return CreateMemoryResponseFromJSON({
-    memories: [{ id, content, app_id: 'app-123' }],
-  });
-}
-
-function docCreateResponse(documentId: string, documentIdentifier?: string): DocumentCreateResponse {
-  return DocumentCreateResponseFromJSON({
-    document: { document_id: documentId, document_identifier: documentIdentifier, kind: 'document', state: 'stored' },
-  });
+  return IngestionJobHandleFromJSON({ job_id: jobId, status: 'queued' });
 }
 import {
   SmriteaError,
@@ -96,13 +86,13 @@ const WRITE_METHODS: WriteMethod[] = [
     name: 'add',
     call: (client) => client.add('content'),
     mock: ({ mockDocumentApi }) => mockDocumentApi.sdkCreateDocument,
-    success: () => docCreateResponse('doc-1'),
+    success: () => jobHandle('doc-1'),
   },
   {
     name: 'addConversation',
     call: (client) => client.addConversation(MESSAGES),
     mock: ({ mockApi }) => mockApi.createMemory,
-    success: () => memCreateResponse('mem-1', 'content'),
+    success: () => jobHandle('job-1'),
   },
 ];
 
@@ -226,9 +216,11 @@ describe('add() document request mapping', () => {
     },
   ];
 
+  // Tests: add() maps each option onto the document request and returns the queued job handle.
+  // Expects: one sdkCreateDocument call with the mapped body, and the handle's jobId and status.
   it.each(cases)('maps $name onto the document request', async (c) => {
     const { client, mockApi, mockDocumentApi } = createClientWithMock();
-    mockDocumentApi.sdkCreateDocument.mockResolvedValue(docCreateResponse('doc-1', 'handbook-v2'));
+    mockDocumentApi.sdkCreateDocument.mockResolvedValue(jobHandle('doc-1'));
 
     const result = await client.add('the whole document', c.options);
 
@@ -240,8 +232,8 @@ describe('add() document request mapping', () => {
     expect(arg.request.scope, c.name).toEqual(c.expectedScope);
     expect(arg.request.metadata, c.name).toEqual(c.expectedMetadata);
     expect(arg.request.relativeStanding, c.name).toEqual(c.expectedRelativeStanding);
-    expect(result.document?.documentId).toBe('doc-1');
-    expect(result.document?.documentIdentifier).toBe('handbook-v2');
+    expect(result.jobId, `${c.name}: jobId`).toBe('doc-1');
+    expect(result.status, `${c.name}: status`).toBe('queued');
   });
 });
 
@@ -301,9 +293,11 @@ describe('addConversation() memory request mapping', () => {
     },
   ];
 
+  // Tests: addConversation() maps messages and options onto the memory request and returns the job handle.
+  // Expects: one createMemory call with the mapped body, and the handle's jobId and status.
   it.each(cases)('maps $name onto the memory request', async (c) => {
     const { client, mockApi, mockDocumentApi } = createClientWithMock();
-    mockApi.createMemory.mockResolvedValue(memCreateResponse('mem-1', 'x'));
+    mockApi.createMemory.mockResolvedValue(jobHandle('job-1'));
 
     const result = await client.addConversation(c.messages, c.options);
 
@@ -315,12 +309,15 @@ describe('addConversation() memory request mapping', () => {
     expect(arg.request.scope, c.name).toEqual(c.expectedScope);
     expect(arg.request.metadata).toBeUndefined();
     expect(arg.request.relativeStanding).toBeUndefined();
-    expect(result.memories?.[0]?.id).toBe('mem-1');
+    expect(result.jobId, `${c.name}: jobId`).toBe('job-1');
+    expect(result.status, `${c.name}: status`).toBe('queued');
   });
 
+  // Tests: metadata and relativeStanding with a gaussian decay reach the memory request.
+  // Expects: the wire-shaped metadata and decay on the createMemory argument.
   it('maps metadata and relativeStanding with decay', async () => {
     const { client, mockApi } = createClientWithMock();
-    mockApi.createMemory.mockResolvedValue(memCreateResponse('mem-1', 'x'));
+    mockApi.createMemory.mockResolvedValue(jobHandle('job-1'));
 
     await client.addConversation(MESSAGES, {
       metadata: { channel: 'support' },
@@ -760,14 +757,14 @@ describe('wire format of the write methods', () => {
         metadata: { source: 'wiki' },
         relative_standing: { importance: 0.5, decay: { function: 'exponential', rate_per_day: 0.1 } },
       },
-      responseBody: { document: { document_id: 'doc_1', document_identifier: 'handbook-v2' } },
+      responseBody: { job_id: 'doc_1', status: 'queued' },
     },
     {
       name: 'add() without options sends only content',
       call: (client) => client.add('plain'),
       expectedPath: '/api/v1/sdk/documents',
       expectedBody: { content: 'plain' },
-      responseBody: { document: { document_id: 'doc_1' } },
+      responseBody: { job_id: 'doc_1', status: 'queued' },
     },
     {
       name: 'addConversation() posts messages',
@@ -788,21 +785,23 @@ describe('wire format of the write methods', () => {
         scope: { document_identifier: 'chat-42' },
         relative_standing: { decay: { function: 'linear', zero_after_days: 30 } },
       },
-      responseBody: { memories: [{ id: 'mem_1' }] },
+      responseBody: { job_id: 'job_1', status: 'queued' },
     },
     {
       name: 'addConversation() without options sends only messages',
       call: (client) => client.addConversation([{ actorId: 'alice', actorType: 'user', content: 'Hello' }]),
       expectedPath: '/api/v1/sdk/memories',
       expectedBody: { messages: [{ actor_id: 'alice', actor_type: 'user', content: 'Hello' }] },
-      responseBody: { memories: [{ id: 'mem_1' }] },
+      responseBody: { job_id: 'job_1', status: 'queued' },
     },
   ];
 
+  // Tests: each write method sends the right URL, headers and JSON body, and accepts a 202 job handle.
+  // Expects: one POST to the expected path with X-App-ID, X-API-Key and the expected body.
   it.each(wireCases)('$name', async ({ call, expectedPath, expectedBody, responseBody }) => {
     const customFetch = vi.fn(
       async (..._args: Parameters<typeof fetch>) =>
-        new Response(JSON.stringify(responseBody), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+        new Response(JSON.stringify(responseBody), { status: 202, headers: { 'Content-Type': 'application/json' } }),
     );
     const client = new SmriteaClient({
       apiKey: 'test-key',
@@ -823,34 +822,23 @@ describe('wire format of the write methods', () => {
     expect(JSON.parse(init.body as string)).toEqual(expectedBody);
   });
 
-  it('returns the parsed document from add()', async () => {
+  // Tests: add() parses the 202 body into the camelCase job handle.
+  // Expects: the result equals { jobId: 'doc_1', status: 'queued' }.
+  it('returns the parsed job handle from add()', async () => {
     const customFetch = vi.fn(
       async (..._args: Parameters<typeof fetch>) =>
-        new Response(
-          JSON.stringify({
-            document: {
-              document_id: 'doc_1',
-              document_identifier: 'handbook-v2',
-              kind: 'document',
-              state: 'stored',
-              content_omitted: true,
-              storage_url: 's3://bucket/doc_1',
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
+        new Response(JSON.stringify({ job_id: 'doc_1', status: 'queued' }), {
+          status: 202,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     );
     const client = new SmriteaClient({ apiKey: 'test-key', appId: 'app-123', fetch: customFetch });
 
     const result = await client.add('content');
 
-    expect(result.document).toEqual({
-      documentId: 'doc_1',
-      documentIdentifier: 'handbook-v2',
-      kind: 'document',
-      state: 'stored',
-      contentOmitted: true,
-      storageUrl: 's3://bucket/doc_1',
+    expect(result, 'add() must return the parsed IngestionJobHandle').toEqual({
+      jobId: 'doc_1',
+      status: 'queued',
     });
   });
 });

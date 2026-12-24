@@ -37,8 +37,8 @@ namespace Smritea.Internal.Autogen.Api
         /// <exception cref="Smritea.Internal.Autogen.Client.ApiException">Thrown when fails to make API call</exception>
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
-        /// <returns>CreateMemoryResponse</returns>
-        CreateMemoryResponse CreateMemory(string xAppID, CreateMemoryRequest request);
+        /// <returns>IngestionJobHandle</returns>
+        IngestionJobHandle CreateMemory(string xAppID, CreateMemoryRequest request);
 
         /// <summary>
         /// Create memory (SDK)
@@ -49,8 +49,8 @@ namespace Smritea.Internal.Autogen.Api
         /// <exception cref="Smritea.Internal.Autogen.Client.ApiException">Thrown when fails to make API call</exception>
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
-        /// <returns>ApiResponse of CreateMemoryResponse</returns>
-        ApiResponse<CreateMemoryResponse> CreateMemoryWithHttpInfo(string xAppID, CreateMemoryRequest request);
+        /// <returns>ApiResponse of IngestionJobHandle</returns>
+        ApiResponse<IngestionJobHandle> CreateMemoryWithHttpInfo(string xAppID, CreateMemoryRequest request);
         /// <summary>
         /// Delete memory (SDK)
         /// </summary>
@@ -139,8 +139,8 @@ namespace Smritea.Internal.Autogen.Api
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
         /// <param name="cancellationToken">Cancellation Token to cancel the request.</param>
-        /// <returns>Task of CreateMemoryResponse</returns>
-        System.Threading.Tasks.Task<CreateMemoryResponse> CreateMemoryAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default);
+        /// <returns>Task of IngestionJobHandle</returns>
+        System.Threading.Tasks.Task<IngestionJobHandle> CreateMemoryAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Create memory (SDK)
@@ -152,8 +152,8 @@ namespace Smritea.Internal.Autogen.Api
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
         /// <param name="cancellationToken">Cancellation Token to cancel the request.</param>
-        /// <returns>Task of ApiResponse (CreateMemoryResponse)</returns>
-        System.Threading.Tasks.Task<ApiResponse<CreateMemoryResponse>> CreateMemoryWithHttpInfoAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default);
+        /// <returns>Task of ApiResponse (IngestionJobHandle)</returns>
+        System.Threading.Tasks.Task<ApiResponse<IngestionJobHandle>> CreateMemoryWithHttpInfoAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default);
         /// <summary>
         /// Delete memory (SDK)
         /// </summary>
@@ -448,10 +448,10 @@ namespace Smritea.Internal.Autogen.Api
         /// <exception cref="Smritea.Internal.Autogen.Client.ApiException">Thrown when fails to make API call</exception>
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
-        /// <returns>CreateMemoryResponse</returns>
-        public CreateMemoryResponse CreateMemory(string xAppID, CreateMemoryRequest request)
+        /// <returns>IngestionJobHandle</returns>
+        public IngestionJobHandle CreateMemory(string xAppID, CreateMemoryRequest request)
         {
-            Smritea.Internal.Autogen.Client.ApiResponse<CreateMemoryResponse> localVarResponse = CreateMemoryWithHttpInfo(xAppID, request);
+            Smritea.Internal.Autogen.Client.ApiResponse<IngestionJobHandle> localVarResponse = CreateMemoryWithHttpInfo(xAppID, request);
             return localVarResponse.Data;
         }
 
@@ -461,8 +461,8 @@ namespace Smritea.Internal.Autogen.Api
         /// <exception cref="Smritea.Internal.Autogen.Client.ApiException">Thrown when fails to make API call</exception>
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
-        /// <returns>ApiResponse of CreateMemoryResponse</returns>
-        public Smritea.Internal.Autogen.Client.ApiResponse<CreateMemoryResponse> CreateMemoryWithHttpInfo(string xAppID, CreateMemoryRequest request)
+        /// <returns>ApiResponse of IngestionJobHandle</returns>
+        public Smritea.Internal.Autogen.Client.ApiResponse<IngestionJobHandle> CreateMemoryWithHttpInfo(string xAppID, CreateMemoryRequest request)
         {
             // verify the required parameter 'xAppID' is set
             if (xAppID == null)
@@ -499,7 +499,7 @@ namespace Smritea.Internal.Autogen.Api
             }
 
             // make the HTTP request
-            var localVarResponse = this.Client.Post<CreateMemoryResponse>("/api/v1/sdk/memories", localVarRequestOptions, this.Configuration);
+            var localVarResponse = this.Client.Post<IngestionJobHandle>("/api/v1/sdk/memories", localVarRequestOptions, this.Configuration);
 
             if (this.ExceptionFactory != null)
             {
@@ -517,10 +517,10 @@ namespace Smritea.Internal.Autogen.Api
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
         /// <param name="cancellationToken">Cancellation Token to cancel the request.</param>
-        /// <returns>Task of CreateMemoryResponse</returns>
-        public async System.Threading.Tasks.Task<CreateMemoryResponse> CreateMemoryAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default)
+        /// <returns>Task of IngestionJobHandle</returns>
+        public async System.Threading.Tasks.Task<IngestionJobHandle> CreateMemoryAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default)
         {
-            Smritea.Internal.Autogen.Client.ApiResponse<CreateMemoryResponse> localVarResponse = await CreateMemoryWithHttpInfoAsync(xAppID, request, cancellationToken).ConfigureAwait(false);
+            Smritea.Internal.Autogen.Client.ApiResponse<IngestionJobHandle> localVarResponse = await CreateMemoryWithHttpInfoAsync(xAppID, request, cancellationToken).ConfigureAwait(false);
             return localVarResponse.Data;
         }
 
@@ -531,8 +531,8 @@ namespace Smritea.Internal.Autogen.Api
         /// <param name="xAppID">App ID</param>
         /// <param name="request">Memory creation details</param>
         /// <param name="cancellationToken">Cancellation Token to cancel the request.</param>
-        /// <returns>Task of ApiResponse (CreateMemoryResponse)</returns>
-        public async System.Threading.Tasks.Task<Smritea.Internal.Autogen.Client.ApiResponse<CreateMemoryResponse>> CreateMemoryWithHttpInfoAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default)
+        /// <returns>Task of ApiResponse (IngestionJobHandle)</returns>
+        public async System.Threading.Tasks.Task<Smritea.Internal.Autogen.Client.ApiResponse<IngestionJobHandle>> CreateMemoryWithHttpInfoAsync(string xAppID, CreateMemoryRequest request, System.Threading.CancellationToken cancellationToken = default)
         {
             // verify the required parameter 'xAppID' is set
             if (xAppID == null)
@@ -572,7 +572,7 @@ namespace Smritea.Internal.Autogen.Api
 
             // make the HTTP request
 
-            var localVarResponse = await this.AsynchronousClient.PostAsync<CreateMemoryResponse>("/api/v1/sdk/memories", localVarRequestOptions, this.Configuration, cancellationToken).ConfigureAwait(false);
+            var localVarResponse = await this.AsynchronousClient.PostAsync<IngestionJobHandle>("/api/v1/sdk/memories", localVarRequestOptions, this.Configuration, cancellationToken).ConfigureAwait(false);
 
             if (this.ExceptionFactory != null)
             {

@@ -157,9 +157,9 @@ public class SmriteaClient : IDisposable
     /// <param name="content">The document text to store.</param>
     /// <param name="opts">Optional document identifier, metadata and relative standing.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A <see cref="Task{TResult}"/> resolving to a <see cref="DocumentCreationResult"/> that carries
-    /// the stored document (its ID, identifier, kind and state).</returns>
-    public async Task<DocumentCreationResult> AddAsync(string content, AddOptions? opts = null, CancellationToken ct = default)
+    /// <returns>A <see cref="Task{TResult}"/> resolving to an <see cref="IngestionJobHandle"/>, the handle
+    /// of the ingestion job (its job ID and status) that the server accepted with HTTP 202.</returns>
+    public async Task<IngestionJobHandle> AddAsync(string content, AddOptions? opts = null, CancellationToken ct = default)
     {
         // Must use the named-argument constructor form: the autogen constructor rejects a null content.
         var request = new DocumentCreateRequest(content: content);
@@ -212,14 +212,13 @@ public class SmriteaClient : IDisposable
     /// <param name="messages">The messages of the conversation, in order. At least one.</param>
     /// <param name="opts">Optional document identifier, metadata and relative standing.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A <see cref="Task{TResult}"/> resolving to a <see cref="MemoryCreationResult"/> containing all
-    /// memories created from the extracted facts, plus metadata (factsExtracted, skippedCount,
-    /// updatedCount).</returns>
+    /// <returns>A <see cref="Task{TResult}"/> resolving to an <see cref="IngestionJobHandle"/>, the handle
+    /// of the ingestion job (its job ID and status) that the server accepted with HTTP 202.</returns>
     /// <exception cref="SmriteaBadRequestException">Thrown, before any request is sent, with HTTP status 400 and code
     /// <c>INVALID_MESSAGES</c> when <paramref name="messages"/> is null, empty, or holds a null element.</exception>
     /// <exception cref="ArgumentException">Thrown, before any request is sent, when a message has an actor type that
     /// is not <c>user</c>, <c>agent</c> or <c>system</c>.</exception>
-    public async Task<MemoryCreationResult> AddConversationAsync(IReadOnlyList<Message> messages, AddOptions? opts = null, CancellationToken ct = default)
+    public async Task<IngestionJobHandle> AddConversationAsync(IReadOnlyList<Message> messages, AddOptions? opts = null, CancellationToken ct = default)
     {
         if (messages is null || messages.Count == 0 || messages.Any(message => message is null))
         {

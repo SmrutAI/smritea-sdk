@@ -17,7 +17,7 @@ import * as runtime from '../runtime';
 import type {
   APIError,
   CreateMemoryRequest,
-  CreateMemoryResponse,
+  IngestionJobHandle,
   MemoryResponse,
   SearchMemoriesResponse,
   SearchMemoryRequest,
@@ -27,8 +27,8 @@ import {
     APIErrorToJSON,
     CreateMemoryRequestFromJSON,
     CreateMemoryRequestToJSON,
-    CreateMemoryResponseFromJSON,
-    CreateMemoryResponseToJSON,
+    IngestionJobHandleFromJSON,
+    IngestionJobHandleToJSON,
     MemoryResponseFromJSON,
     MemoryResponseToJSON,
     SearchMemoriesResponseFromJSON,
@@ -110,18 +110,18 @@ export class SDKMemoryApi extends runtime.BaseAPI {
      * Create a new memory with quota and rate limit enforcement
      * Create memory (SDK)
      */
-    async createMemoryRaw(requestParameters: CreateMemoryOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreateMemoryResponse>> {
+    async createMemoryRaw(requestParameters: CreateMemoryOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<IngestionJobHandle>> {
         const requestOptions = await this.createMemoryRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
-        return new runtime.JSONApiResponse(response, (jsonValue) => CreateMemoryResponseFromJSON(jsonValue));
+        return new runtime.JSONApiResponse(response, (jsonValue) => IngestionJobHandleFromJSON(jsonValue));
     }
 
     /**
      * Create a new memory with quota and rate limit enforcement
      * Create memory (SDK)
      */
-    async createMemory(requestParameters: CreateMemoryOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CreateMemoryResponse> {
+    async createMemory(requestParameters: CreateMemoryOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<IngestionJobHandle> {
         const response = await this.createMemoryRaw(requestParameters, initOverrides);
         return await response.value();
     }

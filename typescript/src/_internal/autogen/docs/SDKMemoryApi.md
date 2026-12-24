@@ -13,7 +13,7 @@ All URIs are relative to *http://api.smritea.ai/api/v1*
 
 ## createMemory
 
-> CreateMemoryResponse createMemory(xAppID, request)
+> IngestionJobHandle createMemory(xAppID, request)
 
 Create memory (SDK)
 
@@ -65,7 +65,7 @@ example().catch(console.error);
 
 ### Return type
 
-[**CreateMemoryResponse**](CreateMemoryResponse.md)
+[**IngestionJobHandle**](IngestionJobHandle.md)
 
 ### Authorization
 
@@ -80,8 +80,7 @@ example().catch(console.error);
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-| **201** | Memory created successfully |  -  |
-| **207** | Partial success - some content could not be processed; created memories returned |  -  |
+| **202** | Memory ingest accepted; poll the job at the Location header |  * Retry-After - Seconds to wait before polling the job <br>  * Location - Path of the ingestion job <br>  |
 | **400** | Invalid request |  -  |
 | **401** | Unauthorized - invalid or missing API key |  -  |
 | **402** | Quota exhausted - payment required |  -  |

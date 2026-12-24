@@ -42,7 +42,7 @@ func (r ApiSdkCreateDocumentRequest) Request(request DocumentCreateRequest) ApiS
 	return r
 }
 
-func (r ApiSdkCreateDocumentRequest) Execute() (*DocumentCreateResponse, *http.Response, error) {
+func (r ApiSdkCreateDocumentRequest) Execute() (*IngestionJobHandle, *http.Response, error) {
 	return r.ApiService.SdkCreateDocumentExecute(r)
 }
 
@@ -62,13 +62,13 @@ func (a *SDKDocumentAPIService) SdkCreateDocument(ctx context.Context) ApiSdkCre
 }
 
 // Execute executes the request
-//  @return DocumentCreateResponse
-func (a *SDKDocumentAPIService) SdkCreateDocumentExecute(r ApiSdkCreateDocumentRequest) (*DocumentCreateResponse, *http.Response, error) {
+//  @return IngestionJobHandle
+func (a *SDKDocumentAPIService) SdkCreateDocumentExecute(r ApiSdkCreateDocumentRequest) (*IngestionJobHandle, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodPost
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  *DocumentCreateResponse
+		localVarReturnValue  *IngestionJobHandle
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "SDKDocumentAPIService.SdkCreateDocument")

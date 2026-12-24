@@ -1,22 +1,24 @@
 
-# DocumentCreateResponse
+# IngestionJobHandle
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`document` | [DocumentView](DocumentView.md)
+`jobId` | string
+`status` | [IngestionJobStatus](IngestionJobStatus.md)
 
 ## Example
 
 ```typescript
-import type { DocumentCreateResponse } from ''
+import type { IngestionJobHandle } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "document": null,
-} satisfies DocumentCreateResponse
+  "jobId": null,
+  "status": null,
+} satisfies IngestionJobHandle
 
 console.log(example)
 
@@ -25,7 +27,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as DocumentCreateResponse
+const exampleParsed = JSON.parse(exampleJSON) as IngestionJobHandle
 console.log(exampleParsed)
 ```
 

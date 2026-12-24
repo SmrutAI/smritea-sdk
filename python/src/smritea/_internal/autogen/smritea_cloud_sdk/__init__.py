@@ -20,6 +20,7 @@ __version__ = "1.0.0"
 # Define package exports
 __all__ = [
     "SDKDocumentApi",
+    "SDKIngestionJobApi",
     "SDKMemoryApi",
     "ApiResponse",
     "ApiClient",
@@ -32,14 +33,13 @@ __all__ = [
     "ApiException",
     "APIError",
     "CreateMemoryRequest",
-    "CreateMemoryResponse",
     "DecayConfig",
     "DocumentCreateRequest",
-    "DocumentCreateResponse",
     "DocumentCreateScope",
-    "DocumentView",
     "EntityExtractionOverrides",
     "FactExtractionOverrides",
+    "IngestionJobHandle",
+    "IngestionJobStatus",
     "MemoryCreateScope",
     "MemoryFilterScope",
     "MemoryMessageInput",
@@ -47,6 +47,7 @@ __all__ = [
     "MemoryResponseScope",
     "PersonaDomainConfig",
     "PersonaExtractionConfig",
+    "PublicIngestionJobView",
     "RelativeStandingConfig",
     "RerankerType",
     "SearchMemoriesResponse",
@@ -61,6 +62,7 @@ __all__ = [
 
 # import apis into sdk package
 from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_document_api import SDKDocumentApi as SDKDocumentApi
+from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_ingestion_job_api import SDKIngestionJobApi as SDKIngestionJobApi
 from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_memory_api import SDKMemoryApi as SDKMemoryApi
 
 # import ApiClient
@@ -77,14 +79,13 @@ from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException 
 # import models into sdk package
 from smritea._internal.autogen.smritea_cloud_sdk.models.api_error import APIError as APIError
 from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_request import CreateMemoryRequest as CreateMemoryRequest
-from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_response import CreateMemoryResponse as CreateMemoryResponse
 from smritea._internal.autogen.smritea_cloud_sdk.models.decay_config import DecayConfig as DecayConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_request import DocumentCreateRequest as DocumentCreateRequest
-from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_response import DocumentCreateResponse as DocumentCreateResponse
 from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_scope import DocumentCreateScope as DocumentCreateScope
-from smritea._internal.autogen.smritea_cloud_sdk.models.document_view import DocumentView as DocumentView
 from smritea._internal.autogen.smritea_cloud_sdk.models.entity_extraction_overrides import EntityExtractionOverrides as EntityExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.fact_extraction_overrides import FactExtractionOverrides as FactExtractionOverrides
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_handle import IngestionJobHandle as IngestionJobHandle
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_status import IngestionJobStatus as IngestionJobStatus
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_create_scope import MemoryCreateScope as MemoryCreateScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_filter_scope import MemoryFilterScope as MemoryFilterScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_message_input import MemoryMessageInput as MemoryMessageInput
@@ -92,6 +93,7 @@ from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response import M
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response_scope import MemoryResponseScope as MemoryResponseScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.persona_domain_config import PersonaDomainConfig as PersonaDomainConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.persona_extraction_config import PersonaExtractionConfig as PersonaExtractionConfig
+from smritea._internal.autogen.smritea_cloud_sdk.models.public_ingestion_job_view import PublicIngestionJobView as PublicIngestionJobView
 from smritea._internal.autogen.smritea_cloud_sdk.models.relative_standing_config import RelativeStandingConfig as RelativeStandingConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.reranker_type import RerankerType as RerankerType
 from smritea._internal.autogen.smritea_cloud_sdk.models.search_memories_response import SearchMemoriesResponse as SearchMemoriesResponse

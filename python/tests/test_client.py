@@ -26,6 +26,10 @@ from smritea.exceptions import (
 )
 from smritea.types import Decay, Message, RelativeStanding, SearchScope
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
+from smritea._internal.autogen.smritea_cloud_sdk.models import (
+    IngestionJobHandle,
+    IngestionJobStatus,
+)
 
 
 @pytest.fixture
@@ -164,13 +168,15 @@ class TestAdd:
     def test_add_builds_document_request(
         self, client, mock_api, mock_document_api, name, kwargs, want_request
     ):
-        """add() sends one document request with only the fields that were set."""
-        result_sentinel = MagicMock()
-        mock_document_api.sdk_create_document.return_value = result_sentinel
+        """add() sends one document request with only the fields that were set and returns the 202 job handle."""
+        handle = IngestionJobHandle.from_json('{"job_id": "doc_1", "status": "queued"}')
+        mock_document_api.sdk_create_document.return_value = handle
 
         result = client.add('doc text', **kwargs)
 
-        assert result is result_sentinel, name
+        assert result is handle, name
+        assert result.job_id == 'doc_1', name
+        assert result.status == IngestionJobStatus.IngestionJobStatusQueued, name
         mock_document_api.sdk_create_document.assert_called_once()
         call = mock_document_api.sdk_create_document.call_args.kwargs
         assert call['x_app_id'] == 'app-123', name
@@ -278,13 +284,15 @@ class TestAddConversation:
     def test_add_conversation_builds_memory_request(
         self, client, mock_api, mock_document_api, name, messages, kwargs, want_request
     ):
-        """add_conversation() sends one memory request with only the fields that were set."""
-        result_sentinel = MagicMock()
-        mock_api.create_memory.return_value = result_sentinel
+        """add_conversation() sends one memory request with only the fields that were set and returns the 202 job handle."""
+        handle = IngestionJobHandle.from_json('{"job_id": "doc_2", "status": "queued"}')
+        mock_api.create_memory.return_value = handle
 
         result = client.add_conversation(messages, **kwargs)
 
-        assert result is result_sentinel, name
+        assert result is handle, name
+        assert result.job_id == 'doc_2', name
+        assert result.status == IngestionJobStatus.IngestionJobStatusQueued, name
         mock_api.create_memory.assert_called_once()
         call = mock_api.create_memory.call_args.kwargs
         assert call['x_app_id'] == 'app-123', name
@@ -434,8 +442,9 @@ class TestPublicSurface:
             ('SearchScope', True),
             ('Decay', True),
             ('RelativeStanding', True),
-            ('DocumentCreationResult', True),
-            ('MemoryCreationResult', True),
+            ('IngestionJobHandle', True),
+            ('DocumentCreationResult', False),
+            ('MemoryCreationResult', False),
             ('MemoryScope', False),
         ],
     )
