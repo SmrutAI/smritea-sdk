@@ -30,8 +30,8 @@ type PublicIngestionJobView struct {
 	Error *string `json:"error,omitempty"`
 	// JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
 	JobId string `json:"job_id"`
-	// Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
-	Result *IngestionJobResult `json:"result,omitempty"`
+	// Result is the same body the synchronous create returned, with the full memories; set only when status is completed and the job ran and stored its result. The explain trace is never set.
+	Result *CreateMemoryResponse `json:"result,omitempty"`
 	// Retryable tells whether sending the same request again can succeed; set only when status is failed.
 	Retryable *bool `json:"retryable,omitempty"`
 	// Status is the coarse job state.
@@ -173,9 +173,9 @@ func (o *PublicIngestionJobView) SetJobId(v string) {
 }
 
 // GetResult returns the Result field value if set, zero value otherwise.
-func (o *PublicIngestionJobView) GetResult() IngestionJobResult {
+func (o *PublicIngestionJobView) GetResult() CreateMemoryResponse {
 	if o == nil || IsNil(o.Result) {
-		var ret IngestionJobResult
+		var ret CreateMemoryResponse
 		return ret
 	}
 	return *o.Result
@@ -183,7 +183,7 @@ func (o *PublicIngestionJobView) GetResult() IngestionJobResult {
 
 // GetResultOk returns a tuple with the Result field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *PublicIngestionJobView) GetResultOk() (*IngestionJobResult, bool) {
+func (o *PublicIngestionJobView) GetResultOk() (*CreateMemoryResponse, bool) {
 	if o == nil || IsNil(o.Result) {
 		return nil, false
 	}
@@ -199,8 +199,8 @@ func (o *PublicIngestionJobView) HasResult() bool {
 	return false
 }
 
-// SetResult gets a reference to the given IngestionJobResult and assigns it to the Result field.
-func (o *PublicIngestionJobView) SetResult(v IngestionJobResult) {
+// SetResult gets a reference to the given CreateMemoryResponse and assigns it to the Result field.
+func (o *PublicIngestionJobView) SetResult(v CreateMemoryResponse) {
 	o.Result = &v
 }
 

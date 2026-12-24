@@ -24,7 +24,7 @@ from smritea.exceptions import (
     SmriteaUnprocessableError,
     raise_for_status,
 )
-from smritea.types import Decay, Message, RelativeStanding, SearchScope
+from smritea.types import Decay, Message, PublicIngestionJobView, RelativeStanding, SearchScope
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     IngestionJobHandle,
@@ -47,7 +47,19 @@ def mock_document_api(mocker):
 
 
 @pytest.fixture
-def client(mock_api, mock_document_api):
+def mock_ingestion_job_api_cls(mocker):
+    """Mock the SDKIngestionJobApi class so the constructor argument can be asserted."""
+    return mocker.patch('smritea.client.SDKIngestionJobApi')
+
+
+@pytest.fixture
+def mock_ingestion_job_api(mock_ingestion_job_api_cls):
+    """Mock SDKIngestionJobApi instance for testing."""
+    return mock_ingestion_job_api_cls.return_value
+
+
+@pytest.fixture
+def client(mock_api, mock_document_api, mock_ingestion_job_api):
     """Create a SmriteaClient with mocked APIs."""
     return SmriteaClient(api_key='test-key', app_id='app-123')
 
@@ -443,6 +455,8 @@ class TestPublicSurface:
             ('Decay', True),
             ('RelativeStanding', True),
             ('IngestionJobHandle', True),
+            ('PublicIngestionJobView', True),
+            ('IngestionJobResult', False),
             ('DocumentCreationResult', False),
             ('MemoryCreationResult', False),
             ('MemoryScope', False),
@@ -916,6 +930,283 @@ class TestGetAndDelete:
         client._max_retries = 0
         with pytest.raises(SmriteaNotFoundError):
             client.delete('nonexistent')
+
+
+_MEMORY_WIRE = {
+    'id': 'mem_1',
+    'app_id': 'app-123',
+    'content': 'Alice is a vegetarian',
+    'scope': {'document_id': 'doc_1', 'source_type': 'document'},
+}
+_CONVERSATION_MEMORY_WIRE = {
+    'id': 'mem_2',
+    'app_id': 'app-123',
+    'content': 'Alice moved to Berlin',
+    'scope': {'actor_id': 'alice', 'actor_type': 'user', 'source_type': 'conversation'},
+}
+
+
+class TestGetIngestionJob:
+    """Test client.get_ingestion_job(): GET /ingestion-jobs/{id} through the generated job API."""
+
+    @pytest.mark.parametrize(
+        ('name', 'job_id', 'wire', 'want'),
+        [
+            (
+                'completed document job holds memories, counts and the document',
+                'job_doc0123456789ab',
+                {
+                    'job_id': 'job_doc0123456789ab',
+                    'document_id': 'doc_1',
+                    'status': 'completed',
+                    'result': {
+                        'memories': [_MEMORY_WIRE],
+                        'facts_extracted': 3,
+                        'skipped_count': 1,
+                        'updated_count': 1,
+                        'explicit_skip': False,
+                    },
+                    'document': {
+                        'document_id': 'doc_1',
+                        'document_identifier': 'notes-1',
+                        'kind': 'document',
+                        'state': 'completed',
+                    },
+                },
+                {
+                    'status': IngestionJobStatus.IngestionJobStatusCompleted,
+                    'memory_contents': ['Alice is a vegetarian'],
+                    'facts_extracted': 3,
+                    'skipped_count': 1,
+                    'updated_count': 1,
+                    'explicit_skip': False,
+                    'document_kind': 'document',
+                    'error': None,
+                    'retryable': None,
+                },
+            ),
+            (
+                'completed conversation job goes through the same method',
+                'job_conv0123456789a',
+                {
+                    'job_id': 'job_conv0123456789a',
+                    'document_id': 'doc_2',
+                    'status': 'completed',
+                    'result': {
+                        'memories': [_CONVERSATION_MEMORY_WIRE],
+                        'facts_extracted': 1,
+                        'skipped_count': 0,
+                        'updated_count': 0,
+                        'explicit_skip': False,
+                    },
+                    'document': {'document_id': 'doc_2', 'kind': 'conversation'},
+                },
+                {
+                    'status': IngestionJobStatus.IngestionJobStatusCompleted,
+                    'memory_contents': ['Alice moved to Berlin'],
+                    'facts_extracted': 1,
+                    'skipped_count': 0,
+                    'updated_count': 0,
+                    'explicit_skip': False,
+                    'document_kind': 'conversation',
+                    'error': None,
+                    'retryable': None,
+                },
+            ),
+            (
+                'completed job with an explicit skip holds no memories',
+                'job_skip0123456789a',
+                {
+                    'job_id': 'job_skip0123456789a',
+                    'document_id': 'doc_3',
+                    'status': 'completed',
+                    'result': {'memories': [], 'facts_extracted': 0, 'explicit_skip': True},
+                },
+                {
+                    'status': IngestionJobStatus.IngestionJobStatusCompleted,
+                    'memory_contents': [],
+                    'facts_extracted': 0,
+                    'skipped_count': None,
+                    'updated_count': None,
+                    'explicit_skip': True,
+                    'document_kind': None,
+                    'error': None,
+                    'retryable': None,
+                },
+            ),
+            (
+                'queued job has no result',
+                'job_queued01234567',
+                {'job_id': 'job_queued01234567', 'document_id': 'doc_4', 'status': 'queued'},
+                {'status': IngestionJobStatus.IngestionJobStatusQueued},
+            ),
+            (
+                'processing job has no result',
+                'job_proc012345678',
+                {'job_id': 'job_proc012345678', 'document_id': 'doc_5', 'status': 'processing'},
+                {'status': IngestionJobStatus.IngestionJobStatusProcessing},
+            ),
+            (
+                'failed job holds the error and retryable flag but no result',
+                'job_fail012345678',
+                {
+                    'job_id': 'job_fail012345678',
+                    'document_id': 'doc_6',
+                    'status': 'failed',
+                    'error': 'extraction failed',
+                    'retryable': True,
+                },
+                {
+                    'status': IngestionJobStatus.IngestionJobStatusFailed,
+                    'error': 'extraction failed',
+                    'retryable': True,
+                },
+            ),
+        ],
+    )
+    def test_get_ingestion_job_returns_view(
+        self, client, mock_ingestion_job_api, name, job_id, wire, want
+    ):
+        """get_ingestion_job() reads one job once, scoped by app id, and returns the view as is."""
+        view = PublicIngestionJobView.from_dict(wire)
+        mock_ingestion_job_api.get_ingestion_job.return_value = view
+
+        result = client.get_ingestion_job(job_id)
+
+        assert result is view, name
+        mock_ingestion_job_api.get_ingestion_job.assert_called_once_with(
+            x_app_id='app-123', id=job_id
+        )
+        assert result.job_id == job_id, name
+        assert result.status == want['status'], name
+        assert result.error == want.get('error'), name
+        assert result.retryable == want.get('retryable'), name
+        if 'memory_contents' not in want:
+            assert result.result is None, f'{name}: a job that has not completed holds no result'
+            return
+        assert [m.content for m in result.result.memories] == want['memory_contents'], name
+        assert result.result.facts_extracted == want['facts_extracted'], name
+        assert result.result.skipped_count == want['skipped_count'], name
+        assert result.result.updated_count == want['updated_count'], name
+        assert result.result.explicit_skip is want['explicit_skip'], name
+        document_kind = result.document.kind if result.document is not None else None
+        assert document_kind == want['document_kind'], name
+
+    @pytest.mark.parametrize(
+        ('status', 'body', 'want_cls', 'want_code'),
+        [
+            (
+                404,
+                '{"code": "INGESTION_JOB_NOT_FOUND", "message": "job not found"}',
+                SmriteaNotFoundError,
+                'INGESTION_JOB_NOT_FOUND',
+            ),
+            (401, 'unauthorized', SmriteaUnauthorizedError, 'INTERNAL_ERROR'),
+            (403, 'forbidden', SmriteaForbiddenError, 'INTERNAL_ERROR'),
+            (429, 'rate limited', SmriteaTooManyRequestsError, 'INTERNAL_ERROR'),
+            (500, 'internal server error', SmriteaError, 'INTERNAL_ERROR'),
+        ],
+    )
+    def test_get_ingestion_job_maps_http_errors(
+        self, client, mock_ingestion_job_api, status, body, want_cls, want_code
+    ):
+        """An HTTP error status raises its typed SDK exception, with the server's wire code."""
+        exc = ApiException(status=status)
+        exc.body = body
+        exc.headers = {}
+        mock_ingestion_job_api.get_ingestion_job.side_effect = exc
+        client._max_retries = 0
+
+        with pytest.raises(want_cls) as exc_info:
+            client.get_ingestion_job('job_missing0123456')
+
+        assert type(exc_info.value) is want_cls, f'status {status}'
+        assert exc_info.value.http_status == status, f'status {status}'
+        assert exc_info.value.code == want_code, f'status {status}'
+
+    def test_get_ingestion_job_wraps_non_api_exception(self, client, mock_ingestion_job_api):
+        """A non-ApiException error is wrapped as SmriteaError, like every other call."""
+        mock_ingestion_job_api.get_ingestion_job.side_effect = RuntimeError('network error')
+        client._max_retries = 0
+
+        with pytest.raises(SmriteaError) as exc_info:
+            client.get_ingestion_job('job_net0123456789a')
+
+        assert 'network error' in exc_info.value.message
+
+    def test_get_ingestion_job_retries_429_then_succeeds(
+        self, client, mock_ingestion_job_api, mocker
+    ):
+        """After two 429s the third attempt succeeds; each attempt sends the same app id and job id."""
+        sleep_mock = mocker.patch('smritea.client.time.sleep')
+        exc = ApiException(status=429)
+        exc.body = 'rate limited'
+        exc.headers = {}
+        view = PublicIngestionJobView.from_dict(
+            {'job_id': 'job_retry01234567', 'document_id': 'doc_7', 'status': 'queued'}
+        )
+        mock_ingestion_job_api.get_ingestion_job.side_effect = [exc, exc, view]
+
+        result = client.get_ingestion_job('job_retry01234567')
+
+        assert result is view
+        calls = mock_ingestion_job_api.get_ingestion_job.call_args_list
+        assert [c.kwargs for c in calls] == [
+            {'x_app_id': 'app-123', 'id': 'job_retry01234567'}
+        ] * 3
+        assert sleep_mock.call_count == 2
+
+    def test_get_ingestion_job_429_exhausts_max_retries(
+        self, client, mock_ingestion_job_api, mocker
+    ):
+        """With max_retries=1 the call is made twice, sleeps once, then raises SmriteaTooManyRequestsError."""
+        sleep_mock = mocker.patch('smritea.client.time.sleep')
+        exc = ApiException(status=429)
+        exc.body = 'rate limited'
+        exc.headers = {'Retry-After': '4'}
+        mock_ingestion_job_api.get_ingestion_job.side_effect = exc
+        client._max_retries = 1
+
+        with pytest.raises(SmriteaTooManyRequestsError) as exc_info:
+            client.get_ingestion_job('job_limit0123456')
+
+        assert exc_info.value.retry_after == 4
+        assert mock_ingestion_job_api.get_ingestion_job.call_count == 2
+        sleep_mock.assert_called_once_with(pytest.approx(3.6))
+
+    def test_get_ingestion_job_does_not_retry_non_429(self, client, mock_ingestion_job_api, mocker):
+        """A 404 is raised at once: one call, no sleep."""
+        sleep_mock = mocker.patch('smritea.client.time.sleep')
+        exc = ApiException(status=404)
+        exc.body = 'not found'
+        exc.headers = {}
+        mock_ingestion_job_api.get_ingestion_job.side_effect = exc
+        client._max_retries = 2
+
+        with pytest.raises(SmriteaNotFoundError):
+            client.get_ingestion_job('job_gone01234567')
+
+        assert mock_ingestion_job_api.get_ingestion_job.call_count == 1
+        assert sleep_mock.call_count == 0
+
+    def test_get_ingestion_job_forwards_empty_id_like_get(
+        self, client, mock_api, mock_ingestion_job_api
+    ):
+        """Like get(), an empty id is not validated by the SDK: it is forwarded for the server to answer."""
+        client.get('')
+        client.get_ingestion_job('')
+
+        mock_api.get_memory.assert_called_once_with(x_app_id='app-123', memory_id='')
+        mock_ingestion_job_api.get_ingestion_job.assert_called_once_with(x_app_id='app-123', id='')
+
+    def test_get_ingestion_job_uses_the_configured_api_client(
+        self, mock_api, mock_document_api, mock_ingestion_job_api_cls
+    ):
+        """The job API shares the ApiClient that holds the API key, trace header and HTTP client."""
+        client = SmriteaClient(api_key='test-key', app_id='app-123', trace_id='trace-0123456789')
+
+        mock_ingestion_job_api_cls.assert_called_once_with(client._api_client)
+        assert client._api_client.default_headers['X-Trace-ID'] == 'trace-0123456789'
 
 
 class TestSearchResponseHandling:

@@ -72,7 +72,7 @@ public class SmriteaClientTests : IDisposable
             BasePath = _server.Url,
         };
         config.ApiKey["X-API-Key"] = "test-key";
-        return new SmriteaClient("app-test", maxRetries, new SDKMemoryApi(config), new SDKDocumentApi(config));
+        return new SmriteaClient("app-test", maxRetries, new SDKMemoryApi(config), new SDKDocumentApi(config), new SDKIngestionJobApi(config));
     }
 
     // Stubs a response with the given status (200 by default) for the given path.

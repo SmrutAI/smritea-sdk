@@ -32,6 +32,7 @@ Naming conventions across all five SDK implementations.
 | Decay                | `Decay`         | `Decay`               | `Decay`         | `Decay`          | `Decay`          |
 | Document return type | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` |
 | Conversation return type | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` |
+| Ingestion job return type | `PublicIngestionJobView` | `PublicIngestionJobView` | `PublicIngestionJobView` | `PublicIngestionJobView` | `PublicIngestionJobView` |
 | Memory return type   | `Memory`        | `Memory`              | `Memory`        | `Memory`         | `Memory`         |
 | SearchResult type    | `SearchResult`  | `SearchResult`        | `SearchResult`  | `SearchResult`   | `SearchResult`   |
 | Config / constructor | keyword args    | `SmriteaClientConfig` | `ClientConfig`  | constructor args | constructor args |
@@ -48,6 +49,7 @@ Naming conventions across all five SDK implementations.
 |------------|-------------|------------|------------|------------|-----------------|
 | Add document | `add()`   | `add()`    | `Add()`    | `add()`    | `AddAsync()`    |
 | Add conversation | `add_conversation()` | `addConversation()` | `AddConversation()` | `addConversation()` | `AddConversationAsync()` |
+| Read ingestion job | `get_ingestion_job()` | `getIngestionJob()` | `GetIngestionJob()` | `getIngestionJob()` | `GetIngestionJobAsync()` |
 | Search     | `search()`  | `search()` | `Search()` | `search()` | `SearchAsync()` |
 | Get by ID  | `get()`     | `get()`    | `Get()`    | `get()`    | `GetAsync()`    |
 | Delete     | `delete()`  | `delete()` | `Delete()` | `delete()` | `DeleteAsync()` |
@@ -68,6 +70,10 @@ Naming conventions across all five SDK implementations.
 > **`IngestionJobHandle`**: the server answers both create calls with HTTP 202. The handle holds `job_id`
 > (`jobId` in TypeScript, `JobId` in Go and C#, `getJobId()` in Java) and `status`. Each call makes its own
 > ingestion job with its own prefixed ID, such as `job_...`. The job ID is not a document ID.
+>
+> **`get_ingestion_job()`**: takes the job ID and returns a `PublicIngestionJobView` for both create calls.
+> It does not wait. The caller polls until `status` is `completed` or `failed`. `result` holds the
+> memories with full content. `document` holds the document summary. A failed job sets `error` and `retryable`.
 >
 > **`search()` scope**: `SearchScope` holds `document_id` and `source_type`. It has no actor filter.
 >

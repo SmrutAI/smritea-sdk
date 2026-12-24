@@ -52,10 +52,10 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="documentId">DocumentID is the id of the saved document. (required).</param>
         /// <param name="error">Error is a customer-safe failure message; set only when status is failed..</param>
         /// <param name="jobId">JobID is the id of the ingestion job: one job per create call, with its own prefixed id. (required).</param>
-        /// <param name="result">Result is the extraction outcome; set only when status is completed and the job ran and stored its result..</param>
+        /// <param name="result">Result is the same body the synchronous create returned, with the full memories; set only when status is completed and the job ran and stored its result. The explain trace is never set..</param>
         /// <param name="retryable">Retryable tells whether sending the same request again can succeed; set only when status is failed..</param>
         /// <param name="status">Status is the coarse job state. (required).</param>
-        public PublicIngestionJobView(DocumentView document = default, string documentId = default, string error = default, string jobId = default, IngestionJobResult result = default, bool retryable = default, IngestionJobStatus status = default)
+        public PublicIngestionJobView(DocumentView document = default, string documentId = default, string error = default, string jobId = default, CreateMemoryResponse result = default, bool retryable = default, IngestionJobStatus status = default)
         {
             // to ensure "documentId" is required (not null)
             if (documentId == null)
@@ -105,11 +105,11 @@ namespace Smritea.Internal.Autogen.Model
         public string JobId { get; set; }
 
         /// <summary>
-        /// Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
+        /// Result is the same body the synchronous create returned, with the full memories; set only when status is completed and the job ran and stored its result. The explain trace is never set.
         /// </summary>
-        /// <value>Result is the extraction outcome; set only when status is completed and the job ran and stored its result.</value>
+        /// <value>Result is the same body the synchronous create returned, with the full memories; set only when status is completed and the job ran and stored its result. The explain trace is never set.</value>
         [DataMember(Name = "result", EmitDefaultValue = false)]
-        public IngestionJobResult Result { get; set; }
+        public CreateMemoryResponse Result { get; set; }
 
         /// <summary>
         /// Retryable tells whether sending the same request again can succeed; set only when status is failed.

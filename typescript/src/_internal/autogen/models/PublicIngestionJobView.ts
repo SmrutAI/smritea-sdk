@@ -20,13 +20,6 @@ import {
     IngestionJobStatusToJSON,
     IngestionJobStatusToJSONTyped,
 } from './IngestionJobStatus';
-import type { IngestionJobResult } from './IngestionJobResult';
-import {
-    IngestionJobResultFromJSON,
-    IngestionJobResultFromJSONTyped,
-    IngestionJobResultToJSON,
-    IngestionJobResultToJSONTyped,
-} from './IngestionJobResult';
 import type { DocumentView } from './DocumentView';
 import {
     DocumentViewFromJSON,
@@ -34,6 +27,13 @@ import {
     DocumentViewToJSON,
     DocumentViewToJSONTyped,
 } from './DocumentView';
+import type { CreateMemoryResponse } from './CreateMemoryResponse';
+import {
+    CreateMemoryResponseFromJSON,
+    CreateMemoryResponseFromJSONTyped,
+    CreateMemoryResponseToJSON,
+    CreateMemoryResponseToJSONTyped,
+} from './CreateMemoryResponse';
 
 /**
  * 
@@ -66,11 +66,12 @@ export interface PublicIngestionJobView {
      */
     jobId: string;
     /**
-     * Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
-     * @type {IngestionJobResult}
+     * Result is the same body the synchronous create returned, with the full memories; set only when status is
+     * completed and the job ran and stored its result. The explain trace is never set.
+     * @type {CreateMemoryResponse}
      * @memberof PublicIngestionJobView
      */
-    result?: IngestionJobResult;
+    result?: CreateMemoryResponse;
     /**
      * Retryable tells whether sending the same request again can succeed; set only when status is failed.
      * @type {boolean}
@@ -111,7 +112,7 @@ export function PublicIngestionJobViewFromJSONTyped(json: any, ignoreDiscriminat
         'documentId': json['document_id'],
         'error': json['error'] == null ? undefined : json['error'],
         'jobId': json['job_id'],
-        'result': json['result'] == null ? undefined : IngestionJobResultFromJSON(json['result']),
+        'result': json['result'] == null ? undefined : CreateMemoryResponseFromJSON(json['result']),
         'retryable': json['retryable'] == null ? undefined : json['retryable'],
         'status': IngestionJobStatusFromJSON(json['status']),
     };
@@ -132,7 +133,7 @@ export function PublicIngestionJobViewToJSONTyped(value?: PublicIngestionJobView
         'document_id': value['documentId'],
         'error': value['error'],
         'job_id': value['jobId'],
-        'result': IngestionJobResultToJSON(value['result']),
+        'result': CreateMemoryResponseToJSON(value['result']),
         'retryable': value['retryable'],
         'status': IngestionJobStatusToJSON(value['status']),
     };

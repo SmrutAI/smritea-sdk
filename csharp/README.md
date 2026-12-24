@@ -19,9 +19,9 @@ generated:
 | [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
 | [Quickstart](#quickstart) | Store a document and a conversation, then search |
 | [Constructor](#constructor) | Client options, `IDisposable`, the default timeout and retries |
-| [Methods](#methods) | `AddAsync`, `AddConversationAsync`, `SearchAsync`, `GetAsync`, `DeleteAsync`, `GetAllAsync` |
+| [Methods](#methods) | `AddAsync`, `AddConversationAsync`, `GetIngestionJobAsync`, `SearchAsync`, `GetAsync`, `DeleteAsync`, `GetAllAsync` |
 | [Instant text](#instant-text) | The text form of every time input and output |
-| [Result types](#result-types) | Real type names behind `Memory` and `SearchResult`, and the type that `AddAsync` and `AddConversationAsync` return |
+| [Result types](#result-types) | Real type names behind `Memory` and `SearchResult`, and the types that the add calls and `GetIngestionJobAsync` return |
 | [Relative standing](#relative-standing) | Importance and decay of what you store |
 | [Error handling](#error-handling) | Exception types, timeouts and retry on HTTP 429 |
 | [Request IDs](#request-ids) | The server request ID on every exception |
@@ -30,6 +30,7 @@ generated:
 | [`Memory` type reference](#memory-type-reference) | Properties of a stored memory |
 | [Search result memory reference](#search-result-memory-reference) | Properties of the memory inside a search result |
 | [`IngestionJobHandle` reference](#ingestionjobhandle-reference) | Properties returned by `AddAsync` and `AddConversationAsync` |
+| [`PublicIngestionJobView` reference](#publicingestionjobview-reference) | Properties returned by `GetIngestionJobAsync` |
 
 C# SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -156,8 +157,8 @@ client configured with it. See [Error handling](#error-handling) for the excepti
 
 ### Result types
 
-`AddAsync` and `AddConversationAsync` return `IngestionJobHandle`, a type in the `Smritea.Internal.Autogen.Model`
-namespace. The names `Memory` and `SearchResult` used in this README are `global using` aliases that are
+`AddAsync` and `AddConversationAsync` return `IngestionJobHandle`, and `GetIngestionJobAsync` returns
+`PublicIngestionJobView`. Both types are in the `Smritea.Internal.Autogen.Model` namespace. The names `Memory` and `SearchResult` used in this README are `global using` aliases that are
 visible only inside the SDK's own compilation. They do not exist in your code. Use `var`, or the real types
 from the same namespace:
 
@@ -263,6 +264,50 @@ A message whose `actorType` is not `"user"`, `"agent"` or `"system"` throws `Arg
 | `WithEventOccurredAt(v)` | `string` | When the message happened, as [Instant text](#instant-text). Relative words in the message resolve from it. |
 
 All methods accept an optional `CancellationToken` as the last parameter.
+
+---
+
+### `GetIngestionJobAsync` — Read the state of an ingestion job
+
+```csharp
+var job = await client.AddAsync("Alice is a vegetarian and loves hiking");
+
+// One call reads the state of the job once. It does not wait.
+var view = await client.GetIngestionJobAsync(job.JobId);
+Console.WriteLine($"{view.JobId} {view.Status}"); // job_... IngestionJobStatusQueued
+```
+
+`GetIngestionJobAsync(jobId, ct)` reads the state of one ingestion job and returns a `PublicIngestionJobView` (see
+the [`PublicIngestionJobView` reference](#publicingestionjobview-reference)). It works for the job of
+`AddAsync` and for the job of `AddConversationAsync`. It sends one request and returns what the server answered.
+It does not wait, and it has no loop, delay or timeout parameter: while the status is `IngestionJobStatusQueued` or
+`IngestionJobStatusProcessing`, call it again yourself. Stop when the status is `IngestionJobStatusCompleted` or
+`IngestionJobStatusFailed`.
+
+```csharp
+using Smritea.Internal.Autogen.Model;
+
+PublicIngestionJobView view;
+do
+{
+    await Task.Delay(TimeSpan.FromSeconds(1));
+    view = await client.GetIngestionJobAsync(job.JobId);
+}
+while (view.Status is IngestionJobStatus.IngestionJobStatusQueued or IngestionJobStatus.IngestionJobStatusProcessing);
+
+if (view.Status == IngestionJobStatus.IngestionJobStatusCompleted)
+{
+    foreach (var memory in view.Result.Memories)
+        Console.WriteLine($"{memory.Id} {memory.Content}");
+}
+else
+{
+    Console.WriteLine($"{view.Error} (retryable: {view.Retryable})");
+}
+```
+
+The call sends the app ID, the API key and the Trace ID like every other call, retries on HTTP 429 like every other
+call, and throws the same [exceptions](#error-handling). An unknown job ID throws `SmriteaNotFoundException`.
 
 ---
 
@@ -520,5 +565,21 @@ with HTTP 202. Each call makes its own job.
 |---|---|---|
 | `JobId` | `string` | ID of the job of this call, with the prefix `job_`. It is not a document ID |
 | `Status` | `IngestionJobStatus` | Status of the job when the server accepted it. The enum members are `IngestionJobStatusQueued`, `IngestionJobStatusProcessing`, `IngestionJobStatusCompleted` and `IngestionJobStatusFailed` |
+
+The generated models carry no nullability annotations, so these property types are shown without `?`.
+
+## `PublicIngestionJobView` reference
+
+The result of `GetIngestionJobAsync`: the state of one ingestion job, for both create calls.
+
+| Property | Type | Description |
+|---|---|---|
+| `JobId` | `string` | ID of the job, with the prefix `job_` |
+| `DocumentId` | `string` | ID of the document of the job |
+| `Status` | `IngestionJobStatus` | `IngestionJobStatusQueued`, `IngestionJobStatusProcessing`, `IngestionJobStatusCompleted` or `IngestionJobStatusFailed` |
+| `Error` | `string` | The error text of a failed job; `null` otherwise |
+| `Retryable` | `bool` | Whether a failed job may be tried again; `false` otherwise |
+| `Result` | `CreateMemoryResponse` | The result of a completed job; `null` when the server sends none. It holds `Memories` (a list of `MemoryResponse` with full content), `ExplicitSkip`, `FactsExtracted`, `SkippedCount` and `UpdatedCount` |
+| `Document` | `DocumentView` | The document of the job: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted` and `StorageUrl`. `null` when the server sends none |
 
 The generated models carry no nullability annotations, so these property types are shown without `?`.

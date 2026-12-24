@@ -2,6 +2,7 @@
 /* eslint-disable */
 export * from './APIError';
 export * from './CreateMemoryRequest';
+export * from './CreateMemoryResponse';
 export * from './DecayConfig';
 export * from './DocumentCreateRequest';
 export * from './DocumentCreateScope';
@@ -9,7 +10,6 @@ export * from './DocumentView';
 export * from './EntityExtractionOverrides';
 export * from './FactExtractionOverrides';
 export * from './IngestionJobHandle';
-export * from './IngestionJobResult';
 export * from './IngestionJobStatus';
 export * from './MemoryCreateScope';
 export * from './MemoryFilterScope';

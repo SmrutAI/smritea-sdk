@@ -21,8 +21,8 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
+from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_response import CreateMemoryResponse
 from smritea._internal.autogen.smritea_cloud_sdk.models.document_view import DocumentView
-from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_result import IngestionJobResult
 from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_status import IngestionJobStatus
 from typing import Optional, Set
 from typing_extensions import Self
@@ -35,7 +35,7 @@ class PublicIngestionJobView(BaseModel):
     document_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="DocumentID is the id of the saved document.")
     error: Optional[StrictStr] = Field(default=None, description="Error is a customer-safe failure message; set only when status is failed.")
     job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job: one job per create call, with its own prefixed id.")
-    result: Optional[IngestionJobResult] = Field(default=None, description="Result is the extraction outcome; set only when status is completed and the job ran and stored its result.")
+    result: Optional[CreateMemoryResponse] = Field(default=None, description="Result is the same body the synchronous create returned, with the full memories; set only when status is completed and the job ran and stored its result. The explain trace is never set.")
     retryable: Optional[StrictBool] = Field(default=None, description="Retryable tells whether sending the same request again can succeed; set only when status is failed.")
     status: IngestionJobStatus = Field(description="Status is the coarse job state.")
     __properties: ClassVar[List[str]] = ["document", "document_id", "error", "job_id", "result", "retryable", "status"]
@@ -101,7 +101,7 @@ class PublicIngestionJobView(BaseModel):
             "document_id": obj.get("document_id"),
             "error": obj.get("error"),
             "job_id": obj.get("job_id"),
-            "result": IngestionJobResult.from_dict(obj["result"]) if obj.get("result") is not None else None,
+            "result": CreateMemoryResponse.from_dict(obj["result"]) if obj.get("result") is not None else None,
             "retryable": obj.get("retryable"),
             "status": obj.get("status")
         })

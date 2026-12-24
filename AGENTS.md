@@ -52,13 +52,15 @@ Every SDK implementation MUST expose exactly this surface:
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `add`              | `(content, *, document_identifier?, metadata?, relative_standing?) → IngestionJobHandle` — saves a document: no actor, no event time                   |
 | `add_conversation` | `(messages, *, document_identifier?, metadata?, relative_standing?) → IngestionJobHandle` — `messages` is a non-empty list of `Message`                |
+| `get_ingestion_job` | `(job_id) → PublicIngestionJobView` — reads one job, for both create calls. It never waits: the caller polls until `status` is `completed` or `failed` |
 | `search`           | `(query, *, speaker_actor_id?, scope?, limit?, graph_depth?, from_time?, to_time?, valid_at?, method?, reranker_type?, metadata_filter?) → list[SearchResult]` — `scope` is a `SearchScope` |
 | `get`              | `(memory_id) → Memory`                                                                                                                                   |
 | `delete`           | `(memory_id) → void`                                                                                                                                     |
 | `get_all`          | `() → list[Memory]` — a stub that raises "not yet available" in every language                                                                          |
 
 Method names follow language idiom: `add_conversation` (Python), `addConversation` (TypeScript and Java),
-`AddConversation` (Go), `AddConversationAsync` (C#).
+`AddConversation` (Go), `AddConversationAsync` (C#). The polling method is `get_ingestion_job` (Python),
+`getIngestionJob` (TypeScript and Java), `GetIngestionJob` (Go), `GetIngestionJobAsync` (C#).
 
 | Type                     | Fields                                                                                                                  |
 |--------------------------|-------------------------------------------------------------------------------------------------------------------------|
@@ -67,9 +69,10 @@ Method names follow language idiom: `add_conversation` (Python), `addConversatio
 | `RelativeStanding`       | `importance`, `decay`                                                                                                   |
 | `Decay`                  | `function` (`none` \| `exponential` \| `linear` \| `gaussian`) plus its one parameter: `rate_per_day`, `zero_after_days` or `scale_days`. Each is above 0. |
 | `IngestionJobHandle`     | `job_id`, `status`. The server answers both create calls with HTTP 202. Each call makes its own job, with its own `job_...` ID that is not a document ID |
+| `PublicIngestionJobView` | `job_id`, `document_id`, `status` (`queued` \| `processing` \| `completed` \| `failed`), `error` and `retryable` (failed only), `result` (the full create response: `memories`, `explicit_skip`, `facts_extracted`, `skipped_count`, `updated_count`; never an explain trace), `document` (`document_id`, `document_identifier`, `kind`, `state`, `content_omitted`, `storage_url`) |
 
 **`app_id` on constructor**: Set once, then sent as the `X-App-ID` request header on every call —
-`add`, `add_conversation`, `search`, `get`, and `delete`. It is never placed in the request body and is never accepted as
+`add`, `add_conversation`, `get_ingestion_job`, `search`, `get`, and `delete`. It is never placed in the request body and is never accepted as
 a per-call argument. Callers must never pass it per-call.
 
 **`document_identifier` and `SearchScope`**: `add` and `add_conversation` take an optional

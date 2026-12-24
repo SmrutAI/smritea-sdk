@@ -18,22 +18,24 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from typing import Any, ClassVar, Dict, List, Optional
-from typing_extensions import Annotated
+from smritea._internal.autogen.smritea_cloud_sdk.models.memory_response import MemoryResponse
+from smritea._internal.autogen.smritea_cloud_sdk.models.trace import Trace
 from typing import Optional, Set
 from typing_extensions import Self
 
-class IngestionJobResult(BaseModel):
+class CreateMemoryResponse(BaseModel):
     """
-    IngestionJobResult
+    CreateMemoryResponse
     """ # noqa: E501
-    explicit_skip: Optional[StrictBool] = Field(default=None, description="ExplicitSkip is true when the extraction chose to store nothing from the content.")
-    facts_extracted: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="FactsExtracted is the number of facts the extraction found in the content.")
-    memory_ids: Optional[List[StrictStr]] = Field(default=None, description="MemoryIDs are the ids of the memories the job created or kept. Empty when the job extracted nothing.")
-    skipped_count: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="SkippedCount is the number of facts skipped as duplicates of stored memories.")
-    updated_count: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="UpdatedCount is the number of facts that updated an existing memory.")
-    __properties: ClassVar[List[str]] = ["explicit_skip", "facts_extracted", "memory_ids", "skipped_count", "updated_count"]
+    explain_trace: Optional[Trace] = None
+    explicit_skip: Optional[StrictBool] = Field(default=None, description="ExplicitSkip is true when the LLM intentionally extracted no facts; nothing was stored.")
+    facts_extracted: Optional[StrictInt] = Field(default=None, description="FactsExtracted is the number of discrete facts the LLM extracted from the input. 0 when extraction is disabled (NoExtract/quick_search), when extraction fails, when the LLM finds no facts (ExplicitSkip), or when passthrough applies.")
+    memories: Optional[List[MemoryResponse]] = Field(default=None, description="Memories contains all memories created from the extracted facts. When extraction is disabled or fails, this contains a single memory with the original content. When ExplicitSkip is true (phatic / non-extractable content), this is empty.")
+    skipped_count: Optional[StrictInt] = Field(default=None, description="SkippedCount is the number of facts skipped due to deduplication (exact duplicates).")
+    updated_count: Optional[StrictInt] = Field(default=None, description="UpdatedCount is the number of facts that resulted in updates to existing memories.")
+    __properties: ClassVar[List[str]] = ["explain_trace", "explicit_skip", "facts_extracted", "memories", "skipped_count", "updated_count"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -53,7 +55,7 @@ class IngestionJobResult(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of IngestionJobResult from a JSON string"""
+        """Create an instance of CreateMemoryResponse from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -74,11 +76,21 @@ class IngestionJobResult(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of explain_trace
+        if self.explain_trace:
+            _dict['explain_trace'] = self.explain_trace.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in memories (list)
+        _items = []
+        if self.memories:
+            for _item_memories in self.memories:
+                if _item_memories:
+                    _items.append(_item_memories.to_dict())
+            _dict['memories'] = _items
         return _dict
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of IngestionJobResult from a dict"""
+        """Create an instance of CreateMemoryResponse from a dict"""
         if obj is None:
             return None
 
@@ -86,9 +98,10 @@ class IngestionJobResult(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
+            "explain_trace": Trace.from_dict(obj["explain_trace"]) if obj.get("explain_trace") is not None else None,
             "explicit_skip": obj.get("explicit_skip"),
             "facts_extracted": obj.get("facts_extracted"),
-            "memory_ids": obj.get("memory_ids"),
+            "memories": [MemoryResponse.from_dict(_item) for _item in obj["memories"]] if obj.get("memories") is not None else None,
             "skipped_count": obj.get("skipped_count"),
             "updated_count": obj.get("updated_count")
         })

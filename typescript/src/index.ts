@@ -4,6 +4,9 @@ export type { SmriteaClientConfig } from './types.js';
 export type {
   Memory,
   IngestionJobHandle,
+  PublicIngestionJobView,
+  CreateMemoryResponse,
+  DocumentView,
   SearchResult,
   AddOptions,
   AddConversationOptions,

@@ -19,7 +19,7 @@ generated:
 | [Get your API key](#get-your-api-key) | Create an app and export the API key and App ID |
 | [Quickstart](#quickstart) | Store a conversation and a document, then search |
 | [Constructor](#constructor) | `ClientConfig` options: base URL, trace ID, retries, HTTP client |
-| [Methods](#methods) | `Add`, `AddConversation`, `Search`, `Get`, `Delete`, `GetAll` and their options |
+| [Methods](#methods) | `Add`, `AddConversation`, `GetIngestionJob`, `Search`, `Get`, `Delete`, `GetAll` and their options |
 | [Error handling](#error-handling) | Typed errors and their fields |
 | [Request IDs](#request-ids) | Read the server request ID of a failed call |
 | [Retry](#retry) | Automatic retry on HTTP 429 |
@@ -29,6 +29,7 @@ generated:
 | [`Memory` type reference](#memory-type-reference) | Fields of a stored memory |
 | [`SearchResult` type reference](#searchresult-type-reference) | Fields of a search hit |
 | [`IngestionJobHandle` type reference](#ingestionjobhandle-type-reference) | Fields of the `Add` and `AddConversation` result |
+| [`PublicIngestionJobView` type reference](#publicingestionjobview-type-reference) | Fields of the `GetIngestionJob` result |
 
 Go SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -215,6 +216,27 @@ The server answers 202 and extracts the memories in the background, so the respo
 | `WithDocumentIdentifier(v)` | `string` | generated | Your own name for the conversation's document |
 | `WithMetadata(v)` | `map[string]any` | `nil` | Arbitrary key-value map |
 | `WithRelativeStanding(v)` | `*RelativeStanding` | `nil` | Importance and decay configuration; see [`RelativeStanding`](#relative-standing-and-decay) |
+
+---
+
+### `GetIngestionJob` — Read an ingestion job
+
+```go
+func readJob(ctx context.Context, client *smritea.SmriteaClient, jobID string) error {
+    job, err := client.GetIngestionJob(ctx, jobID)
+    if err != nil {
+        return err
+    }
+    fmt.Println(job.GetStatus())
+    return nil
+}
+```
+
+`GetIngestionJob` reads the state of one ingestion job and returns a `*PublicIngestionJobView`. Pass the job id
+from the `IngestionJobHandle` of `Add` or `AddConversation`; the method is the same for both. It does not wait:
+call it again until the status is `completed` or `failed`. A completed job has a `Result` with the memories and a
+`Document`. A failed job has an `Error` and a `Retryable` flag. An unknown id returns a `*SmriteaNotFoundError`.
+See [`PublicIngestionJobView` type reference](#publicingestionjobview-type-reference).
 
 ---
 
@@ -635,6 +657,19 @@ job with its own id, which is not a document id.
 | `JobId` | string | `GetJobId()` | Id of the job created by this call, such as `job_...` |
 | `Status` | IngestionJobStatus | `GetStatus()` | `queued` when the call returns |
 
-The response holds no memories. When the job completes, the extraction outcome is stored on the job. The job
-view has a `Result` with `MemoryIds`, `FactsExtracted`, `SkippedCount`, `UpdatedCount` and `ExplicitSkip`, set
-only when the status is `completed`, and a `Document`. Fetch each memory by id with `Get`.
+The response holds no memories. Read the job with [`GetIngestionJob`](#getingestionjob--read-an-ingestion-job)
+to get the outcome.
+
+## `PublicIngestionJobView` type reference
+
+`GetIngestionJob` returns a `*PublicIngestionJobView`. It is the same for the job of `Add` and of `AddConversation`.
+
+| Field | Type | Getter | Description |
+|---|---|---|---|
+| `JobId` | string | `GetJobId()` | Id of the job, such as `job_...` |
+| `DocumentId` | string | `GetDocumentId()` | Id of the saved document |
+| `Status` | IngestionJobStatus | `GetStatus()` | `queued`, `processing`, `completed` or `failed` |
+| `Error` | *string | `GetError()` | Customer-safe failure message. Set only when the status is `failed` |
+| `Retryable` | *bool | `GetRetryable()` | Whether sending the same request again can succeed. Set only when the status is `failed` |
+| `Result` | *CreateMemoryResponse | `GetResult()` | Set only when the status is `completed`. `Memories` (full content), `ExplicitSkip`, `FactsExtracted`, `SkippedCount`, `UpdatedCount`. It holds no explain trace |
+| `Document` | *DocumentView | `GetDocument()` | The saved document: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted`, `StorageUrl` |

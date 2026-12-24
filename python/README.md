@@ -148,9 +148,7 @@ The service answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`,
 memories are created asynchronously, so the response holds none. Every call makes its own ingestion
 job with its own `job_id`, which is not a document id. A new job has the status `queued`.
 
-When the job completes, its view holds `result`: `memory_ids`, `facts_extracted`, `skipped_count`,
-`updated_count` and `explicit_skip`. It also holds `document`. `result` is set only when the status
-is `completed`. Fetch each memory by id with `get`.
+To read the outcome, pass `job_id` to [`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -185,9 +183,8 @@ print(result.status)  # queued
 ```
 
 Like `add`, it answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`, `status`) of its
-own ingestion job. The response holds no memories. When the job completes, its view holds `result`
-(`memory_ids`, `facts_extracted`, `skipped_count`, `updated_count`, `explicit_skip`), set only when
-the status is `completed`. Fetch each memory by id with `get`.
+own ingestion job. The response holds no memories. Read the outcome with
+[`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -200,6 +197,45 @@ The time of each message is set per message, with `Message.event_occurred_at` (s
 [Instant strings](#instant-strings)). Relative words such as "yesterday" resolve from it. A fact with
 no date of its own gets it as `active_from`. When it is omitted, relative words resolve from the
 server's current time and `active_from` stays empty for such a fact.
+
+---
+
+### `get_ingestion_job` — Read an ingestion job
+
+```python
+import time
+
+handle = client.add("Meeting notes: the team agreed to ship the beta on Friday.")
+
+# get_ingestion_job reads the job once and returns at once. You poll.
+view = client.get_ingestion_job(handle.job_id)
+while view.status not in ("completed", "failed"):
+    time.sleep(1)
+    view = client.get_ingestion_job(handle.job_id)
+
+if view.status == "completed":
+    for memory in view.result.memories:
+        print(memory.id, memory.content)
+else:
+    print(view.error, view.retryable)
+```
+
+It takes the `job_id` of the handle that `add` or `add_conversation` returned, and returns a
+`PublicIngestionJobView`. One method reads the jobs of both calls. It never waits: each call returns
+the state of the job at that moment, and you decide how often to poll and when to stop.
+
+| Field | Type | Description |
+|---|---|---|
+| `job_id` | str | The job id (`job_...`) |
+| `document_id` | str | The id of the saved document (`doc_...`) |
+| `status` | `IngestionJobStatus` | `queued`, `processing`, `completed` or `failed` |
+| `error` | str \| None | A customer-safe failure message. Set only when `status` is `failed`. |
+| `retryable` | bool \| None | Whether sending the same request again can succeed. Set only when `status` is `failed`. |
+| `result` | object \| None | Set only when `status` is `completed`: `memories` (each with its full content), `explicit_skip`, `facts_extracted`, `skipped_count` and `updated_count`. It never holds an explain trace. |
+| `document` | object \| None | The saved document: `document_id`, `document_identifier`, `kind`, `state`, `content_omitted` and `storage_url`. |
+
+Raises `SmriteaNotFoundError` if no job with this id exists. The call follows the same app id, API
+key, retry, timeout and error rules as `get`.
 
 ---
 
@@ -370,7 +406,7 @@ except SmriteaError as e:
 | `SmriteaUnauthorizedError` | 401 | Invalid or missing API key |
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Caller is not permitted to perform this action |
-| `SmriteaNotFoundError` | 404 | Memory ID does not exist |
+| `SmriteaNotFoundError` | 404 | Memory ID or ingestion job ID does not exist |
 | `SmriteaConflictError` | 409 | Request conflicts with the current state of the resource |
 | `SmriteaUnprocessableError` | 422 | Request was well-formed but semantically invalid |
 | `SmriteaTooManyRequestsError` | 429 | Rate limit hit — check `.retry_after` |

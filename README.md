@@ -213,6 +213,7 @@ foreach (var r in results)
 |---------------------|--------------------|-------------------|-------------------|-------------------|------------------------|
 | Save a document     | `add`              | `add`             | `Add`             | `add`             | `AddAsync`             |
 | Save a conversation | `add_conversation` | `addConversation` | `AddConversation` | `addConversation` | `AddConversationAsync` |
+| Read an ingestion job | `get_ingestion_job` | `getIngestionJob` | `GetIngestionJob` | `getIngestionJob` | `GetIngestionJobAsync` |
 | Search              | `search`           | `search`          | `Search`          | `search`          | `SearchAsync`          |
 | Get by ID           | `get`              | `get`             | `Get`             | `get`             | `GetAsync`             |
 | Delete              | `delete`           | `delete`          | `Delete`          | `delete`          | `DeleteAsync`          |
@@ -250,7 +251,8 @@ console.log(result.jobId, result.status);
 ```
 
 `add` returns an `IngestionJobHandle`: the server answers HTTP 202 and extracts the facts in an ingestion job of
-its own. See [`IngestionJobHandle`](#ingestionjobhandle).
+its own. See [`IngestionJobHandle`](#ingestionjobhandle). To read the memories, poll the job with
+[`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
 
 **Full signature**
 
@@ -317,6 +319,8 @@ The client rejects an empty `messages` list before it sends any request. It rais
 
 Go takes the options as `AddConversationOptions` (`NewAddConversationOptions()`). Java and C# reuse `AddOptions`.
 
+After the call, poll the job with [`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
+
 **`Message` fields**
 
 | Field (Python)      | Field (TypeScript) | Go                              | Java                                 | C#                               | Required | Description                                                                                          |
@@ -326,6 +330,58 @@ Go takes the options as `AddConversationOptions` (`NewAddConversationOptions()`)
 | `content`           | `content`          | `NewMessage(.., content)`       | `Message.builder(.., content)`       | `new Message(.., content)`       | yes      | What the speaker said                                                                                |
 | `actor_name`        | `actorName`        | `WithActorName(v)`              | `actorName(v)`                       | `WithActorName(v)`               | no       | Display name of the speaker, max 255 characters                                                      |
 | `event_occurred_at` | `eventOccurredAt`  | `WithEventOccurredAt(v)`        | `eventOccurredAt(v)`                 | `WithEventOccurredAt(v)`         | no       | Instant when the message happened: RFC 3339, UTC, whole seconds, for example `2026-05-20T18:05:00Z`. Used to resolve words such as "yesterday". Defaults to now. |
+
+---
+
+### `get_ingestion_job` — Read an ingestion job
+
+`get_ingestion_job` takes the `job_id` of an `IngestionJobHandle`. It returns the current state of the job.
+It does not wait. Call it again until `status` is `completed` or `failed`. It serves jobs from both `add`
+and `add_conversation`.
+
+```python
+# Python
+import time
+
+handle = client.add("Alice is a vegetarian and loves hiking")
+while True:
+    job = client.get_ingestion_job(handle.job_id)
+    if job.status in ("completed", "failed"):
+        break
+    time.sleep(1)
+
+if job.status == "failed":
+    print("failed:", job.error, "retryable:", job.retryable)
+elif job.result:
+    for memory in job.result.memories:
+        print(memory.id, memory.content)
+```
+
+```typescript
+// TypeScript
+const handle = await client.add('Alice is a vegetarian and loves hiking');
+let job = await client.getIngestionJob(handle.jobId);
+while (job.status !== 'completed' && job.status !== 'failed') {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  job = await client.getIngestionJob(handle.jobId);
+}
+
+if (job.status === 'failed') {
+  console.log('failed:', job.error, 'retryable:', job.retryable);
+} else {
+  job.result?.memories?.forEach((m) => console.log(m.id, m.content));
+}
+```
+
+Raises / throws `SmriteaNotFoundError` if the job ID does not exist. See [`PublicIngestionJobView`](#publicingestionjobview).
+
+**Full signature**
+
+| Parameter (Python) | Parameter (TypeScript) | Parameter (Go) | Parameter (Java) | Parameter (C#) | Default  | Description                                  |
+|--------------------|------------------------|----------------|------------------|----------------|----------|----------------------------------------------|
+| `job_id`           | `jobId`                | `jobID`        | `jobId`          | `jobId`        | required | The `job_id` of the handle that `add` returned |
+
+Go also takes a `context.Context` first. C# also takes an optional `CancellationToken`.
 
 ---
 
@@ -555,6 +611,46 @@ ID. The handle holds no memories: the extraction runs in that job after the serv
 |----------------|--------------------|------------|---------------|------------|--------|-----------------------------------------------------------------------------------------------|
 | `job_id`       | `jobId`            | `JobId`    | `getJobId()`  | `JobId`    | string | ID of the job of this call, with the prefix `job_`. It is not a document ID                   |
 | `status`       | `status`           | `Status`   | `getStatus()` | `Status`   | enum   | Job state when the server accepted the call: `queued`, `processing`, `completed` or `failed`  |
+
+Pass `job_id` to [`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job) to read the job.
+
+## `PublicIngestionJobView`
+
+`get_ingestion_job` returns a `PublicIngestionJobView`. It is the state of one job, for both `add` and
+`add_conversation`. Field names follow the same casing as the other types: `snake_case` in Python, `camelCase` in
+TypeScript, `PascalCase` in Go and C#, and getters in Java.
+
+| Field (Python) | Field (TypeScript) | Field (Go) | Field (Java)    | Field (C#)   | Type    | Description                                                                                  |
+|----------------|--------------------|------------|-----------------|--------------|---------|----------------------------------------------------------------------------------------------|
+| `job_id`       | `jobId`            | `JobId`    | `getJobId()`    | `JobId`      | string  | ID of the job, with the prefix `job_`                                                        |
+| `document_id`  | `documentId`       | `DocumentId` | `getDocumentId()` | `DocumentId` | string | ID of the saved document, with the prefix `doc_`                                         |
+| `status`       | `status`           | `Status`   | `getStatus()`   | `Status`     | enum    | `queued`, `processing`, `completed` or `failed`                                              |
+| `error`        | `error`            | `Error`    | `getError()`    | `Error`      | string? | Message you can show to a user. Set only when `status` is `failed`                           |
+| `retryable`    | `retryable`        | `Retryable` | `getRetryable()` | `Retryable` | bool?   | `true` when sending the same request again can succeed. Set only when `status` is `failed`   |
+| `result`       | `result`           | `Result`   | `getResult()`   | `Result`     | object? | The outcome of the extraction. Set on a `completed` job. See the next table                  |
+| `document`     | `document`         | `Document` | `getDocument()` | `Document`   | object? | Summary of the saved document. See the table after the next                                  |
+
+`result` holds the extraction outcome. Its `memories` hold the full memories, in the shape of the
+[`Memory` type](#memory-type-reference). A job never returns an explain trace.
+
+| Field (Python)    | Description                                                                              |
+|-------------------|------------------------------------------------------------------------------------------|
+| `memories`        | The memories the job created from the facts. Empty when nothing was worth storing        |
+| `facts_extracted` | Number of facts found in the text. Zero for a Quick Search app                           |
+| `skipped_count`   | Number of facts skipped as duplicates                                                    |
+| `updated_count`   | Number of existing memories the job updated                                              |
+| `explicit_skip`   | `true` when nothing was worth storing                                                    |
+
+`document` summarizes the saved document.
+
+| Field (Python)        | Description                                                                 |
+|-----------------------|-----------------------------------------------------------------------------|
+| `document_id`         | ID of the document, with the prefix `doc_`                                  |
+| `document_identifier` | Your identifier, or the one generated for you                               |
+| `kind`                | Kind of the source                                                          |
+| `state`               | Stored state of the document                                                |
+| `content_omitted`     | `true` when the content is not stored with the document                     |
+| `storage_url`         | Where the original content is stored, when it is stored there               |
 
 ## `Memory` type reference
 

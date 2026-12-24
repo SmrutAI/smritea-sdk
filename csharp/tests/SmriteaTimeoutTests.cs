@@ -31,6 +31,7 @@ public class SmriteaTimeoutTests : IDisposable
     {
         Add,
         AddConversation,
+        GetIngestionJob,
         Search,
         Get,
         Delete,
@@ -87,6 +88,7 @@ public class SmriteaTimeoutTests : IDisposable
 
         Assert.True(SmriteaClient.DefaultTimeout == client.RequestTimeout, name);
         Assert.True(SmriteaClient.DefaultTimeout == client.DocumentRequestTimeout, name);
+        Assert.True(SmriteaClient.DefaultTimeout == client.IngestionJobRequestTimeout, name);
     }
 
     [Fact]
@@ -97,6 +99,7 @@ public class SmriteaTimeoutTests : IDisposable
 
         Assert.Equal(Timeout.InfiniteTimeSpan, client.RequestTimeout);
         Assert.Equal(Timeout.InfiniteTimeSpan, client.DocumentRequestTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, client.IngestionJobRequestTimeout);
     }
 
     [Theory]
@@ -211,6 +214,7 @@ public class SmriteaTimeoutTests : IDisposable
         {
             Operation.Add => client.AddAsync("hello", ct: ct),
             Operation.AddConversation => client.AddConversationAsync(new[] { new Message("alice", "user", "hello") }, ct: ct),
+            Operation.GetIngestionJob => client.GetIngestionJobAsync("job_1", ct),
             Operation.Search => client.SearchAsync("hello", ct: ct),
             Operation.Get => client.GetAsync("mem_1", ct),
             Operation.Delete => client.DeleteAsync("mem_1", ct),

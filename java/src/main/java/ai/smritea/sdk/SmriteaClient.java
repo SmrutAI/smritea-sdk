@@ -3,6 +3,7 @@ package ai.smritea.sdk;
 import ai.smritea.sdk._internal.autogen.ApiClient;
 import ai.smritea.sdk._internal.autogen.ApiException;
 import ai.smritea.sdk._internal.autogen.api.SdkDocumentApi;
+import ai.smritea.sdk._internal.autogen.api.SdkIngestionJobApi;
 import ai.smritea.sdk._internal.autogen.api.SdkMemoryApi;
 import ai.smritea.sdk._internal.autogen.model.CreateMemoryRequest;
 import ai.smritea.sdk._internal.autogen.model.DecayConfig;
@@ -13,6 +14,7 @@ import ai.smritea.sdk._internal.autogen.model.MemoryCreateScope;
 import ai.smritea.sdk._internal.autogen.model.MemoryFilterScope;
 import ai.smritea.sdk._internal.autogen.model.MemoryMessageInput;
 import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.PublicIngestionJobView;
 import ai.smritea.sdk._internal.autogen.model.RelativeStandingConfig;
 import ai.smritea.sdk._internal.autogen.model.RerankerType;
 import ai.smritea.sdk._internal.autogen.model.SearchMemoriesResponse;
@@ -84,6 +86,7 @@ public class SmriteaClient {
   private final int maxRetries;
   private final SdkMemoryApi api;
   private final SdkDocumentApi documentApi;
+  private final SdkIngestionJobApi ingestionJobApi;
 
   /**
    * Creates a new SmriteaClient with the default base URL and retry count.
@@ -187,6 +190,7 @@ public class SmriteaClient {
         });
     this.api = new SdkMemoryApi(apiClient);
     this.documentApi = new SdkDocumentApi(apiClient);
+    this.ingestionJobApi = new SdkIngestionJobApi(apiClient);
   }
 
   /**
@@ -435,6 +439,33 @@ public class SmriteaClient {
                   "server returned null body for get() — expected a MemoryResponse object");
             }
             return new Memory(resp);
+          } catch (ApiException e) {
+            throw mapError(e);
+          }
+        });
+  }
+
+  /**
+   * Reads the state of one ingestion job. The call does not wait: it returns the job as the server
+   * holds it now. To get the result, call it again until the status is {@code completed} or {@code
+   * failed}. It serves the jobs of {@link #add} and {@link #addConversation} alike.
+   *
+   * @param jobId the job ID that {@link #add} or {@link #addConversation} returned
+   * @return the job view: status, and when the job has ended, the result or the error
+   * @throws SmriteaNotFoundError when the job does not exist
+   * @throws SmriteaError on any other API error
+   */
+  public PublicIngestionJobView getIngestionJob(String jobId) {
+    return executeWithRetry(
+        () -> {
+          try {
+            PublicIngestionJobView resp = ingestionJobApi.getIngestionJob(appId, jobId);
+            if (resp == null) {
+              throw new SmriteaDeserializationError(
+                  "server returned null body for getIngestionJob() — expected a"
+                      + " PublicIngestionJobView object");
+            }
+            return resp;
           } catch (ApiException e) {
             throw mapError(e);
           }

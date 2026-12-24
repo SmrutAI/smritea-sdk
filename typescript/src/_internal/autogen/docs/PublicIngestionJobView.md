@@ -10,7 +10,7 @@ Name | Type
 `documentId` | string
 `error` | string
 `jobId` | string
-`result` | [IngestionJobResult](IngestionJobResult.md)
+`result` | [CreateMemoryResponse](CreateMemoryResponse.md)
 `retryable` | boolean
 `status` | [IngestionJobStatus](IngestionJobStatus.md)
 

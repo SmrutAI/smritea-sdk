@@ -19,8 +19,8 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
+import ai.smritea.sdk._internal.autogen.model.CreateMemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.DocumentView;
-import ai.smritea.sdk._internal.autogen.model.IngestionJobResult;
 import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -64,7 +64,7 @@ public class PublicIngestionJobView {
 
   public static final String JSON_PROPERTY_RESULT = "result";
   @javax.annotation.Nullable
-  private IngestionJobResult result;
+  private CreateMemoryResponse result;
 
   public static final String JSON_PROPERTY_RETRYABLE = "retryable";
   @javax.annotation.Nullable
@@ -173,26 +173,26 @@ public class PublicIngestionJobView {
   }
 
 
-  public PublicIngestionJobView result(@javax.annotation.Nullable IngestionJobResult result) {
+  public PublicIngestionJobView result(@javax.annotation.Nullable CreateMemoryResponse result) {
     this.result = result;
     return this;
   }
 
   /**
-   * Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
+   * Result is the same body the synchronous create returned, with the full memories; set only when status is completed and the job ran and stored its result. The explain trace is never set.
    * @return result
    */
   @javax.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_RESULT, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public IngestionJobResult getResult() {
+  public CreateMemoryResponse getResult() {
     return result;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_RESULT, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setResult(@javax.annotation.Nullable IngestionJobResult result) {
+  public void setResult(@javax.annotation.Nullable CreateMemoryResponse result) {
     this.result = result;
   }
 

@@ -13,8 +13,8 @@ using Smritea.Internal.Autogen.Model;
 /// <summary>
 /// Entry point for all smritea memory operations.
 /// Create one instance per application and reuse it across calls.
-/// All methods delegate to the auto-generated <see cref="SDKMemoryApi"/> and <see cref="SDKDocumentApi"/>
-/// for HTTP handling.
+/// All methods delegate to the auto-generated <see cref="SDKMemoryApi"/>, <see cref="SDKDocumentApi"/> and
+/// <see cref="SDKIngestionJobApi"/> for HTTP handling.
 /// Implements <see cref="IDisposable"/> to release the underlying API client resources.
 /// </summary>
 public class SmriteaClient : IDisposable
@@ -42,6 +42,7 @@ public class SmriteaClient : IDisposable
     private readonly int maxRetries;
     private readonly SDKMemoryApi memoryApi;
     private readonly SDKDocumentApi documentApi;
+    private readonly SDKIngestionJobApi ingestionJobApi;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SmriteaClient"/> class.
@@ -118,23 +119,27 @@ public class SmriteaClient : IDisposable
 
         this.memoryApi = httpClient is null ? new SDKMemoryApi(config) : new SDKMemoryApi(httpClient, config);
         this.documentApi = httpClient is null ? new SDKDocumentApi(config) : new SDKDocumentApi(httpClient, config);
+        this.ingestionJobApi = httpClient is null ? new SDKIngestionJobApi(config) : new SDKIngestionJobApi(httpClient, config);
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SmriteaClient"/> class.
-    /// Internal constructor for testing. Allows injecting pre-configured <see cref="SDKMemoryApi"/> and
-    /// <see cref="SDKDocumentApi"/> instances backed by a test HTTP client (e.g. pointed at WireMock).
+    /// Internal constructor for testing. Allows injecting pre-configured <see cref="SDKMemoryApi"/>,
+    /// <see cref="SDKDocumentApi"/> and <see cref="SDKIngestionJobApi"/> instances backed by a test HTTP client
+    /// (e.g. pointed at WireMock).
     /// </summary>
     /// <param name="appId">Application ID injected into every request.</param>
     /// <param name="maxRetries">Maximum number of retries on HTTP 429 (minimum 0).</param>
     /// <param name="memoryApi">The pre-configured SDKMemoryApi instance.</param>
     /// <param name="documentApi">The pre-configured SDKDocumentApi instance.</param>
-    internal SmriteaClient(string appId, int maxRetries, SDKMemoryApi memoryApi, SDKDocumentApi documentApi)
+    /// <param name="ingestionJobApi">The pre-configured SDKIngestionJobApi instance.</param>
+    internal SmriteaClient(string appId, int maxRetries, SDKMemoryApi memoryApi, SDKDocumentApi documentApi, SDKIngestionJobApi ingestionJobApi)
     {
         this.appId = appId;
         this.maxRetries = Math.Max(0, maxRetries);
         this.memoryApi = memoryApi;
         this.documentApi = documentApi;
+        this.ingestionJobApi = ingestionJobApi;
     }
 
     /// <summary>
@@ -148,6 +153,12 @@ public class SmriteaClient : IDisposable
     /// <see cref="RequestTimeout"/>, because both generated clients are built from the same configuration.
     /// </summary>
     internal TimeSpan DocumentRequestTimeout => this.documentApi.Configuration.Timeout;
+
+    /// <summary>
+    /// Gets the per-exchange request timeout set on the generated ingestion job API client. It always equals
+    /// <see cref="RequestTimeout"/>, because all generated clients are built from the same configuration.
+    /// </summary>
+    internal TimeSpan IngestionJobRequestTimeout => this.ingestionJobApi.Configuration.Timeout;
 
     /// <summary>
     /// Stores a document: the full text of a file, a page or a note. The server splits it, extracts the
@@ -432,6 +443,40 @@ public class SmriteaClient : IDisposable
     }
 
     /// <summary>
+    /// Reads the state of one ingestion job: the job that <see cref="AddAsync"/> or
+    /// <see cref="AddConversationAsync"/> returned a handle for. It sends one request and returns the job view
+    /// as the server answered. It does not wait: while the job is <c>queued</c> or <c>processing</c> the view
+    /// carries no result, and the caller polls this method until the status is <c>completed</c> or <c>failed</c>.
+    /// </summary>
+    /// <param name="jobId">The <c>JobId</c> of the <see cref="IngestionJobHandle"/> that the add call returned.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A <see cref="Task{TResult}"/> resolving to the <see cref="PublicIngestionJobView"/> of the job.</returns>
+    /// <exception cref="SmriteaNotFoundException">Thrown when the server answers HTTP 404 for the job ID.</exception>
+    public async Task<PublicIngestionJobView> GetIngestionJobAsync(string jobId, CancellationToken ct = default)
+    {
+        return await this.ExecuteWithRetryAsync(
+            async token =>
+            {
+                try
+                {
+                    var resp = await this.ingestionJobApi.GetIngestionJobAsync(this.appId, jobId, token);
+                    if (resp is null)
+                    {
+                        throw new SmriteaDeserializationException(
+                            "Server returned null for GetIngestionJob. The response body could not be deserialized.");
+                    }
+
+                    return resp;
+                }
+                catch (ApiException e)
+                {
+                    throw MapError(e);
+                }
+            },
+            ct);
+    }
+
+    /// <summary>
     /// Not yet implemented. The list memories endpoint is pending server-side implementation.
     /// </summary>
     /// <param name="ct">Cancellation token.</param>
@@ -447,6 +492,7 @@ public class SmriteaClient : IDisposable
     {
         this.memoryApi.Dispose();
         this.documentApi.Dispose();
+        this.ingestionJobApi.Dispose();
         GC.SuppressFinalize(this);
     }
 

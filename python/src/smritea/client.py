@@ -13,6 +13,9 @@ import urllib3
 from smritea._http_client import _default_pool_manager, _supplied_pool_manager
 from smritea._internal.autogen.smritea_cloud_sdk import ApiClient, Configuration
 from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_document_api import SDKDocumentApi
+from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_ingestion_job_api import (
+    SDKIngestionJobApi,
+)
 from smritea._internal.autogen.smritea_cloud_sdk.api.sdk_memory_api import SDKMemoryApi
 from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
@@ -42,6 +45,7 @@ from smritea.types import (
     IngestionJobHandle,
     Memory,
     Message,
+    PublicIngestionJobView,
     RelativeStanding,
     SearchResult,
     SearchScope,
@@ -146,6 +150,7 @@ class SmriteaClient:
             self._api_client.set_default_header("X-Trace-ID", trace_id)
         self._memory_api = SDKMemoryApi(self._api_client)
         self._document_api = SDKDocumentApi(self._api_client)
+        self._ingestion_job_api = SDKIngestionJobApi(self._api_client)
 
     # ------------------------------------------------------------------
     # Public API
@@ -343,6 +348,28 @@ class SmriteaClient:
         """
         return self._execute_with_retry(
             lambda: self._memory_api.get_memory(x_app_id=self._app_id, memory_id=memory_id)
+        )
+
+    def get_ingestion_job(self, job_id: str) -> PublicIngestionJobView:
+        """Read the state of one ingestion job.
+
+        Returns the job view of the moment and does not wait. Call it again until ``status``
+        is ``completed`` or ``failed``. The job id comes from the handle that ``add()`` or
+        ``add_conversation()`` returned; both kinds of job are read through this method.
+
+        Args:
+            job_id: The ingestion job id (e.g. 'job_abc123').
+
+        Returns:
+            PublicIngestionJobView with ``job_id``, ``document_id`` and ``status``. A failed
+            job also holds ``error`` and ``retryable``. A completed job holds ``result`` (the
+            created memories and the counts) and ``document``.
+
+        Raises:
+            SmriteaNotFoundError: If no job with this ID exists.
+        """
+        return self._execute_with_retry(
+            lambda: self._ingestion_job_api.get_ingestion_job(x_app_id=self._app_id, id=job_id)
         )
 
     def delete(self, memory_id: str) -> None:

@@ -13,6 +13,19 @@ type Memory = autogen.MemoryResponse
 // the ingestion job that call created (GetJobId(), GetStatus()). The job id is not a document id.
 type IngestionJobHandle = autogen.IngestionJobHandle
 
+// PublicIngestionJobView is the state of one ingestion job, returned by GetIngestionJob: GetJobId(),
+// GetDocumentId(), GetStatus() (queued, processing, completed or failed), and, when set, GetError()
+// and GetRetryable() for a failed job, GetResult() (a CreateMemoryResponse) and GetDocument() (a
+// DocumentView) for a completed job.
+type PublicIngestionJobView = autogen.PublicIngestionJobView
+
+// CreateMemoryResponse is the result of a completed ingestion job: the memories with their full
+// content, ExplicitSkip, FactsExtracted, SkippedCount and UpdatedCount.
+type CreateMemoryResponse = autogen.CreateMemoryResponse
+
+// DocumentView is the saved document of an ingestion job.
+type DocumentView = autogen.DocumentView
+
 // SearchResult is a single ranked search result.
 type SearchResult = autogen.SearchMemoryResponse
 

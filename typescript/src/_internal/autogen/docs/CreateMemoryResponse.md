@@ -1,30 +1,32 @@
 
-# IngestionJobResult
+# CreateMemoryResponse
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
+`explainTrace` | [Trace](Trace.md)
 `explicitSkip` | boolean
 `factsExtracted` | number
-`memoryIds` | Array&lt;string&gt;
+`memories` | [Array&lt;MemoryResponse&gt;](MemoryResponse.md)
 `skippedCount` | number
 `updatedCount` | number
 
 ## Example
 
 ```typescript
-import type { IngestionJobResult } from ''
+import type { CreateMemoryResponse } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "explainTrace": null,
   "explicitSkip": null,
   "factsExtracted": null,
-  "memoryIds": null,
+  "memories": null,
   "skippedCount": null,
   "updatedCount": null,
-} satisfies IngestionJobResult
+} satisfies CreateMemoryResponse
 
 console.log(example)
 
@@ -33,7 +35,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as IngestionJobResult
+const exampleParsed = JSON.parse(exampleJSON) as CreateMemoryResponse
 console.log(exampleParsed)
 ```
 

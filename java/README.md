@@ -252,6 +252,44 @@ any request is sent. It uses the same `AddOptions` as `add`.
 
 ---
 
+### `getIngestionJob` — Read the state of an ingestion job
+
+```java
+import ai.smritea.sdk.SmriteaClient;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
+import ai.smritea.sdk._internal.autogen.model.PublicIngestionJobView;
+
+class GetIngestionJobExample {
+    static void run(SmriteaClient client) {
+        IngestionJobHandle handle = client.add("User prefers concise replies", null);
+        PublicIngestionJobView job = client.getIngestionJob(handle.getJobId());
+        System.out.println(job.getStatus()); // queued, processing, completed or failed
+    }
+}
+```
+
+`getIngestionJob` reads the state of one job and returns it as the server holds it now. It does not wait. The
+caller calls it again until `getStatus()` is `completed` or `failed`. It serves the jobs of `add` and
+`addConversation` alike. It throws `SmriteaNotFoundError` when the job does not exist.
+
+`PublicIngestionJobView` getters:
+
+| Getter | Type | Description |
+|---|---|---|
+| `getJobId()` | `String` | ID of the job (`job_...`) |
+| `getDocumentId()` | `String` | ID of the document of the job |
+| `getStatus()` | `IngestionJobStatus` | `queued`, `processing`, `completed` or `failed` |
+| `getError()` | `String` | Error text; set when the status is `failed` |
+| `getRetryable()` | `Boolean` | `true` when a failed job can be retried; set when the status is `failed` |
+| `getResult()` | `CreateMemoryResponse` | Set when the status is `completed`: `getMemories()` (full content), `getExplicitSkip()`, `getFactsExtracted()`, `getSkippedCount()`, `getUpdatedCount()` |
+| `getDocument()` | `DocumentView` | The document: `getDocumentId()`, `getDocumentIdentifier()`, `getKind()`, `getState()`, `getContentOmitted()`, `getStorageUrl()` |
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `jobId` | `String` | required | The job ID that `add` or `addConversation` returned |
+
+---
+
 ### `search` — Semantic search
 
 ```java

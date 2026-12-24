@@ -40,6 +40,7 @@ type SmriteaClient struct {
 	maxRetries int
 	api        *autogen.SDKMemoryAPIService
 	docs       *autogen.SDKDocumentAPIService
+	jobs       *autogen.SDKIngestionJobAPIService
 	cfg        *autogen.Configuration
 	// initErr is set by NewClient when ClientConfig.TraceID is invalid. It is a
 	// *SmriteaBadRequestError with HTTP status 400. Every method returns it before
@@ -108,6 +109,7 @@ func NewClient(cfg ClientConfig) *SmriteaClient {
 		maxRetries: maxRetries,
 		api:        apiClient.SDKMemoryAPI,
 		docs:       apiClient.SDKDocumentAPI,
+		jobs:       apiClient.SDKIngestionJobAPI,
 		cfg:        configuration,
 		initErr:    initErr,
 	}
@@ -352,6 +354,23 @@ func (c *SmriteaClient) Get(ctx context.Context, memoryID string) (*Memory, erro
 
 	return withRetry[*Memory](ctx, c.maxRetries, func() (*Memory, error) {
 		result, httpResp, err := c.api.GetMemory(ctx, memoryID).XAppID(c.appID).Execute()
+		if wErr := wrapHTTPError(httpResp, err); wErr != nil {
+			return nil, wErr
+		}
+		return result, nil
+	})
+}
+
+// GetIngestionJob reads the current state of one ingestion job and returns it. It does not wait:
+// the caller polls until the status is completed or failed. Returns SmriteaNotFoundError when
+// the job does not exist.
+func (c *SmriteaClient) GetIngestionJob(ctx context.Context, jobID string) (*PublicIngestionJobView, error) {
+	if c.initErr != nil {
+		return nil, c.initErr
+	}
+
+	return withRetry[*PublicIngestionJobView](ctx, c.maxRetries, func() (*PublicIngestionJobView, error) {
+		result, httpResp, err := c.jobs.GetIngestionJob(ctx, jobID).XAppID(c.appID).Execute()
 		if wErr := wrapHTTPError(httpResp, err); wErr != nil {
 			return nil, wErr
 		}

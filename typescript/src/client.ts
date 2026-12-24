@@ -1,5 +1,6 @@
 import { Configuration, ResponseError } from './_internal/autogen/runtime.js';
 import { SDKDocumentApi } from './_internal/autogen/apis/SDKDocumentApi.js';
+import { SDKIngestionJobApi } from './_internal/autogen/apis/SDKIngestionJobApi.js';
 import { SDKMemoryApi } from './_internal/autogen/apis/SDKMemoryApi.js';
 import { DecayConfigFunctionEnum, type DecayConfig } from './_internal/autogen/models/DecayConfig.js';
 import type { RelativeStandingConfig } from './_internal/autogen/models/RelativeStandingConfig.js';
@@ -12,6 +13,7 @@ import type {
   IngestionJobHandle,
   Memory,
   Message,
+  PublicIngestionJobView,
   RelativeStanding,
   SearchOptions,
   SearchResult,
@@ -69,6 +71,7 @@ export class SmriteaClient {
   private readonly appId: string;
   private readonly api: SDKMemoryApi;
   private readonly documentApi: SDKDocumentApi;
+  private readonly ingestionJobApi: SDKIngestionJobApi;
   private readonly maxRetries: number;
 
   constructor(config: SmriteaClientConfig) {
@@ -85,6 +88,7 @@ export class SmriteaClient {
     });
     this.api = new SDKMemoryApi(configuration);
     this.documentApi = new SDKDocumentApi(configuration);
+    this.ingestionJobApi = new SDKIngestionJobApi(configuration);
   }
 
   /** Save one document. Calls POST /documents and returns the handle of its own queued ingestion job (not the document id). */
@@ -167,6 +171,14 @@ export class SmriteaClient {
 
   async get(memoryId: string): Promise<Memory> {
     return this.withRetry(() => this.api.getMemory({ xAppID: this.appId, memoryId }));
+  }
+
+  /**
+   * Read the state of one ingestion job. Calls GET /ingestion-jobs/{id} once and returns the job view.
+   * It does not wait: poll it until `status` is `completed` or `failed`.
+   */
+  async getIngestionJob(jobId: string): Promise<PublicIngestionJobView> {
+    return this.withRetry(() => this.ingestionJobApi.getIngestionJob({ xAppID: this.appId, id: jobId }));
   }
 
   async delete(memoryId: string): Promise<void> {

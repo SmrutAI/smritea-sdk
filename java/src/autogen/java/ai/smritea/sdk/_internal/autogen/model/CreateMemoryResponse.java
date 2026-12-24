@@ -19,6 +19,8 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
+import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
+import ai.smritea.sdk._internal.autogen.model.Trace;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -32,17 +34,22 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import ai.smritea.sdk._internal.autogen.ApiClient;
 /**
- * IngestionJobResult
+ * CreateMemoryResponse
  */
 @JsonPropertyOrder({
-  IngestionJobResult.JSON_PROPERTY_EXPLICIT_SKIP,
-  IngestionJobResult.JSON_PROPERTY_FACTS_EXTRACTED,
-  IngestionJobResult.JSON_PROPERTY_MEMORY_IDS,
-  IngestionJobResult.JSON_PROPERTY_SKIPPED_COUNT,
-  IngestionJobResult.JSON_PROPERTY_UPDATED_COUNT
+  CreateMemoryResponse.JSON_PROPERTY_EXPLAIN_TRACE,
+  CreateMemoryResponse.JSON_PROPERTY_EXPLICIT_SKIP,
+  CreateMemoryResponse.JSON_PROPERTY_FACTS_EXTRACTED,
+  CreateMemoryResponse.JSON_PROPERTY_MEMORIES,
+  CreateMemoryResponse.JSON_PROPERTY_SKIPPED_COUNT,
+  CreateMemoryResponse.JSON_PROPERTY_UPDATED_COUNT
 })
 @javax.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.20.0")
-public class IngestionJobResult {
+public class CreateMemoryResponse {
+  public static final String JSON_PROPERTY_EXPLAIN_TRACE = "explain_trace";
+  @javax.annotation.Nullable
+  private Trace explainTrace;
+
   public static final String JSON_PROPERTY_EXPLICIT_SKIP = "explicit_skip";
   @javax.annotation.Nullable
   private Boolean explicitSkip;
@@ -51,9 +58,9 @@ public class IngestionJobResult {
   @javax.annotation.Nullable
   private Integer factsExtracted;
 
-  public static final String JSON_PROPERTY_MEMORY_IDS = "memory_ids";
+  public static final String JSON_PROPERTY_MEMORIES = "memories";
   @javax.annotation.Nullable
-  private List<String> memoryIds = new ArrayList<>();
+  private List<MemoryResponse> memories = new ArrayList<>();
 
   public static final String JSON_PROPERTY_SKIPPED_COUNT = "skipped_count";
   @javax.annotation.Nullable
@@ -63,16 +70,40 @@ public class IngestionJobResult {
   @javax.annotation.Nullable
   private Integer updatedCount;
 
-  public IngestionJobResult() { 
+  public CreateMemoryResponse() { 
   }
 
-  public IngestionJobResult explicitSkip(@javax.annotation.Nullable Boolean explicitSkip) {
+  public CreateMemoryResponse explainTrace(@javax.annotation.Nullable Trace explainTrace) {
+    this.explainTrace = explainTrace;
+    return this;
+  }
+
+  /**
+   * Get explainTrace
+   * @return explainTrace
+   */
+  @javax.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_EXPLAIN_TRACE, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Trace getExplainTrace() {
+    return explainTrace;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_EXPLAIN_TRACE, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setExplainTrace(@javax.annotation.Nullable Trace explainTrace) {
+    this.explainTrace = explainTrace;
+  }
+
+
+  public CreateMemoryResponse explicitSkip(@javax.annotation.Nullable Boolean explicitSkip) {
     this.explicitSkip = explicitSkip;
     return this;
   }
 
   /**
-   * ExplicitSkip is true when the extraction chose to store nothing from the content.
+   * ExplicitSkip is true when the LLM intentionally extracted no facts; nothing was stored.
    * @return explicitSkip
    */
   @javax.annotation.Nullable
@@ -90,14 +121,13 @@ public class IngestionJobResult {
   }
 
 
-  public IngestionJobResult factsExtracted(@javax.annotation.Nullable Integer factsExtracted) {
+  public CreateMemoryResponse factsExtracted(@javax.annotation.Nullable Integer factsExtracted) {
     this.factsExtracted = factsExtracted;
     return this;
   }
 
   /**
-   * FactsExtracted is the number of facts the extraction found in the content.
-   * minimum: 0
+   * FactsExtracted is the number of discrete facts the LLM extracted from the input. 0 when extraction is disabled (NoExtract/quick_search), when extraction fails, when the LLM finds no facts (ExplicitSkip), or when passthrough applies.
    * @return factsExtracted
    */
   @javax.annotation.Nullable
@@ -115,46 +145,45 @@ public class IngestionJobResult {
   }
 
 
-  public IngestionJobResult memoryIds(@javax.annotation.Nullable List<String> memoryIds) {
-    this.memoryIds = memoryIds;
+  public CreateMemoryResponse memories(@javax.annotation.Nullable List<MemoryResponse> memories) {
+    this.memories = memories;
     return this;
   }
 
-  public IngestionJobResult addMemoryIdsItem(String memoryIdsItem) {
-    if (this.memoryIds == null) {
-      this.memoryIds = new ArrayList<>();
+  public CreateMemoryResponse addMemoriesItem(MemoryResponse memoriesItem) {
+    if (this.memories == null) {
+      this.memories = new ArrayList<>();
     }
-    this.memoryIds.add(memoryIdsItem);
+    this.memories.add(memoriesItem);
     return this;
   }
 
   /**
-   * MemoryIDs are the ids of the memories the job created or kept. Empty when the job extracted nothing.
-   * @return memoryIds
+   * Memories contains all memories created from the extracted facts. When extraction is disabled or fails, this contains a single memory with the original content. When ExplicitSkip is true (phatic / non-extractable content), this is empty.
+   * @return memories
    */
   @javax.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_MEMORY_IDS, required = false)
+  @JsonProperty(value = JSON_PROPERTY_MEMORIES, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public List<String> getMemoryIds() {
-    return memoryIds;
+  public List<MemoryResponse> getMemories() {
+    return memories;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_MEMORY_IDS, required = false)
+  @JsonProperty(value = JSON_PROPERTY_MEMORIES, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setMemoryIds(@javax.annotation.Nullable List<String> memoryIds) {
-    this.memoryIds = memoryIds;
+  public void setMemories(@javax.annotation.Nullable List<MemoryResponse> memories) {
+    this.memories = memories;
   }
 
 
-  public IngestionJobResult skippedCount(@javax.annotation.Nullable Integer skippedCount) {
+  public CreateMemoryResponse skippedCount(@javax.annotation.Nullable Integer skippedCount) {
     this.skippedCount = skippedCount;
     return this;
   }
 
   /**
-   * SkippedCount is the number of facts skipped as duplicates of stored memories.
-   * minimum: 0
+   * SkippedCount is the number of facts skipped due to deduplication (exact duplicates).
    * @return skippedCount
    */
   @javax.annotation.Nullable
@@ -172,14 +201,13 @@ public class IngestionJobResult {
   }
 
 
-  public IngestionJobResult updatedCount(@javax.annotation.Nullable Integer updatedCount) {
+  public CreateMemoryResponse updatedCount(@javax.annotation.Nullable Integer updatedCount) {
     this.updatedCount = updatedCount;
     return this;
   }
 
   /**
-   * UpdatedCount is the number of facts that updated an existing memory.
-   * minimum: 0
+   * UpdatedCount is the number of facts that resulted in updates to existing memories.
    * @return updatedCount
    */
   @javax.annotation.Nullable
@@ -198,7 +226,7 @@ public class IngestionJobResult {
 
 
   /**
-   * Return true if this IngestionJobResult object is equal to o.
+   * Return true if this CreateMemoryResponse object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -208,26 +236,28 @@ public class IngestionJobResult {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    IngestionJobResult ingestionJobResult = (IngestionJobResult) o;
-    return Objects.equals(this.explicitSkip, ingestionJobResult.explicitSkip) &&
-        Objects.equals(this.factsExtracted, ingestionJobResult.factsExtracted) &&
-        Objects.equals(this.memoryIds, ingestionJobResult.memoryIds) &&
-        Objects.equals(this.skippedCount, ingestionJobResult.skippedCount) &&
-        Objects.equals(this.updatedCount, ingestionJobResult.updatedCount);
+    CreateMemoryResponse createMemoryResponse = (CreateMemoryResponse) o;
+    return Objects.equals(this.explainTrace, createMemoryResponse.explainTrace) &&
+        Objects.equals(this.explicitSkip, createMemoryResponse.explicitSkip) &&
+        Objects.equals(this.factsExtracted, createMemoryResponse.factsExtracted) &&
+        Objects.equals(this.memories, createMemoryResponse.memories) &&
+        Objects.equals(this.skippedCount, createMemoryResponse.skippedCount) &&
+        Objects.equals(this.updatedCount, createMemoryResponse.updatedCount);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(explicitSkip, factsExtracted, memoryIds, skippedCount, updatedCount);
+    return Objects.hash(explainTrace, explicitSkip, factsExtracted, memories, skippedCount, updatedCount);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class IngestionJobResult {\n");
+    sb.append("class CreateMemoryResponse {\n");
+    sb.append("    explainTrace: ").append(toIndentedString(explainTrace)).append("\n");
     sb.append("    explicitSkip: ").append(toIndentedString(explicitSkip)).append("\n");
     sb.append("    factsExtracted: ").append(toIndentedString(factsExtracted)).append("\n");
-    sb.append("    memoryIds: ").append(toIndentedString(memoryIds)).append("\n");
+    sb.append("    memories: ").append(toIndentedString(memories)).append("\n");
     sb.append("    skippedCount: ").append(toIndentedString(skippedCount)).append("\n");
     sb.append("    updatedCount: ").append(toIndentedString(updatedCount)).append("\n");
     sb.append("}");
@@ -277,6 +307,11 @@ public class IngestionJobResult {
 
     StringJoiner joiner = new StringJoiner("&");
 
+    // add `explain_trace` to the URL query string
+    if (getExplainTrace() != null) {
+      joiner.add(getExplainTrace().toUrlQueryString(prefix + "explain_trace" + suffix));
+    }
+
     // add `explicit_skip` to the URL query string
     if (getExplicitSkip() != null) {
       joiner.add(String.format(java.util.Locale.ROOT, "%sexplicit_skip%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getExplicitSkip()))));
@@ -287,12 +322,13 @@ public class IngestionJobResult {
       joiner.add(String.format(java.util.Locale.ROOT, "%sfacts_extracted%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getFactsExtracted()))));
     }
 
-    // add `memory_ids` to the URL query string
-    if (getMemoryIds() != null) {
-      for (int i = 0; i < getMemoryIds().size(); i++) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%smemory_ids%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
-            ApiClient.urlEncode(ApiClient.valueToString(getMemoryIds().get(i)))));
+    // add `memories` to the URL query string
+    if (getMemories() != null) {
+      for (int i = 0; i < getMemories().size(); i++) {
+        if (getMemories().get(i) != null) {
+          joiner.add(getMemories().get(i).toUrlQueryString(String.format(java.util.Locale.ROOT, "%smemories%s%s", prefix, suffix,
+          "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix))));
+        }
       }
     }
 

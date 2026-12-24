@@ -7,8 +7,11 @@
  */
 
 export type {
+  CreateMemoryResponse,
+  DocumentView,
   IngestionJobHandle,
   MemoryResponse as Memory,
+  PublicIngestionJobView,
   SearchMemoryResponse as SearchResult,
 } from './_internal/autogen/models/index.js';
 // The server answers POST /memories and POST /documents with 202 and an IngestionJobHandle

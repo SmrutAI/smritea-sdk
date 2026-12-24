@@ -16,6 +16,7 @@ from pydantic import BaseModel, model_validator
 
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     IngestionJobHandle,
+    PublicIngestionJobView,
     SearchMemoriesResponse,
 )
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
@@ -33,7 +34,8 @@ from smritea._internal.autogen.smritea_cloud_sdk.models import (
 # The server answers add() and add_conversation() with 202 and an ingestion job
 # handle (``job_id``, ``status``) of a job made for that call alone; the work then
 # runs asynchronously. Both methods return the generated IngestionJobHandle under
-# its own name.
+# its own name. SmriteaClient.get_ingestion_job() reads the state of one such job and
+# returns the generated PublicIngestionJobView under its own name.
 # ---------------------------------------------------------------------------
 
 __all__ = [
@@ -42,6 +44,7 @@ __all__ = [
     "IngestionJobHandle",
     "Memory",
     "Message",
+    "PublicIngestionJobView",
     "RelativeStanding",
     "SearchMemoriesResponse",
     "SearchResult",

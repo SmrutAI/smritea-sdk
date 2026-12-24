@@ -194,6 +194,30 @@ Returns an `IngestionJobHandle`, see [Ingestion job handle](#ingestion-job-handl
 
 ---
 
+### `getIngestionJob` — Read one ingestion job
+
+```typescript
+const handle = await client.add('User prefers concise replies');
+const job = await client.getIngestionJob(handle.jobId);
+console.log(job.status); // queued | processing | completed | failed
+```
+
+Reads the state of one ingestion job and returns a `PublicIngestionJobView`. It makes one request and does not wait: poll it until `status` is `completed` or `failed`. It serves the jobs of both `add` and `addConversation`.
+
+| `PublicIngestionJobView` field | Description |
+|---|---|
+| `jobId` | Id of the job (`job_...`) |
+| `documentId` | Id of the document the job belongs to |
+| `status` | `queued`, `processing`, `completed` or `failed` |
+| `result` | A `CreateMemoryResponse`, present when the job has completed: `memories` (full memories), `factsExtracted`, `skippedCount`, `updatedCount`, `explicitSkip` |
+| `document` | A `DocumentView`, present when the job saved a document |
+| `error` | Customer-safe error text, present when the job has failed |
+| `retryable` | `true` when a failed job may be retried |
+
+An unknown job id throws `SmriteaNotFoundError`. Errors, retries and headers are as for `get`.
+
+---
+
 ### `search` — Semantic search
 
 ```typescript
@@ -444,4 +468,4 @@ Returned by `add` and `addConversation`. The server answers with HTTP 202: the c
 | `jobId` | `string` | Id of the ingestion job (`job_...`). Every call makes its own job. It is not a document id. |
 | `status` | `string` | Job status. `queued` when the call returns. |
 
-The outcome of the extraction is stored on the job. When the job has completed, its view holds a `result` with `memoryIds`, `factsExtracted`, `skippedCount`, `updatedCount` and `explicitSkip`, and a `document` when the job saved one. `result` is absent until the job has completed. To read the memories, fetch each id of `memoryIds` with `get`.
+The outcome of the extraction is stored on the job. Read it with [`getIngestionJob`](#getingestionjob--read-one-ingestion-job). When the job has completed, its view holds a `result` with `memories`, `factsExtracted`, `skippedCount`, `updatedCount` and `explicitSkip`, and a `document` when the job saved one. `result` is absent until the job has completed.
