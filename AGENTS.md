@@ -50,8 +50,8 @@ Every SDK implementation MUST expose exactly this surface:
 
 | Method             | Signature                                                                                                                                                |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `add`              | `(content, *, document_identifier?, metadata?, relative_standing?) → DocumentCreationResult` — saves a document: no actor, no event time               |
-| `add_conversation` | `(messages, *, document_identifier?, metadata?, relative_standing?) → MemoryCreationResult` — `messages` is a non-empty list of `Message`             |
+| `add`              | `(content, *, document_identifier?, metadata?, relative_standing?) → IngestionJobHandle` — saves a document: no actor, no event time                   |
+| `add_conversation` | `(messages, *, document_identifier?, metadata?, relative_standing?) → IngestionJobHandle` — `messages` is a non-empty list of `Message`                |
 | `search`           | `(query, *, speaker_actor_id?, scope?, limit?, graph_depth?, from_time?, to_time?, valid_at?, method?, reranker_type?, metadata_filter?) → list[SearchResult]` — `scope` is a `SearchScope` |
 | `get`              | `(memory_id) → Memory`                                                                                                                                   |
 | `delete`           | `(memory_id) → void`                                                                                                                                     |
@@ -66,7 +66,7 @@ Method names follow language idiom: `add_conversation` (Python), `addConversatio
 | `SearchScope`            | `document_id`, `source_type` (`conversation` \| `document` \| `api`). Both optional.                                    |
 | `RelativeStanding`       | `importance`, `decay`                                                                                                   |
 | `Decay`                  | `function` (`none` \| `exponential` \| `linear` \| `gaussian`) plus its one parameter: `rate_per_day`, `zero_after_days` or `scale_days`. Each is above 0. |
-| `DocumentCreationResult` | `document`: `document_id`, `document_identifier`, `kind`, `state`, `content_omitted`, `storage_url`                     |
+| `IngestionJobHandle`     | `job_id`, `status`. The server answers both create calls with HTTP 202. Each call makes its own job, with its own `job_...` ID that is not a document ID |
 
 **`app_id` on constructor**: Set once, then sent as the `X-App-ID` request header on every call —
 `add`, `add_conversation`, `search`, `get`, and `delete`. It is never placed in the request body and is never accepted as

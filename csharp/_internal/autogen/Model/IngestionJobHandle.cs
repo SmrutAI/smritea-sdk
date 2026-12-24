@@ -48,7 +48,7 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="IngestionJobHandle" /> class.
         /// </summary>
-        /// <param name="jobId">JobID is the id of the ingestion job; it equals the document id. (required).</param>
+        /// <param name="jobId">JobID is the id of the ingestion job: one job per create call, with its own prefixed id. (required).</param>
         /// <param name="status">Status is the coarse job state; a fresh handle is queued. (required).</param>
         public IngestionJobHandle(string jobId = default, IngestionJobStatus status = default)
         {
@@ -62,9 +62,9 @@ namespace Smritea.Internal.Autogen.Model
         }
 
         /// <summary>
-        /// JobID is the id of the ingestion job; it equals the document id.
+        /// JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
         /// </summary>
-        /// <value>JobID is the id of the ingestion job; it equals the document id.</value>
+        /// <value>JobID is the id of the ingestion job: one job per create call, with its own prefixed id.</value>
         [DataMember(Name = "job_id", IsRequired = true, EmitDefaultValue = true)]
         public string JobId { get; set; }
 

@@ -22,7 +22,7 @@ var _ MappedNullable = &IngestionJobHandle{}
 
 // IngestionJobHandle struct for IngestionJobHandle
 type IngestionJobHandle struct {
-	// JobID is the id of the ingestion job; it equals the document id.
+	// JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
 	JobId string `json:"job_id"`
 	// Status is the coarse job state; a fresh handle is queued.
 	Status IngestionJobStatus `json:"status"`

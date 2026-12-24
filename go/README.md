@@ -28,7 +28,7 @@ generated:
 | [`SearchScope`](#searchscope) | Document and source type filter for `Search` |
 | [`Memory` type reference](#memory-type-reference) | Fields of a stored memory |
 | [`SearchResult` type reference](#searchresult-type-reference) | Fields of a search hit |
-| [`MemoryCreationResult` type reference](#memorycreationresult-type-reference) | Fields of the `AddConversation` result |
+| [`IngestionJobHandle` type reference](#ingestionjobhandle-type-reference) | Fields of the `Add` and `AddConversation` result |
 
 Go SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -153,12 +153,12 @@ func addDocument(ctx context.Context, client *smritea.SmriteaClient) {
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(result.Document.GetDocumentId()) // doc_...
+    fmt.Println(result.GetJobId(), result.GetStatus()) // job_... queued
 }
 ```
 
-`Add` returns a `*DocumentCreationResult`. Its `Document` field holds `DocumentId`, `DocumentIdentifier`,
-`Kind`, `State`, `ContentOmitted` and `StorageUrl`; read them with the `GetDocumentId()`-style getters.
+`Add` returns a `*IngestionJobHandle`. See [`IngestionJobHandle` type reference](#ingestionjobhandle-type-reference).
+The server answers 202 and ingests the document in the background, so the response holds no document and no memories.
 
 | `AddOptions` method | Type | Default | Description |
 |---|---|---|---|
@@ -194,20 +194,14 @@ func addConversation(ctx context.Context, client *smritea.SmriteaClient) {
     if err != nil {
         log.Fatal(err)
     }
-    memories := result.GetMemories()
-    if len(memories) == 0 { // empty when result.GetExplicitSkip() is true
-        fmt.Println("no memory stored")
-        return
-    }
-    fmt.Println(memories[0].GetId()) // mem_...
+    fmt.Println(result.GetJobId(), result.GetStatus()) // job_... queued
 }
 ```
 
 `messages` must hold at least one message and no `nil` element. Otherwise `AddConversation` returns a
 `*SmriteaBadRequestError` (HTTP 400, `Code` `"INVALID_MESSAGES"`, constant `smritea.ErrCodeInvalidMessages`) and sends
-no request. It returns a `*MemoryCreationResult` with the extracted memories and the extraction counts. See
-[`MemoryCreationResult` type reference](#memorycreationresult-type-reference). `Memories` is empty when
-`ExplicitSkip` is true, so check its length before you index it.
+no request. It returns a `*IngestionJobHandle`. See [`IngestionJobHandle` type reference](#ingestionjobhandle-type-reference).
+The server answers 202 and extracts the memories in the background, so the response holds no memories.
 
 | `Message` field or method | Type | Description |
 |---|---|---|
@@ -631,15 +625,16 @@ getters, for example `GetId()` and `GetCreatedAt()`.
 | `ActiveFrom` | *string | Instant when the Validity window starts. `nil` = Timeless start. |
 | `ActiveTo` | *string | Instant when the Validity window ends. `nil` = still valid. |
 
-## `MemoryCreationResult` type reference
+## `IngestionJobHandle` type reference
 
-`AddConversation` returns a `*MemoryCreationResult`.
+`Add` and `AddConversation` return a `*IngestionJobHandle`. The server answers 202. Each call creates its own
+job with its own id, which is not a document id.
 
 | Field | Type | Getter | Description |
 |---|---|---|---|
-| `Memories` | []MemoryResponse | `GetMemories()` | Memories created from the extracted facts. Empty when `ExplicitSkip` is true. |
-| `FactsExtracted` | *int32 | `GetFactsExtracted()` | Number of facts extracted from the input |
-| `SkippedCount` | *int32 | `GetSkippedCount()` | Facts skipped as exact duplicates |
-| `UpdatedCount` | *int32 | `GetUpdatedCount()` | Facts that updated an existing memory |
-| `ExplicitSkip` | *bool | `GetExplicitSkip()` | `true` when no facts were extracted and nothing was stored |
-| `ExplainTrace` | *Trace | `GetExplainTrace()` | Extraction trace, when returned |
+| `JobId` | string | `GetJobId()` | Id of the job created by this call, such as `job_...` |
+| `Status` | IngestionJobStatus | `GetStatus()` | `queued` when the call returns |
+
+The response holds no memories. When the job completes, the extraction outcome is stored on the job. The job
+view has a `Result` with `MemoryIds`, `FactsExtracted`, `SkippedCount`, `UpdatedCount` and `ExplicitSkip`, set
+only when the status is `completed`, and a `Document`. Fetch each memory by id with `Get`.

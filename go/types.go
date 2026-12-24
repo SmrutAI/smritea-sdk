@@ -9,8 +9,8 @@ import (
 // Memory is the canonical return type for a stored memory.
 type Memory = autogen.MemoryResponse
 
-// IngestionJobHandle is the response of Add() and AddConversation(): the id and status of
-// the queued ingestion job (GetJobId(), GetStatus()).
+// IngestionJobHandle is the 202 response of Add() and AddConversation(): the id and status of
+// the ingestion job that call created (GetJobId(), GetStatus()). The job id is not a document id.
 type IngestionJobHandle = autogen.IngestionJobHandle
 
 // SearchResult is a single ranked search result.

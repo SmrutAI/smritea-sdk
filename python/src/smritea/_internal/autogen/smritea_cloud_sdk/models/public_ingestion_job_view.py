@@ -21,6 +21,8 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
+from smritea._internal.autogen.smritea_cloud_sdk.models.document_view import DocumentView
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_result import IngestionJobResult
 from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_status import IngestionJobStatus
 from typing import Optional, Set
 from typing_extensions import Self
@@ -29,12 +31,14 @@ class PublicIngestionJobView(BaseModel):
     """
     PublicIngestionJobView
     """ # noqa: E501
+    document: Optional[DocumentView] = Field(default=None, description="Document is the saved document of the job.")
     document_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="DocumentID is the id of the saved document.")
     error: Optional[StrictStr] = Field(default=None, description="Error is a customer-safe failure message; set only when status is failed.")
-    job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job; it equals the document id.")
+    job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job: one job per create call, with its own prefixed id.")
+    result: Optional[IngestionJobResult] = Field(default=None, description="Result is the extraction outcome; set only when status is completed and the job ran and stored its result.")
     retryable: Optional[StrictBool] = Field(default=None, description="Retryable tells whether sending the same request again can succeed; set only when status is failed.")
     status: IngestionJobStatus = Field(description="Status is the coarse job state.")
-    __properties: ClassVar[List[str]] = ["document_id", "error", "job_id", "retryable", "status"]
+    __properties: ClassVar[List[str]] = ["document", "document_id", "error", "job_id", "result", "retryable", "status"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -75,6 +79,12 @@ class PublicIngestionJobView(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of document
+        if self.document:
+            _dict['document'] = self.document.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of result
+        if self.result:
+            _dict['result'] = self.result.to_dict()
         return _dict
 
     @classmethod
@@ -87,9 +97,11 @@ class PublicIngestionJobView(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
+            "document": DocumentView.from_dict(obj["document"]) if obj.get("document") is not None else None,
             "document_id": obj.get("document_id"),
             "error": obj.get("error"),
             "job_id": obj.get("job_id"),
+            "result": IngestionJobResult.from_dict(obj["result"]) if obj.get("result") is not None else None,
             "retryable": obj.get("retryable"),
             "status": obj.get("status")
         })

@@ -20,6 +20,20 @@ import {
     IngestionJobStatusToJSON,
     IngestionJobStatusToJSONTyped,
 } from './IngestionJobStatus';
+import type { IngestionJobResult } from './IngestionJobResult';
+import {
+    IngestionJobResultFromJSON,
+    IngestionJobResultFromJSONTyped,
+    IngestionJobResultToJSON,
+    IngestionJobResultToJSONTyped,
+} from './IngestionJobResult';
+import type { DocumentView } from './DocumentView';
+import {
+    DocumentViewFromJSON,
+    DocumentViewFromJSONTyped,
+    DocumentViewToJSON,
+    DocumentViewToJSONTyped,
+} from './DocumentView';
 
 /**
  * 
@@ -27,6 +41,12 @@ import {
  * @interface PublicIngestionJobView
  */
 export interface PublicIngestionJobView {
+    /**
+     * Document is the saved document of the job.
+     * @type {DocumentView}
+     * @memberof PublicIngestionJobView
+     */
+    document?: DocumentView;
     /**
      * DocumentID is the id of the saved document.
      * @type {string}
@@ -40,11 +60,17 @@ export interface PublicIngestionJobView {
      */
     error?: string;
     /**
-     * JobID is the id of the ingestion job; it equals the document id.
+     * JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
      * @type {string}
      * @memberof PublicIngestionJobView
      */
     jobId: string;
+    /**
+     * Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
+     * @type {IngestionJobResult}
+     * @memberof PublicIngestionJobView
+     */
+    result?: IngestionJobResult;
     /**
      * Retryable tells whether sending the same request again can succeed; set only when status is failed.
      * @type {boolean}
@@ -81,9 +107,11 @@ export function PublicIngestionJobViewFromJSONTyped(json: any, ignoreDiscriminat
     }
     return {
         
+        'document': json['document'] == null ? undefined : DocumentViewFromJSON(json['document']),
         'documentId': json['document_id'],
         'error': json['error'] == null ? undefined : json['error'],
         'jobId': json['job_id'],
+        'result': json['result'] == null ? undefined : IngestionJobResultFromJSON(json['result']),
         'retryable': json['retryable'] == null ? undefined : json['retryable'],
         'status': IngestionJobStatusFromJSON(json['status']),
     };
@@ -100,9 +128,11 @@ export function PublicIngestionJobViewToJSONTyped(value?: PublicIngestionJobView
 
     return {
         
+        'document': DocumentViewToJSON(value['document']),
         'document_id': value['documentId'],
         'error': value['error'],
         'job_id': value['jobId'],
+        'result': IngestionJobResultToJSON(value['result']),
         'retryable': value['retryable'],
         'status': IngestionJobStatusToJSON(value['status']),
     };

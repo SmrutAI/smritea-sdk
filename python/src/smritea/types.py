@@ -31,8 +31,9 @@ from smritea._internal.autogen.smritea_cloud_sdk.models import (
 # Regenerated from the platform's OpenAPI spec via: make generate-public-sdk
 # ---------------------------------------------------------------------------
 # The server answers add() and add_conversation() with 202 and an ingestion job
-# handle (``job_id``, ``status``); the work then runs asynchronously. Both methods
-# return the generated IngestionJobHandle under its own name.
+# handle (``job_id``, ``status``) of a job made for that call alone; the work then
+# runs asynchronously. Both methods return the generated IngestionJobHandle under
+# its own name.
 # ---------------------------------------------------------------------------
 
 __all__ = [

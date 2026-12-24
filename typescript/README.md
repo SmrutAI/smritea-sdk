@@ -24,7 +24,7 @@ generated:
 | [Error handling](#error-handling) | Error classes, error fields and when each is thrown. |
 | [SearchScope](#searchscope) | The `scope` filter of `search`. |
 | [RelativeStanding](#relativestanding) | Importance and temporal decay of a memory. |
-| [`Memory` type reference](#memory-type-reference) | Fields of the result types: `Memory`, `SearchResult` and `MemoryCreationResult`. |
+| [`Memory` type reference](#memory-type-reference) | Fields of the result types: `Memory`, `SearchResult` and the ingestion job handle. |
 
 TypeScript SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -65,18 +65,18 @@ const client = new SmriteaClient({
   appId: process.env.SMRITEA_APP_ID!,
 });
 
-// Save a document
+// Save a document: the content is queued, and the call returns a job handle
 const saved = await client.add('Alice is a vegetarian and loves hiking', {
   documentIdentifier: 'alice-profile',
 });
-console.log(saved.document?.documentId);
+console.log(saved.jobId, saved.status); // job_..., queued
 
-// Save a conversation
+// Save a conversation: queued the same way, with its own job
 const created = await client.addConversation([
   { actorId: 'alice', actorType: 'user', content: 'I am a vegetarian and I love hiking' },
   { actorId: 'bot-1', actorType: 'agent', content: 'Noted, I will suggest vegetarian trail snacks' },
 ]);
-console.log(created.memories?.[0]?.id); // mem_...
+console.log(created.jobId, created.status); // job_..., queued
 
 // Retrieve it later in a different session
 const results = await client.search("What are Alice's food preferences?", {
@@ -148,10 +148,10 @@ const result = await client.add('User prefers concise replies', {
   metadata: { source: 'chat' },
   relativeStanding: { importance: 0.8, decay: { function: 'exponential', ratePerDay: 0.1 } },
 });
-console.log(result.document?.documentId, result.document?.state);
+console.log(result.jobId, result.status); // job_..., queued
 ```
 
-Returns a `DocumentCreationResult`. Its `document` field has `documentId`, `documentIdentifier`, `kind`, `state`, `contentOmitted` and `storageUrl`.
+Returns an `IngestionJobHandle`, see [Ingestion job handle](#ingestion-job-handle).
 
 | Option | Default | Description |
 |---|---|---|
@@ -171,10 +171,10 @@ const result = await client.addConversation(
   ],
   { documentIdentifier: 'chat-42', metadata: { channel: 'support' } },
 );
-console.log(result.memories?.[0]?.id); // mem_...
+console.log(result.jobId, result.status); // job_..., queued
 ```
 
-Returns a `MemoryCreationResult`, see [`MemoryCreationResult`](#memorycreationresult).
+Returns an `IngestionJobHandle`, see [Ingestion job handle](#ingestion-job-handle).
 
 `messages` must hold at least one message. An empty list throws `SmriteaBadRequestError` before any request is sent. `metadata` that is not a plain object throws `SmriteaBadRequestError` in the same way, as for `add`.
 
@@ -400,7 +400,7 @@ All fields use `camelCase`. Every field of every result type below is optional i
 
 ### Memory
 
-Returned by `get`, and in `memories` of a `MemoryCreationResult`.
+Returned by `get`.
 
 | Field | Type | Description |
 |---|---|---|
@@ -435,15 +435,13 @@ Returned by `search`, as a list.
 | `activeFrom` | `string?` | Instant when the memory becomes valid |
 | `activeTo` | `string?` | Instant when the memory expires |
 
-### MemoryCreationResult
+### Ingestion job handle
 
-Returned by `addConversation`.
+Returned by `add` and `addConversation`. The server answers with HTTP 202: the content is queued, not yet stored. The response holds no memories.
 
 | Field | Type | Description |
 |---|---|---|
-| `memories` | `Memory[]?` | All memories created from the extracted facts. When extraction is disabled or fails, one memory with the original content. Empty when `explicitSkip` is true. |
-| `factsExtracted` | `number?` | Number of discrete facts extracted from the input. 0 when extraction is disabled or fails, or when no facts were found. |
-| `skippedCount` | `number?` | Number of facts skipped as exact duplicates |
-| `updatedCount` | `number?` | Number of facts that updated existing memories |
-| `explicitSkip` | `boolean?` | `true` when the LLM intentionally extracted no facts. Nothing was stored. |
-| `explainTrace` | `object?` | Trace of how the result was produced. Optional. |
+| `jobId` | `string` | Id of the ingestion job (`job_...`). Every call makes its own job. It is not a document id. |
+| `status` | `string` | Job status. `queued` when the call returns. |
+
+The outcome of the extraction is stored on the job. When the job has completed, its view holds a `result` with `memoryIds`, `factsExtracted`, `skippedCount`, `updatedCount` and `explicitSkip`, and a `document` when the job saved one. `result` is absent until the job has completed. To read the memories, fetch each id of `memoryIds` with `get`.

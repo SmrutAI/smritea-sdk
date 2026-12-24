@@ -48,12 +48,14 @@ namespace Smritea.Internal.Autogen.Model
         /// <summary>
         /// Initializes a new instance of the <see cref="PublicIngestionJobView" /> class.
         /// </summary>
+        /// <param name="document">Document is the saved document of the job..</param>
         /// <param name="documentId">DocumentID is the id of the saved document. (required).</param>
         /// <param name="error">Error is a customer-safe failure message; set only when status is failed..</param>
-        /// <param name="jobId">JobID is the id of the ingestion job; it equals the document id. (required).</param>
+        /// <param name="jobId">JobID is the id of the ingestion job: one job per create call, with its own prefixed id. (required).</param>
+        /// <param name="result">Result is the extraction outcome; set only when status is completed and the job ran and stored its result..</param>
         /// <param name="retryable">Retryable tells whether sending the same request again can succeed; set only when status is failed..</param>
         /// <param name="status">Status is the coarse job state. (required).</param>
-        public PublicIngestionJobView(string documentId = default, string error = default, string jobId = default, bool retryable = default, IngestionJobStatus status = default)
+        public PublicIngestionJobView(DocumentView document = default, string documentId = default, string error = default, string jobId = default, IngestionJobResult result = default, bool retryable = default, IngestionJobStatus status = default)
         {
             // to ensure "documentId" is required (not null)
             if (documentId == null)
@@ -68,9 +70,18 @@ namespace Smritea.Internal.Autogen.Model
             }
             this.JobId = jobId;
             this.Status = status;
+            this.Document = document;
             this.Error = error;
+            this.Result = result;
             this.Retryable = retryable;
         }
+
+        /// <summary>
+        /// Document is the saved document of the job.
+        /// </summary>
+        /// <value>Document is the saved document of the job.</value>
+        [DataMember(Name = "document", EmitDefaultValue = false)]
+        public DocumentView Document { get; set; }
 
         /// <summary>
         /// DocumentID is the id of the saved document.
@@ -87,11 +98,18 @@ namespace Smritea.Internal.Autogen.Model
         public string Error { get; set; }
 
         /// <summary>
-        /// JobID is the id of the ingestion job; it equals the document id.
+        /// JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
         /// </summary>
-        /// <value>JobID is the id of the ingestion job; it equals the document id.</value>
+        /// <value>JobID is the id of the ingestion job: one job per create call, with its own prefixed id.</value>
         [DataMember(Name = "job_id", IsRequired = true, EmitDefaultValue = true)]
         public string JobId { get; set; }
+
+        /// <summary>
+        /// Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
+        /// </summary>
+        /// <value>Result is the extraction outcome; set only when status is completed and the job ran and stored its result.</value>
+        [DataMember(Name = "result", EmitDefaultValue = false)]
+        public IngestionJobResult Result { get; set; }
 
         /// <summary>
         /// Retryable tells whether sending the same request again can succeed; set only when status is failed.
@@ -108,9 +126,11 @@ namespace Smritea.Internal.Autogen.Model
         {
             StringBuilder sb = new StringBuilder();
             sb.Append("class PublicIngestionJobView {\n");
+            sb.Append("  Document: ").Append(Document).Append("\n");
             sb.Append("  DocumentId: ").Append(DocumentId).Append("\n");
             sb.Append("  Error: ").Append(Error).Append("\n");
             sb.Append("  JobId: ").Append(JobId).Append("\n");
+            sb.Append("  Result: ").Append(Result).Append("\n");
             sb.Append("  Retryable: ").Append(Retryable).Append("\n");
             sb.Append("  Status: ").Append(Status).Append("\n");
             sb.Append("}\n");

@@ -87,7 +87,7 @@ export class SmriteaClient {
     this.documentApi = new SDKDocumentApi(configuration);
   }
 
-  /** Save one document. Calls POST /documents and returns the queued ingestion job handle. */
+  /** Save one document. Calls POST /documents and returns the handle of its own queued ingestion job (not the document id). */
   async add(content: string, options?: AddOptions): Promise<IngestionJobHandle> {
     validateDecay(options?.relativeStanding?.decay);
     this.validateMetadata(options?.metadata);
@@ -108,7 +108,7 @@ export class SmriteaClient {
     );
   }
 
-  /** Save a conversation. Calls POST /memories and returns the queued ingestion job handle. */
+  /** Save a conversation. Calls POST /memories and returns the handle of its own queued ingestion job. */
   async addConversation(messages: Message[], options?: AddConversationOptions): Promise<IngestionJobHandle> {
     if (!Array.isArray(messages) || messages.length === 0) {
       throw new SmriteaBadRequestError('messages must be a non-empty list', 400);

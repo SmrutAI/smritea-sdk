@@ -86,13 +86,13 @@ const WRITE_METHODS: WriteMethod[] = [
     name: 'add',
     call: (client) => client.add('content'),
     mock: ({ mockDocumentApi }) => mockDocumentApi.sdkCreateDocument,
-    success: () => jobHandle('doc-1'),
+    success: () => jobHandle('job_doc0000000000001'),
   },
   {
     name: 'addConversation',
     call: (client) => client.addConversation(MESSAGES),
     mock: ({ mockApi }) => mockApi.createMemory,
-    success: () => jobHandle('job-1'),
+    success: () => jobHandle('job_conv000000000001'),
   },
 ];
 
@@ -220,7 +220,7 @@ describe('add() document request mapping', () => {
   // Expects: one sdkCreateDocument call with the mapped body, and the handle's jobId and status.
   it.each(cases)('maps $name onto the document request', async (c) => {
     const { client, mockApi, mockDocumentApi } = createClientWithMock();
-    mockDocumentApi.sdkCreateDocument.mockResolvedValue(jobHandle('doc-1'));
+    mockDocumentApi.sdkCreateDocument.mockResolvedValue(jobHandle('job_doc0000000000001'));
 
     const result = await client.add('the whole document', c.options);
 
@@ -232,7 +232,7 @@ describe('add() document request mapping', () => {
     expect(arg.request.scope, c.name).toEqual(c.expectedScope);
     expect(arg.request.metadata, c.name).toEqual(c.expectedMetadata);
     expect(arg.request.relativeStanding, c.name).toEqual(c.expectedRelativeStanding);
-    expect(result.jobId, `${c.name}: jobId`).toBe('doc-1');
+    expect(result.jobId, `${c.name}: jobId`).toBe('job_doc0000000000001');
     expect(result.status, `${c.name}: status`).toBe('queued');
   });
 });
@@ -297,7 +297,7 @@ describe('addConversation() memory request mapping', () => {
   // Expects: one createMemory call with the mapped body, and the handle's jobId and status.
   it.each(cases)('maps $name onto the memory request', async (c) => {
     const { client, mockApi, mockDocumentApi } = createClientWithMock();
-    mockApi.createMemory.mockResolvedValue(jobHandle('job-1'));
+    mockApi.createMemory.mockResolvedValue(jobHandle('job_conv000000000001'));
 
     const result = await client.addConversation(c.messages, c.options);
 
@@ -309,7 +309,7 @@ describe('addConversation() memory request mapping', () => {
     expect(arg.request.scope, c.name).toEqual(c.expectedScope);
     expect(arg.request.metadata).toBeUndefined();
     expect(arg.request.relativeStanding).toBeUndefined();
-    expect(result.jobId, `${c.name}: jobId`).toBe('job-1');
+    expect(result.jobId, `${c.name}: jobId`).toBe('job_conv000000000001');
     expect(result.status, `${c.name}: status`).toBe('queued');
   });
 
@@ -317,7 +317,7 @@ describe('addConversation() memory request mapping', () => {
   // Expects: the wire-shaped metadata and decay on the createMemory argument.
   it('maps metadata and relativeStanding with decay', async () => {
     const { client, mockApi } = createClientWithMock();
-    mockApi.createMemory.mockResolvedValue(jobHandle('job-1'));
+    mockApi.createMemory.mockResolvedValue(jobHandle('job_conv000000000001'));
 
     await client.addConversation(MESSAGES, {
       metadata: { channel: 'support' },
@@ -757,14 +757,14 @@ describe('wire format of the write methods', () => {
         metadata: { source: 'wiki' },
         relative_standing: { importance: 0.5, decay: { function: 'exponential', rate_per_day: 0.1 } },
       },
-      responseBody: { job_id: 'doc_1', status: 'queued' },
+      responseBody: { job_id: 'job_doc0000000000001', status: 'queued' },
     },
     {
       name: 'add() without options sends only content',
       call: (client) => client.add('plain'),
       expectedPath: '/api/v1/sdk/documents',
       expectedBody: { content: 'plain' },
-      responseBody: { job_id: 'doc_1', status: 'queued' },
+      responseBody: { job_id: 'job_doc0000000000001', status: 'queued' },
     },
     {
       name: 'addConversation() posts messages',
@@ -823,11 +823,11 @@ describe('wire format of the write methods', () => {
   });
 
   // Tests: add() parses the 202 body into the camelCase job handle.
-  // Expects: the result equals { jobId: 'doc_1', status: 'queued' }.
+  // Expects: the result equals { jobId: 'job_doc0000000000001', status: 'queued' }.
   it('returns the parsed job handle from add()', async () => {
     const customFetch = vi.fn(
       async (..._args: Parameters<typeof fetch>) =>
-        new Response(JSON.stringify({ job_id: 'doc_1', status: 'queued' }), {
+        new Response(JSON.stringify({ job_id: 'job_doc0000000000001', status: 'queued' }), {
           status: 202,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -837,7 +837,7 @@ describe('wire format of the write methods', () => {
     const result = await client.add('content');
 
     expect(result, 'add() must return the parsed IngestionJobHandle').toEqual({
-      jobId: 'doc_1',
+      jobId: 'job_doc0000000000001',
       status: 'queued',
     });
   });

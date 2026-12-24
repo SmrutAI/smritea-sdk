@@ -19,9 +19,11 @@ from smritea._internal.autogen.smritea_cloud_sdk.models.create_memory_request im
 from smritea._internal.autogen.smritea_cloud_sdk.models.decay_config import DecayConfig
 from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_request import DocumentCreateRequest
 from smritea._internal.autogen.smritea_cloud_sdk.models.document_create_scope import DocumentCreateScope
+from smritea._internal.autogen.smritea_cloud_sdk.models.document_view import DocumentView
 from smritea._internal.autogen.smritea_cloud_sdk.models.entity_extraction_overrides import EntityExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.fact_extraction_overrides import FactExtractionOverrides
 from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_handle import IngestionJobHandle
+from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_result import IngestionJobResult
 from smritea._internal.autogen.smritea_cloud_sdk.models.ingestion_job_status import IngestionJobStatus
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_create_scope import MemoryCreateScope
 from smritea._internal.autogen.smritea_cloud_sdk.models.memory_filter_scope import MemoryFilterScope

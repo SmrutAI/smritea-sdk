@@ -25,7 +25,7 @@ generated:
 | [`SearchScope`](#searchscope) | The search filter |
 | [Time values](#time-values) | Instant strings for time filters and Validity windows |
 | [`RelativeStanding` and `Decay`](#relativestanding-and-decay) | Importance and decay configuration |
-| [`Memory` type reference](#memory-type-reference) | Getters of `Memory`, `SearchResult` and `MemoryCreationResult` |
+| [`Memory` type reference](#memory-type-reference) | Getters of `Memory` |
 
 Java SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -74,8 +74,7 @@ export SMRITEA_APP_ID="app_..."
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
-import ai.smritea.sdk.model.DocumentCreationResult;
-import ai.smritea.sdk.model.MemoryCreationResult;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.SearchResult;
 import java.util.List;
@@ -87,11 +86,11 @@ public class Quickstart {
             System.getenv("SMRITEA_APP_ID")
         );
 
-        // Store a document
-        DocumentCreationResult document = client.add("Alice is a vegetarian and loves hiking", null);
+        // Store a document: the server answers 202 with a job handle and extracts in the background
+        IngestionJobHandle document = client.add("Alice is a vegetarian and loves hiking", null);
 
-        // Store a conversation
-        MemoryCreationResult conversation = client.addConversation(
+        // Store a conversation: the same handle type, with its own job ID
+        IngestionJobHandle conversation = client.addConversation(
             List.of(Message.builder("alice", "user", "I am a vegetarian").build()), null);
 
         // Retrieve it later
@@ -166,28 +165,30 @@ All methods are **synchronous** and return values directly. For async use, wrap 
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk.model.AddOptions;
 import ai.smritea.sdk.model.Decay;
-import ai.smritea.sdk.model.DocumentCreationResult;
 import ai.smritea.sdk.model.RelativeStanding;
 import java.util.Map;
 
 class AddExample {
     static void run(SmriteaClient client) {
-        DocumentCreationResult result = client.add("User prefers concise replies",
+        IngestionJobHandle job = client.add("User prefers concise replies",
             new AddOptions()
                 .withDocumentIdentifier("preferences-v1")               // optional
                 .withMetadata(Map.of("source", "chat"))                 // optional
                 .withRelativeStanding(new RelativeStanding()            // optional
                     .withImportance(0.8f)
                     .withDecay(Decay.exponential(0.05))));
-        System.out.println(result.getDocument().getDocumentId()); // doc_...
+        System.out.println(job.getJobId() + " " + job.getStatus()); // job_... queued
     }
 }
 ```
 
-`add` returns a `DocumentCreationResult`. `getDocument()` holds the stored document: `getDocumentId()`,
-`getDocumentIdentifier()`, `getKind()`, `getState()`, `getContentOmitted()` and `getStorageUrl()`.
+`add` returns an `IngestionJobHandle` after the server accepts the request with HTTP 202. The call does not wait
+for extraction. Each call makes its own ingestion job: `getJobId()` is that job's ID (`job_...`), not a document
+ID, and `getStatus()` is `queued` at first. The extraction result is stored on the job. Fetch a stored memory by its
+ID with [`get`](#get--retrieve-a-memory-by-id).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -202,14 +203,14 @@ class AddExample {
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk.model.AddOptions;
-import ai.smritea.sdk.model.MemoryCreationResult;
 import ai.smritea.sdk.model.Message;
 import java.util.List;
 
 class AddConversationExample {
     static void run(SmriteaClient client) {
-        MemoryCreationResult result = client.addConversation(
+        IngestionJobHandle job = client.addConversation(
             List.of(
                 Message.builder("alice", "user", "I moved to Berlin last year")
                     .actorName("Alice")                                 // optional
@@ -217,25 +218,22 @@ class AddConversationExample {
                     .build(),
                 Message.builder("assistant-1", "agent", "Noted, Berlin it is").build()),
             new AddOptions().withDocumentIdentifier("chat-42"));        // optional
-        System.out.println(result.getMemories().get(0).getId()); // mem_...
+        System.out.println(job.getJobId() + " " + job.getStatus()); // job_... queued
     }
 }
 ```
 
-`addConversation` returns a `MemoryCreationResult`. One call can store several facts, so read each one from
-`getMemories()`. It throws `SmriteaBadRequestError` (code `INVALID_MESSAGES`) when the list is null, empty or
-contains a null element, before any request is sent. It uses the same `AddOptions` as `add`.
+`addConversation` returns an `IngestionJobHandle` after the server accepts the request with HTTP 202, with the
+same contract as `add`: its own job ID, status `queued`, and extraction in the background. It throws
+`SmriteaBadRequestError` (code `INVALID_MESSAGES`) when the list is null, empty or contains a null element, before
+any request is sent. It uses the same `AddOptions` as `add`.
 
-`MemoryCreationResult` getters:
+`IngestionJobHandle` getters:
 
 | Getter | Type | Description |
 |---|---|---|
-| `getMemories()` | `List<Memory>` | Memories created from the extracted facts; never null, empty when none |
-| `getFactsExtracted()` | `Integer` | Facts extracted from the content; null if the server sent none |
-| `getSkippedCount()` | `Integer` | Candidate facts skipped (for example duplicates); nullable |
-| `getUpdatedCount()` | `Integer` | Existing memories updated instead of created; nullable |
-| `getExplicitSkip()` | `Boolean` | `true` when nothing was extracted on purpose, such as a greeting; nullable |
-| `getExplainTrace()` | `Trace` | Pipeline stages with timings; nullable |
+| `getJobId()` | `String` | ID of the ingestion job this call created (`job_...`) |
+| `getStatus()` | `IngestionJobStatus` | `queued`, `processing`, `completed` or `failed`; `queued` on return |
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

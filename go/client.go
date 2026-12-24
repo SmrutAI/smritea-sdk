@@ -167,7 +167,7 @@ func validateRelativeStanding(rs *RelativeStanding) error {
 
 // Add saves one document with the given content. The optional AddOptions set the document
 // identifier, metadata and relative standing. Returns an IngestionJobHandle, the handle
-// of the queued ingestion job. A Decay that fails validation returns a
+// of the queued ingestion job created by this call (its job id is not a document id). A Decay that fails validation returns a
 // *SmriteaBadRequestError (Code ErrCodeInvalidDecay) and sends no request.
 func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*IngestionJobHandle, error) {
 	if c.initErr != nil {
@@ -209,7 +209,7 @@ func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOption
 // AddConversationOptions set the document identifier, metadata and relative
 // standing. A Decay that fails validation returns a *SmriteaBadRequestError (Code
 // ErrCodeInvalidDecay) and sends no request. Returns an IngestionJobHandle, the handle
-// of the queued ingestion job.
+// of the queued ingestion job created by this call; it holds no memories.
 func (c *SmriteaClient) AddConversation(
 	ctx context.Context,
 	messages []*Message,

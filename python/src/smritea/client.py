@@ -162,6 +162,7 @@ class SmriteaClient:
         """Add a document.
 
         The service accepts the document and creates its memories from it asynchronously.
+        Every call makes its own ingestion job.
 
         Args:
             content: The full document text to store.
@@ -172,8 +173,8 @@ class SmriteaClient:
             relative_standing: Optional importance and temporal decay configuration.
 
         Returns:
-            IngestionJobHandle with ``job_id`` (the document id) and ``status``
-            (a fresh job is queued).
+            IngestionJobHandle with ``job_id`` (the id of this call's own ingestion job,
+            not a document id) and ``status`` (a fresh job is queued). It holds no memories.
 
         Raises:
             SmriteaBadRequestError: If metadata is not a dict.
@@ -216,8 +217,8 @@ class SmriteaClient:
                 the Decay parameter that belongs to the function.
 
         Returns:
-            IngestionJobHandle with ``job_id`` (the document id) and ``status``
-            (a fresh job is queued).
+            IngestionJobHandle with ``job_id`` (the id of this call's own ingestion job,
+            not a document id) and ``status`` (a fresh job is queued). It holds no memories.
 
         Raises:
             SmriteaBadRequestError: If messages is empty or metadata is not a dict. Raised

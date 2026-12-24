@@ -339,7 +339,7 @@ func TestAdd_Success(t *testing.T) {
 			http.Error(w, "unexpected", http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusAccepted, handleJSON("doc_1"))
+		writeJSON(w, http.StatusAccepted, handleJSON("job_add0000000000001"))
 	})
 	client := newTestClient(t, handler, 1)
 
@@ -347,8 +347,8 @@ func TestAdd_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add: unexpected error: %v", err)
 	}
-	if res.GetJobId() != "doc_1" {
-		t.Errorf("Add: got job id %q, want doc_1", res.GetJobId())
+	if res.GetJobId() != "job_add0000000000001" {
+		t.Errorf("Add: got job id %q, want job_add0000000000001", res.GetJobId())
 	}
 	if res.GetStatus() != autogen.IngestionJobStatusQueued {
 		t.Errorf("Add: got status %q, want %q", res.GetStatus(), autogen.IngestionJobStatusQueued)
@@ -361,7 +361,7 @@ func TestAddConversation_Success(t *testing.T) {
 			http.Error(w, "unexpected", http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusAccepted, handleJSON("mem-1"))
+		writeJSON(w, http.StatusAccepted, handleJSON("job_conv000000000001"))
 	})
 	client := newTestClient(t, handler, 1)
 
@@ -369,8 +369,8 @@ func TestAddConversation_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddConversation: unexpected error: %v", err)
 	}
-	if res.GetJobId() != "mem-1" {
-		t.Errorf("AddConversation: got job id %q, want mem-1", res.GetJobId())
+	if res.GetJobId() != "job_conv000000000001" {
+		t.Errorf("AddConversation: got job id %q, want job_conv000000000001", res.GetJobId())
 	}
 	if res.GetStatus() != autogen.IngestionJobStatusQueued {
 		t.Errorf("AddConversation: got status %q, want %q", res.GetStatus(), autogen.IngestionJobStatusQueued)
@@ -622,7 +622,7 @@ func TestAdd_429_RetryThenSuccess(t *testing.T) {
 			writeJSON(w, http.StatusTooManyRequests, errJSON("rate limited"))
 			return
 		}
-		writeJSON(w, http.StatusAccepted, handleJSON("doc_ok"))
+		writeJSON(w, http.StatusAccepted, handleJSON("job_ok0000000000001"))
 	})
 	client := newTestClient(t, handler, 2)
 
@@ -630,8 +630,8 @@ func TestAdd_429_RetryThenSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add retry-then-success: unexpected error: %v", err)
 	}
-	if got := res.GetJobId(); got != "doc_ok" {
-		t.Errorf("Add retry-then-success: got job id %q, want doc_ok", got)
+	if got := res.GetJobId(); got != "job_ok0000000000001" {
+		t.Errorf("Add retry-then-success: got job id %q, want job_ok0000000000001", got)
 	}
 	if n := callCount.Load(); n != 2 {
 		t.Errorf("expected 2 calls, got %d", n)

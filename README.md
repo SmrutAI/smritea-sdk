@@ -89,14 +89,14 @@ const client = new SmriteaClient({
 const saved = await client.add('Alice is a vegetarian and loves hiking', {
   documentIdentifier: 'alice-profile',
 });
-console.log(saved.document?.documentId);
+console.log(saved.jobId, saved.status); // job_... queued
 
 // Save a conversation
 const created = await client.addConversation([
   { actorId: 'alice', actorType: 'user', content: 'I am a vegetarian and I love hiking' },
   { actorId: 'bot-1', actorType: 'agent', content: 'Noted, I will suggest vegetarian trail snacks' },
 ]);
-console.log(created.memories?.[0]?.id); // mem_...
+console.log(created.jobId, created.status); // job_... queued
 
 // Retrieve it later in a different session
 const results = await client.search("What are Alice's food preferences?", {
@@ -149,8 +149,7 @@ func main() {
 
 ```java
 import ai.smritea.sdk.SmriteaClient;
-import ai.smritea.sdk.model.DocumentCreationResult;
-import ai.smritea.sdk.model.MemoryCreationResult;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk.model.Message;
 import ai.smritea.sdk.model.SearchResult;
 import java.util.List;
@@ -163,10 +162,11 @@ public class Quickstart {
         );
 
         // Store a document
-        DocumentCreationResult document = client.add("Alice is a vegetarian and loves hiking", null);
+        IngestionJobHandle document = client.add("Alice is a vegetarian and loves hiking", null);
+        System.out.println(document.getJobId() + " " + document.getStatus()); // job_... queued
 
         // Store a conversation
-        MemoryCreationResult conversation = client.addConversation(
+        IngestionJobHandle conversation = client.addConversation(
             List.of(Message.builder("alice", "user", "I am a vegetarian").build()), null);
 
         // Retrieve it later
@@ -189,8 +189,8 @@ var client = new SmriteaClient(
 );
 
 // Store a document (a note, a page, a file's text)
-var doc = await client.AddAsync("Alice is a vegetarian and loves hiking");
-Console.WriteLine(doc.Document.DocumentId); // doc_...
+var docJob = await client.AddAsync("Alice is a vegetarian and loves hiking");
+Console.WriteLine($"{docJob.JobId} {docJob.Status}"); // job_... IngestionJobStatusQueued
 
 // Store a conversation
 await client.AddConversationAsync(new[]
@@ -236,9 +236,7 @@ result = client.add(
         decay=Decay(function="exponential", rate_per_day=0.05),
     ),
 )
-if result.document:
-    print(result.document.document_id)  # doc_...
-    print(result.document.state)
+print(result.job_id, result.status)  # job_... queued
 ```
 
 ```typescript
@@ -248,19 +246,11 @@ const result = await client.add('User prefers concise replies', {
   metadata: { source: 'chat' },
   relativeStanding: { importance: 0.8, decay: { function: 'exponential', ratePerDay: 0.1 } },
 });
-console.log(result.document?.documentId, result.document?.state);
+console.log(result.jobId, result.status);
 ```
 
-`add` returns a `DocumentCreationResult`. Its `document` field holds the stored document.
-
-| Document field (Python) | Field (TypeScript)   | Field (Go)           | Field (Java)              | Field (C#)           | Description                    |
-|-------------------------|----------------------|----------------------|---------------------------|----------------------|--------------------------------|
-| `document_id`           | `documentId`         | `DocumentId`         | `getDocumentId()`         | `DocumentId`         | Document ID (`doc_...`)        |
-| `document_identifier`   | `documentIdentifier` | `DocumentIdentifier` | `getDocumentIdentifier()` | `DocumentIdentifier` | The identifier of the document |
-| `kind`                  | `kind`               | `Kind`               | `getKind()`               | `Kind`               | Kind of document               |
-| `state`                 | `state`              | `State`              | `getState()`              | `State`              | State of the document          |
-| `content_omitted`       | `contentOmitted`     | `ContentOmitted`     | `getContentOmitted()`     | `ContentOmitted`     | Content-omitted flag           |
-| `storage_url`           | `storageUrl`         | `StorageUrl`         | `getStorageUrl()`         | `StorageUrl`         | Storage URL of the document    |
+`add` returns an `IngestionJobHandle`: the server answers HTTP 202 and extracts the facts in an ingestion job of
+its own. See [`IngestionJobHandle`](#ingestionjobhandle).
 
 **Full signature**
 
@@ -295,8 +285,7 @@ result = client.add_conversation(
     document_identifier="chat-42",  # optional
     metadata={"channel": "chat"},   # optional
 )
-for memory in result.memories or []:
-    print(memory.id)  # mem_...
+print(result.job_id, result.status)  # job_... queued
 ```
 
 ```typescript
@@ -308,11 +297,11 @@ const result = await client.addConversation(
   ],
   { documentIdentifier: 'chat-42', metadata: { channel: 'support' } },
 );
-console.log(result.memories?.[0]?.id); // mem_...
+console.log(result.jobId, result.status); // job_... queued
 ```
 
-`add_conversation` returns a `MemoryCreationResult` with the memories created from the extracted facts, plus the
-extraction counts.
+`add_conversation` returns an `IngestionJobHandle`, the same type as `add`. See
+[`IngestionJobHandle`](#ingestionjobhandle).
 
 The client rejects an empty `messages` list before it sends any request. It raises a bad-request error
 (`SmriteaBadRequestError` / `SmriteaBadRequestException`). In Go, Java and C# its code is `INVALID_MESSAGES`.
@@ -556,6 +545,16 @@ In Go, Java and C# you create it with `NewDecay(function)` / `new Decay(function
 | `"exponential"` | `rate_per_day`     | `ratePerDay`           | `WithRatePerDay(v)` / `withRatePerDay(v)`       | `e^(-rate_per_day * age_days)`           |
 | `"linear"`      | `zero_after_days`  | `zeroAfterDays`        | `WithZeroAfterDays(v)` / `withZeroAfterDays(v)` | `max(0, 1 - age_days / zero_after_days)` |
 | `"gaussian"`    | `scale_days`       | `scaleDays`            | `WithScaleDays(v)` / `withScaleDays(v)`         | `e^(-(age_days / scale_days)^2)`         |
+
+## `IngestionJobHandle`
+
+`add` and `add_conversation` return an `IngestionJobHandle`. Each call makes its own ingestion job with its own
+ID. The handle holds no memories: the extraction runs in that job after the server accepts the request.
+
+| Field (Python) | Field (TypeScript) | Field (Go) | Field (Java)  | Field (C#) | Type   | Description                                                                                   |
+|----------------|--------------------|------------|---------------|------------|--------|-----------------------------------------------------------------------------------------------|
+| `job_id`       | `jobId`            | `JobId`    | `getJobId()`  | `JobId`    | string | ID of the job of this call, with the prefix `job_`. It is not a document ID                   |
+| `status`       | `status`           | `Status`   | `getStatus()` | `Status`   | enum   | Job state when the server accepted the call: `queued`, `processing`, `completed` or `failed`  |
 
 ## `Memory` type reference
 

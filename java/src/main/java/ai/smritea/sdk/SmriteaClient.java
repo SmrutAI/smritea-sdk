@@ -201,12 +201,12 @@ public class SmriteaClient {
   }
 
   /**
-   * Adds a document with the given content. The server extracts the memories from it
-   * asynchronously.
+   * Adds a document with the given content. The server answers 202 and extracts the memories in the
+   * background. Each call makes its own ingestion job, so the job ID is not a document ID.
    *
    * @param content the document text
    * @param opts optional parameters: document identifier, metadata and relative standing
-   * @return the handle of the accepted ingestion job
+   * @return the handle of the accepted job: its ID and status {@code queued}
    * @throws SmriteaError on any API error
    */
   public IngestionJobHandle add(String content, AddOptions opts) {
@@ -244,11 +244,11 @@ public class SmriteaClient {
 
   /**
    * Adds a conversation: an ordered, non-empty list of messages from one or more speakers. The
-   * server extracts the memories from it.
+   * server answers 202 and extracts the memories in the background, under the call's own job ID.
    *
    * @param messages the messages of the conversation; must not be null, empty or contain null
    * @param opts optional parameters: document identifier, metadata and relative standing
-   * @return the handle of the accepted ingestion job
+   * @return the handle of the accepted job: its ID and status {@code queued}
    * @throws SmriteaBadRequestError when {@code messages} is null, empty or contains null, before
    *     any request is sent
    * @throws IllegalArgumentException when a message has an actor type that is not {@code "user"},

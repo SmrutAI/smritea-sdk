@@ -56,7 +56,7 @@ public class IngestionJobHandle {
   }
 
   /**
-   * JobID is the id of the ingestion job; it equals the document id.
+   * JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
    * @return jobId
    */
   @javax.annotation.Nonnull

@@ -62,7 +62,7 @@ public class SmriteaClientTests : IDisposable
         kind == AddKind.Document ? DocumentsPath : MemoriesPath;
 
     internal static string AddSuccessBody(AddKind kind) =>
-        kind == AddKind.Document ? DocCreateJson("doc_1") : MemCreateJson("mem-ok");
+        kind == AddKind.Document ? DocCreateJson("job_0123456789abcdef") : MemCreateJson("job_fedcba9876543210");
 
     private SmriteaClient CreateClient(int maxRetries = 2)
     {
@@ -95,17 +95,22 @@ public class SmriteaClientTests : IDisposable
     // Add (document)
     // -----------------------------------------------------------------------
 
-    // A 202 with an IngestionJobHandle body: AddAsync returns the handle with its job id and queued status.
-    [Fact]
-    public async Task AddAsync_Accepted_ReturnsJobHandle()
+    // A 202 with an IngestionJobHandle body: each add call returns the handle with the job id and the queued
+    // status of its own job. The job id is not a document id, so no row uses a "doc_" prefix.
+    [Theory]
+    [InlineData(AddKind.Document, "job_0123456789abcdef")]
+    [InlineData(AddKind.Conversation, "job_fedcba9876543210")]
+    public async Task Add_Accepted_ReturnsJobHandle(AddKind kind, string jobId)
     {
-        StubOk(DocumentsPath, DocCreateJson("doc_1"), 202);
+        StubOk(AddPath(kind), DocCreateJson(jobId), 202);
 
         using var client = CreateClient();
-        var result = await client.AddAsync("hello world");
+        var result = kind == AddKind.Document
+            ? await client.AddAsync("hello world")
+            : await client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") });
 
         Assert.NotNull(result);
-        Assert.Equal("doc_1", result.JobId);
+        Assert.Equal(jobId, result.JobId);
         Assert.Equal(IngestionJobStatus.IngestionJobStatusQueued, result.Status);
     }
 
@@ -144,7 +149,7 @@ public class SmriteaClientTests : IDisposable
         RelativeStanding? standing,
         string expected)
     {
-        StubOk(DocumentsPath, DocCreateJson("doc_1"), 202);
+        StubOk(DocumentsPath, DocCreateJson("job_0123456789abcdef"), 202);
         var opts = new AddOptions();
         if (identifier is not null)
         {
@@ -175,20 +180,6 @@ public class SmriteaClientTests : IDisposable
     // -----------------------------------------------------------------------
     // Add (conversation)
     // -----------------------------------------------------------------------
-
-    // A 202 with an IngestionJobHandle body: AddConversationAsync returns the handle with its job id and queued status.
-    [Fact]
-    public async Task AddConversationAsync_Accepted_ReturnsJobHandle()
-    {
-        StubOk(MemoriesPath, MemCreateJson("job-1"), 202);
-
-        using var client = CreateClient();
-        var result = await client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") });
-
-        Assert.NotNull(result);
-        Assert.Equal("job-1", result.JobId);
-        Assert.Equal(IngestionJobStatus.IngestionJobStatusQueued, result.Status);
-    }
 
     // Each row is (name, messages, document identifier, the messages array and scope the request must carry).
     public static TheoryData<string, Message[], string?, string> AddConversationRows => new()
@@ -230,7 +221,7 @@ public class SmriteaClientTests : IDisposable
         string? identifier,
         string expected)
     {
-        StubOk(MemoriesPath, MemCreateJson("job-1"), 202);
+        StubOk(MemoriesPath, MemCreateJson("job_fedcba9876543210"), 202);
         var opts = identifier is null ? null : new AddOptions().WithDocumentIdentifier(identifier);
 
         using var client = CreateClient();
@@ -266,7 +257,7 @@ public class SmriteaClientTests : IDisposable
         string expectedMetadata,
         string expectedStanding)
     {
-        StubOk(MemoriesPath, MemCreateJson("job-1"), 202);
+        StubOk(MemoriesPath, MemCreateJson("job_fedcba9876543210"), 202);
         var opts = new AddOptions();
         if (metadata is not null)
         {
@@ -931,7 +922,7 @@ public class SmriteaClientTests : IDisposable
     [MemberData(nameof(InstantTextRows))]
     public async Task AddConversationAsync_MessageEventOccurredAt_SentAsGivenText(string instant)
     {
-        StubOk(MemoriesPath, MemCreateJson("job-ev"), 202);
+        StubOk(MemoriesPath, MemCreateJson("job_fedcba9876543210"), 202);
 
         using var client = CreateClient();
         await client.AddConversationAsync(new[] { new Message("alice", "user", "content").WithEventOccurredAt(instant) });

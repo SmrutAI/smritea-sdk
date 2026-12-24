@@ -19,6 +19,8 @@ import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
+import ai.smritea.sdk._internal.autogen.model.DocumentView;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobResult;
 import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -34,14 +36,20 @@ import ai.smritea.sdk._internal.autogen.ApiClient;
  * PublicIngestionJobView
  */
 @JsonPropertyOrder({
+  PublicIngestionJobView.JSON_PROPERTY_DOCUMENT,
   PublicIngestionJobView.JSON_PROPERTY_DOCUMENT_ID,
   PublicIngestionJobView.JSON_PROPERTY_ERROR,
   PublicIngestionJobView.JSON_PROPERTY_JOB_ID,
+  PublicIngestionJobView.JSON_PROPERTY_RESULT,
   PublicIngestionJobView.JSON_PROPERTY_RETRYABLE,
   PublicIngestionJobView.JSON_PROPERTY_STATUS
 })
 @javax.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.20.0")
 public class PublicIngestionJobView {
+  public static final String JSON_PROPERTY_DOCUMENT = "document";
+  @javax.annotation.Nullable
+  private DocumentView document;
+
   public static final String JSON_PROPERTY_DOCUMENT_ID = "document_id";
   @javax.annotation.Nonnull
   private String documentId;
@@ -54,6 +62,10 @@ public class PublicIngestionJobView {
   @javax.annotation.Nonnull
   private String jobId;
 
+  public static final String JSON_PROPERTY_RESULT = "result";
+  @javax.annotation.Nullable
+  private IngestionJobResult result;
+
   public static final String JSON_PROPERTY_RETRYABLE = "retryable";
   @javax.annotation.Nullable
   private Boolean retryable;
@@ -64,6 +76,30 @@ public class PublicIngestionJobView {
 
   public PublicIngestionJobView() { 
   }
+
+  public PublicIngestionJobView document(@javax.annotation.Nullable DocumentView document) {
+    this.document = document;
+    return this;
+  }
+
+  /**
+   * Document is the saved document of the job.
+   * @return document
+   */
+  @javax.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_DOCUMENT, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public DocumentView getDocument() {
+    return document;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_DOCUMENT, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setDocument(@javax.annotation.Nullable DocumentView document) {
+    this.document = document;
+  }
+
 
   public PublicIngestionJobView documentId(@javax.annotation.Nonnull String documentId) {
     this.documentId = documentId;
@@ -119,7 +155,7 @@ public class PublicIngestionJobView {
   }
 
   /**
-   * JobID is the id of the ingestion job; it equals the document id.
+   * JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
    * @return jobId
    */
   @javax.annotation.Nonnull
@@ -134,6 +170,30 @@ public class PublicIngestionJobView {
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
   public void setJobId(@javax.annotation.Nonnull String jobId) {
     this.jobId = jobId;
+  }
+
+
+  public PublicIngestionJobView result(@javax.annotation.Nullable IngestionJobResult result) {
+    this.result = result;
+    return this;
+  }
+
+  /**
+   * Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
+   * @return result
+   */
+  @javax.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_RESULT, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public IngestionJobResult getResult() {
+    return result;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_RESULT, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setResult(@javax.annotation.Nullable IngestionJobResult result) {
+    this.result = result;
   }
 
 
@@ -197,25 +257,29 @@ public class PublicIngestionJobView {
       return false;
     }
     PublicIngestionJobView publicIngestionJobView = (PublicIngestionJobView) o;
-    return Objects.equals(this.documentId, publicIngestionJobView.documentId) &&
+    return Objects.equals(this.document, publicIngestionJobView.document) &&
+        Objects.equals(this.documentId, publicIngestionJobView.documentId) &&
         Objects.equals(this.error, publicIngestionJobView.error) &&
         Objects.equals(this.jobId, publicIngestionJobView.jobId) &&
+        Objects.equals(this.result, publicIngestionJobView.result) &&
         Objects.equals(this.retryable, publicIngestionJobView.retryable) &&
         Objects.equals(this.status, publicIngestionJobView.status);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(documentId, error, jobId, retryable, status);
+    return Objects.hash(document, documentId, error, jobId, result, retryable, status);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class PublicIngestionJobView {\n");
+    sb.append("    document: ").append(toIndentedString(document)).append("\n");
     sb.append("    documentId: ").append(toIndentedString(documentId)).append("\n");
     sb.append("    error: ").append(toIndentedString(error)).append("\n");
     sb.append("    jobId: ").append(toIndentedString(jobId)).append("\n");
+    sb.append("    result: ").append(toIndentedString(result)).append("\n");
     sb.append("    retryable: ").append(toIndentedString(retryable)).append("\n");
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("}");
@@ -265,6 +329,11 @@ public class PublicIngestionJobView {
 
     StringJoiner joiner = new StringJoiner("&");
 
+    // add `document` to the URL query string
+    if (getDocument() != null) {
+      joiner.add(getDocument().toUrlQueryString(prefix + "document" + suffix));
+    }
+
     // add `document_id` to the URL query string
     if (getDocumentId() != null) {
       joiner.add(String.format(java.util.Locale.ROOT, "%sdocument_id%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getDocumentId()))));
@@ -278,6 +347,11 @@ public class PublicIngestionJobView {
     // add `job_id` to the URL query string
     if (getJobId() != null) {
       joiner.add(String.format(java.util.Locale.ROOT, "%sjob_id%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getJobId()))));
+    }
+
+    // add `result` to the URL query string
+    if (getResult() != null) {
+      joiner.add(getResult().toUrlQueryString(prefix + "result" + suffix));
     }
 
     // add `retryable` to the URL query string

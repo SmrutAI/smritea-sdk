@@ -30,8 +30,8 @@ Naming conventions across all five SDK implementations.
 | Search scope         | `SearchScope`   | `SearchScope`         | `SearchScope`   | `SearchScope`    | `SearchScope`    |
 | Relative standing    | `RelativeStanding` | `RelativeStanding` | `RelativeStanding` | `RelativeStanding` | `RelativeStanding` |
 | Decay                | `Decay`         | `Decay`               | `Decay`         | `Decay`          | `Decay`          |
-| Document return type | `DocumentCreationResult` | `DocumentCreationResult` | `DocumentCreationResult` | `DocumentCreationResult` | `DocumentCreationResult` |
-| Conversation return type | `MemoryCreationResult` | `MemoryCreationResult` | `MemoryCreationResult` | `MemoryCreationResult` | `MemoryCreationResult` |
+| Document return type | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` |
+| Conversation return type | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` | `IngestionJobHandle` |
 | Memory return type   | `Memory`        | `Memory`              | `Memory`        | `Memory`         | `Memory`         |
 | SearchResult type    | `SearchResult`  | `SearchResult`        | `SearchResult`  | `SearchResult`   | `SearchResult`   |
 | Config / constructor | keyword args    | `SmriteaClientConfig` | `ClientConfig`  | constructor args | constructor args |
@@ -60,10 +60,14 @@ Naming conventions across all five SDK implementations.
 > **Go note**: method names are `PascalCase` (exported). Python uses `snake_case`. TypeScript and
 > Java use `camelCase`. These are language-idiomatic and intentional.
 >
-> **`add()` and `add_conversation()`**: `add()` saves a document and returns `DocumentCreationResult`. It
+> **`add()` and `add_conversation()`**: `add()` saves a document and returns an `IngestionJobHandle`. It
 > takes `document_identifier`, `metadata` and `relative_standing`. `add_conversation()` saves a non-empty
-> list of `Message` (each with its own speaker) and returns `MemoryCreationResult`. An empty list is rejected
+> list of `Message` (each with its own speaker) and returns an `IngestionJobHandle`. An empty list is rejected
 > before any request with a bad-request error (code `INVALID_MESSAGES` in Go, Java and C#).
+>
+> **`IngestionJobHandle`**: the server answers both create calls with HTTP 202. The handle holds `job_id`
+> (`jobId` in TypeScript, `JobId` in Go and C#, `getJobId()` in Java) and `status`. Each call makes its own
+> ingestion job with its own prefixed ID, such as `job_...`. The job ID is not a document ID.
 >
 > **`search()` scope**: `SearchScope` holds `document_id` and `source_type`. It has no actor filter.
 >

@@ -140,13 +140,17 @@ result = client.add(
         decay=Decay(function="exponential", rate_per_day=0.05),
     ),
 )
-if result.document:
-    print(result.document.document_id)  # doc_...
-    print(result.document.state)
+print(result.job_id)  # job_...
+print(result.status)  # queued
 ```
 
-Returns a `DocumentCreationResult`. Its `document` field holds `document_id`, `document_identifier`,
-`kind`, `state`, `content_omitted` and `storage_url`.
+The service answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`, `status`). The
+memories are created asynchronously, so the response holds none. Every call makes its own ingestion
+job with its own `job_id`, which is not a document id. A new job has the status `queued`.
+
+When the job completes, its view holds `result`: `memory_ids`, `facts_extracted`, `skipped_count`,
+`updated_count` and `explicit_skip`. It also holds `document`. `result` is set only when the status
+is `completed`. Fetch each memory by id with `get`.
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -176,12 +180,14 @@ result = client.add_conversation(
     document_identifier="chat-42",  # optional
     metadata={"channel": "chat"},   # optional
 )
-for memory in result.memories or []:
-    print(memory.id)  # mem_...
+print(result.job_id)  # job_...
+print(result.status)  # queued
 ```
 
-Returns a `MemoryCreationResult` with all memories created from the extracted facts
-(`result.memories`), plus `facts_extracted`, `skipped_count` and `updated_count`.
+Like `add`, it answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`, `status`) of its
+own ingestion job. The response holds no memories. When the job completes, its view holds `result`
+(`memory_ids`, `facts_extracted`, `skipped_count`, `updated_count`, `explicit_skip`), set only when
+the status is `completed`. Fetch each memory by id with `get`.
 
 | Parameter | Default | Description |
 |---|---|---|

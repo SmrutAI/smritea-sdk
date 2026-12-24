@@ -169,13 +169,13 @@ class TestAdd:
         self, client, mock_api, mock_document_api, name, kwargs, want_request
     ):
         """add() sends one document request with only the fields that were set and returns the 202 job handle."""
-        handle = IngestionJobHandle.from_json('{"job_id": "doc_1", "status": "queued"}')
+        handle = IngestionJobHandle.from_json('{"job_id": "job_0123456789abcdef", "status": "queued"}')
         mock_document_api.sdk_create_document.return_value = handle
 
         result = client.add('doc text', **kwargs)
 
         assert result is handle, name
-        assert result.job_id == 'doc_1', name
+        assert result.job_id == 'job_0123456789abcdef', name
         assert result.status == IngestionJobStatus.IngestionJobStatusQueued, name
         mock_document_api.sdk_create_document.assert_called_once()
         call = mock_document_api.sdk_create_document.call_args.kwargs
@@ -285,13 +285,13 @@ class TestAddConversation:
         self, client, mock_api, mock_document_api, name, messages, kwargs, want_request
     ):
         """add_conversation() sends one memory request with only the fields that were set and returns the 202 job handle."""
-        handle = IngestionJobHandle.from_json('{"job_id": "doc_2", "status": "queued"}')
+        handle = IngestionJobHandle.from_json('{"job_id": "job_fedcba9876543210", "status": "queued"}')
         mock_api.create_memory.return_value = handle
 
         result = client.add_conversation(messages, **kwargs)
 
         assert result is handle, name
-        assert result.job_id == 'doc_2', name
+        assert result.job_id == 'job_fedcba9876543210', name
         assert result.status == IngestionJobStatus.IngestionJobStatusQueued, name
         mock_api.create_memory.assert_called_once()
         call = mock_api.create_memory.call_args.kwargs

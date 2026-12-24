@@ -22,12 +22,16 @@ var _ MappedNullable = &PublicIngestionJobView{}
 
 // PublicIngestionJobView struct for PublicIngestionJobView
 type PublicIngestionJobView struct {
+	// Document is the saved document of the job.
+	Document *DocumentView `json:"document,omitempty"`
 	// DocumentID is the id of the saved document.
 	DocumentId string `json:"document_id"`
 	// Error is a customer-safe failure message; set only when status is failed.
 	Error *string `json:"error,omitempty"`
-	// JobID is the id of the ingestion job; it equals the document id.
+	// JobID is the id of the ingestion job: one job per create call, with its own prefixed id.
 	JobId string `json:"job_id"`
+	// Result is the extraction outcome; set only when status is completed and the job ran and stored its result.
+	Result *IngestionJobResult `json:"result,omitempty"`
 	// Retryable tells whether sending the same request again can succeed; set only when status is failed.
 	Retryable *bool `json:"retryable,omitempty"`
 	// Status is the coarse job state.
@@ -54,6 +58,38 @@ func NewPublicIngestionJobView(documentId string, jobId string, status Ingestion
 func NewPublicIngestionJobViewWithDefaults() *PublicIngestionJobView {
 	this := PublicIngestionJobView{}
 	return &this
+}
+
+// GetDocument returns the Document field value if set, zero value otherwise.
+func (o *PublicIngestionJobView) GetDocument() DocumentView {
+	if o == nil || IsNil(o.Document) {
+		var ret DocumentView
+		return ret
+	}
+	return *o.Document
+}
+
+// GetDocumentOk returns a tuple with the Document field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *PublicIngestionJobView) GetDocumentOk() (*DocumentView, bool) {
+	if o == nil || IsNil(o.Document) {
+		return nil, false
+	}
+	return o.Document, true
+}
+
+// HasDocument returns a boolean if a field has been set.
+func (o *PublicIngestionJobView) HasDocument() bool {
+	if o != nil && !IsNil(o.Document) {
+		return true
+	}
+
+	return false
+}
+
+// SetDocument gets a reference to the given DocumentView and assigns it to the Document field.
+func (o *PublicIngestionJobView) SetDocument(v DocumentView) {
+	o.Document = &v
 }
 
 // GetDocumentId returns the DocumentId field value
@@ -136,6 +172,38 @@ func (o *PublicIngestionJobView) SetJobId(v string) {
 	o.JobId = v
 }
 
+// GetResult returns the Result field value if set, zero value otherwise.
+func (o *PublicIngestionJobView) GetResult() IngestionJobResult {
+	if o == nil || IsNil(o.Result) {
+		var ret IngestionJobResult
+		return ret
+	}
+	return *o.Result
+}
+
+// GetResultOk returns a tuple with the Result field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *PublicIngestionJobView) GetResultOk() (*IngestionJobResult, bool) {
+	if o == nil || IsNil(o.Result) {
+		return nil, false
+	}
+	return o.Result, true
+}
+
+// HasResult returns a boolean if a field has been set.
+func (o *PublicIngestionJobView) HasResult() bool {
+	if o != nil && !IsNil(o.Result) {
+		return true
+	}
+
+	return false
+}
+
+// SetResult gets a reference to the given IngestionJobResult and assigns it to the Result field.
+func (o *PublicIngestionJobView) SetResult(v IngestionJobResult) {
+	o.Result = &v
+}
+
 // GetRetryable returns the Retryable field value if set, zero value otherwise.
 func (o *PublicIngestionJobView) GetRetryable() bool {
 	if o == nil || IsNil(o.Retryable) {
@@ -202,11 +270,17 @@ func (o PublicIngestionJobView) MarshalJSON() ([]byte, error) {
 
 func (o PublicIngestionJobView) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
+	if !IsNil(o.Document) {
+		toSerialize["document"] = o.Document
+	}
 	toSerialize["document_id"] = o.DocumentId
 	if !IsNil(o.Error) {
 		toSerialize["error"] = o.Error
 	}
 	toSerialize["job_id"] = o.JobId
+	if !IsNil(o.Result) {
+		toSerialize["result"] = o.Result
+	}
 	if !IsNil(o.Retryable) {
 		toSerialize["retryable"] = o.Retryable
 	}

@@ -29,7 +29,7 @@ class IngestionJobHandle(BaseModel):
     """
     IngestionJobHandle
     """ # noqa: E501
-    job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job; it equals the document id.")
+    job_id: Annotated[str, Field(min_length=1, strict=True, max_length=24)] = Field(description="JobID is the id of the ingestion job: one job per create call, with its own prefixed id.")
     status: IngestionJobStatus = Field(description="Status is the coarse job state; a fresh handle is queued.")
     __properties: ClassVar[List[str]] = ["job_id", "status"]
 

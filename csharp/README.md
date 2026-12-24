@@ -21,7 +21,7 @@ generated:
 | [Constructor](#constructor) | Client options, `IDisposable`, the default timeout and retries |
 | [Methods](#methods) | `AddAsync`, `AddConversationAsync`, `SearchAsync`, `GetAsync`, `DeleteAsync`, `GetAllAsync` |
 | [Instant text](#instant-text) | The text form of every time input and output |
-| [Result types](#result-types) | Real type names behind `Memory`, `SearchResult` and the creation results |
+| [Result types](#result-types) | Real type names behind `Memory` and `SearchResult`, and the type that `AddAsync` and `AddConversationAsync` return |
 | [Relative standing](#relative-standing) | Importance and decay of what you store |
 | [Error handling](#error-handling) | Exception types, timeouts and retry on HTTP 429 |
 | [Request IDs](#request-ids) | The server request ID on every exception |
@@ -29,7 +29,7 @@ generated:
 | [`SearchScope`](#searchscope) | Narrow a search to one document or source type |
 | [`Memory` type reference](#memory-type-reference) | Properties of a stored memory |
 | [Search result memory reference](#search-result-memory-reference) | Properties of the memory inside a search result |
-| [`MemoryCreationResult` reference](#memorycreationresult-reference) | Properties returned by `AddConversationAsync` |
+| [`IngestionJobHandle` reference](#ingestionjobhandle-reference) | Properties returned by `AddAsync` and `AddConversationAsync` |
 
 C# SDK for the [smritea](https://smritea.ai) AI memory system.
 
@@ -70,9 +70,9 @@ using var client = new SmriteaClient(
     appId: Environment.GetEnvironmentVariable("SMRITEA_APP_ID")!
 );
 
-// Store a document (a note, a page, a file's text)
-var doc = await client.AddAsync("Alice is a vegetarian and loves hiking");
-Console.WriteLine(doc.Document.DocumentId); // doc_...
+// Store a document (a note, a page, a file's text). The server accepts it and returns the handle of an ingestion job.
+var docJob = await client.AddAsync("Alice is a vegetarian and loves hiking");
+Console.WriteLine($"{docJob.JobId} {docJob.Status}"); // job_... IngestionJobStatusQueued
 
 // Store a conversation
 await client.AddConversationAsync(new[]
@@ -156,14 +156,13 @@ client configured with it. See [Error handling](#error-handling) for the excepti
 
 ### Result types
 
-The names `DocumentCreationResult`, `MemoryCreationResult`, `Memory` and `SearchResult` used in this README
-are `global using` aliases that are visible only inside the SDK's own compilation. They do not exist in your
-code. Use `var`, or the real types from the `Smritea.Internal.Autogen.Model` namespace:
+`AddAsync` and `AddConversationAsync` return `IngestionJobHandle`, a type in the `Smritea.Internal.Autogen.Model`
+namespace. The names `Memory` and `SearchResult` used in this README are `global using` aliases that are
+visible only inside the SDK's own compilation. They do not exist in your code. Use `var`, or the real types
+from the same namespace:
 
 | Name used in this README | Real type |
 |---|---|
-| `DocumentCreationResult` | `DocumentCreateResponse` |
-| `MemoryCreationResult` | `CreateMemoryResponse` |
 | `Memory` | `MemoryResponse` |
 | `SearchResult` | `SearchMemoryResponse` |
 
@@ -185,11 +184,12 @@ var result = await client.AddAsync("User prefers concise replies",
         .WithRelativeStanding(new RelativeStanding()                                    // optional
             .WithImportance(0.8f)
             .WithDecay(new Decay().WithFunction("exponential").WithRatePerDay(0.05f))));
-Console.WriteLine(result.Document.DocumentId); // doc_...
+Console.WriteLine($"{result.JobId} {result.Status}"); // job_... IngestionJobStatusQueued
 ```
 
-`AddAsync` returns a `DocumentCreationResult` (see [Result types](#result-types)). Its `Document` holds `DocumentId`, `DocumentIdentifier`, `Kind`,
-`State`, `ContentOmitted` and `StorageUrl`.
+`AddAsync` returns an `IngestionJobHandle` (see the [`IngestionJobHandle` reference](#ingestionjobhandle-reference)).
+The server answers HTTP 202 and extracts the facts in an ingestion job of its own. The handle holds that job's
+`JobId` and `Status`. `JobId` identifies the job of this call. It is not the ID of the document.
 
 | `AddOptions` method | Type | Default | Description |
 |---|---|---|---|
@@ -247,11 +247,12 @@ var result = await client.AddConversationAsync(
         new Message("assistant-1", "agent", "Congratulations on the move"),
     },
     new AddOptions().WithDocumentIdentifier("chat-42"));   // optional
-Console.WriteLine(result.Memories[0].Id); // mem_...
+Console.WriteLine($"{result.JobId} {result.Status}"); // job_... IngestionJobStatusQueued
 ```
 
-`AddConversationAsync` returns a `MemoryCreationResult`. One call can store several facts, so read each one from
-`Memories`; see the [`MemoryCreationResult` reference](#memorycreationresult-reference). It takes the same `AddOptions` as `AddAsync`. `AddConversationAsync` rejects a null list, an empty list, or a list
+`AddConversationAsync` returns an `IngestionJobHandle`, the same type as `AddAsync`; see the
+[`IngestionJobHandle` reference](#ingestionjobhandle-reference). Each call makes its own job and its own `JobId`.
+The handle holds no memories: the extraction runs in the job after the server accepts the request. It takes the same `AddOptions` as `AddAsync`. `AddConversationAsync` rejects a null list, an empty list, or a list
 with a null element with a `SmriteaBadRequestException` (HTTP status 400, code `INVALID_MESSAGES`), before any request is sent.
 A message whose `actorType` is not `"user"`, `"agent"` or `"system"` throws `ArgumentException`, also before any request is sent.
 
@@ -510,17 +511,14 @@ or `UpdatedAt`.
 | `ActiveFrom` | `string` | Start of the Validity window, as [Instant text](#instant-text) |
 | `ActiveTo` | `string` | End of the Validity window, as Instant text; `null` when open-ended |
 
-## `MemoryCreationResult` reference
+## `IngestionJobHandle` reference
 
-The result of `AddConversationAsync`. The real type is `CreateMemoryResponse`.
+The result of `AddAsync` and `AddConversationAsync`: the handle of the ingestion job that the server accepted
+with HTTP 202. Each call makes its own job.
 
 | Property | Type | Description |
 |---|---|---|
-| `Memories` | `List<MemoryResponse>` | The memories created from the extracted facts. Empty when `ExplicitSkip` is `true` |
-| `FactsExtracted` | `int` | Number of discrete facts extracted from the input; 0 when extraction is off or fails |
-| `SkippedCount` | `int` | Number of facts skipped as exact duplicates |
-| `UpdatedCount` | `int` | Number of facts that updated existing memories |
-| `ExplicitSkip` | `bool` | `true` when no facts were extracted on purpose and nothing was stored |
-| `ExplainTrace` | `Trace` | Trace detail of the extraction (generated type `Trace`) |
+| `JobId` | `string` | ID of the job of this call, with the prefix `job_`. It is not a document ID |
+| `Status` | `IngestionJobStatus` | Status of the job when the server accepted it. The enum members are `IngestionJobStatusQueued`, `IngestionJobStatusProcessing`, `IngestionJobStatusCompleted` and `IngestionJobStatusFailed` |
 
 The generated models carry no nullability annotations, so these property types are shown without `?`.

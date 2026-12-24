@@ -6,9 +6,11 @@
 
 Name | Type
 ------------ | -------------
+`document` | [DocumentView](DocumentView.md)
 `documentId` | string
 `error` | string
 `jobId` | string
+`result` | [IngestionJobResult](IngestionJobResult.md)
 `retryable` | boolean
 `status` | [IngestionJobStatus](IngestionJobStatus.md)
 
@@ -19,9 +21,11 @@ import type { PublicIngestionJobView } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "document": null,
   "documentId": null,
   "error": null,
   "jobId": null,
+  "result": null,
   "retryable": null,
   "status": null,
 } satisfies PublicIngestionJobView

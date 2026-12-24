@@ -8,9 +8,11 @@ docs/CreateMemoryRequest.md
 docs/DecayConfig.md
 docs/DocumentCreateRequest.md
 docs/DocumentCreateScope.md
+docs/DocumentView.md
 docs/EntityExtractionOverrides.md
 docs/FactExtractionOverrides.md
 docs/IngestionJobHandle.md
+docs/IngestionJobResult.md
 docs/IngestionJobStatus.md
 docs/MemoryCreateScope.md
 docs/MemoryFilterScope.md
@@ -39,9 +41,11 @@ models/CreateMemoryRequest.ts
 models/DecayConfig.ts
 models/DocumentCreateRequest.ts
 models/DocumentCreateScope.ts
+models/DocumentView.ts
 models/EntityExtractionOverrides.ts
 models/FactExtractionOverrides.ts
 models/IngestionJobHandle.ts
+models/IngestionJobResult.ts
 models/IngestionJobStatus.ts
 models/MemoryCreateScope.ts
 models/MemoryFilterScope.ts
