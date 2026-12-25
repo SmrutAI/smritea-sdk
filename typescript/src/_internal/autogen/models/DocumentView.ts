@@ -44,7 +44,7 @@ export interface DocumentView {
      */
     kind?: string;
     /**
-     * State is the stored lifecycle status of the document: pending, active, completed, archived or emptied.
+     * State is the stored lifecycle status of the document: pending, ingested, completed, archived or emptied.
      * @type {string}
      * @memberof DocumentView
      */

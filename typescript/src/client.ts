@@ -91,7 +91,11 @@ export class SmriteaClient {
     this.ingestionJobApi = new SDKIngestionJobApi(configuration);
   }
 
-  /** Save one document. Calls POST /documents and returns the handle of its own queued ingestion job (not the document id). */
+  /**
+   * Save one document. Calls POST /documents and returns an ingestion job handle (not the document id).
+   * A new document gets its own queued job. A duplicate returns the handle of its latest job.
+   * A duplicate with no job throws `SmriteaConflictError` (code `DUPLICATE_DOCUMENT`).
+   */
   async add(content: string, options?: AddOptions): Promise<IngestionJobHandle> {
     validateDecay(options?.relativeStanding?.decay);
     this.validateMetadata(options?.metadata);
@@ -112,7 +116,11 @@ export class SmriteaClient {
     );
   }
 
-  /** Save a conversation. Calls POST /memories and returns the handle of its own queued ingestion job. */
+  /**
+   * Save a conversation. Calls POST /memories and returns an ingestion job handle.
+   * A new document gets its own queued job. A duplicate returns the handle of its latest job.
+   * A duplicate with no job throws `SmriteaConflictError` (code `DUPLICATE_DOCUMENT`).
+   */
   async addConversation(messages: Message[], options?: AddConversationOptions): Promise<IngestionJobHandle> {
     if (!Array.isArray(messages) || messages.length === 0) {
       throw new SmriteaBadRequestError('messages must be a non-empty list', 400);

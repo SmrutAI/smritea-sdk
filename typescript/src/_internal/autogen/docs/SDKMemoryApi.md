@@ -84,6 +84,7 @@ example().catch(console.error);
 | **400** | Invalid request |  -  |
 | **401** | Unauthorized - invalid or missing API key |  -  |
 | **402** | Quota exhausted - payment required |  -  |
+| **409** | Duplicate document - already ingested with no ingestion job |  -  |
 | **429** | Rate limit exceeded - please retry later |  -  |
 | **500** | Internal server error |  -  |
 

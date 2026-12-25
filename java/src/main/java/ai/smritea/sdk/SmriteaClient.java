@@ -206,12 +206,16 @@ public class SmriteaClient {
 
   /**
    * Adds a document with the given content. The server answers 202 and extracts the memories in the
-   * background. Each call makes its own ingestion job, so the job ID is not a document ID.
+   * background. A new document makes its own ingestion job, so the job ID is not a document ID. A
+   * duplicate create makes no job: it returns the handle of the latest job of that document. A
+   * duplicate of a document with no job fails with {@link SmriteaConflictError}, code {@code
+   * DUPLICATE_DOCUMENT}.
    *
    * @param content the document text
    * @param opts optional parameters: document identifier, metadata and relative standing
-   * @return the handle of the accepted job: its ID and status {@code queued}
-   * @throws SmriteaError on any API error
+   * @return the handle of the job: its ID and status, which is {@code queued} for a new document
+   * @throws SmriteaConflictError when the document is a duplicate that has no job
+   * @throws SmriteaError on any other API error
    */
   public IngestionJobHandle add(String content, AddOptions opts) {
     DocumentCreateRequest request = new DocumentCreateRequest();
@@ -248,11 +252,15 @@ public class SmriteaClient {
 
   /**
    * Adds a conversation: an ordered, non-empty list of messages from one or more speakers. The
-   * server answers 202 and extracts the memories in the background, under the call's own job ID.
+   * server answers 202 and extracts the memories in the background. A new document makes its own
+   * job. A duplicate create makes no job: it returns the handle of the latest job of that document.
+   * A duplicate of a document with no job fails with {@link SmriteaConflictError}, code {@code
+   * DUPLICATE_DOCUMENT}.
    *
    * @param messages the messages of the conversation; must not be null, empty or contain null
    * @param opts optional parameters: document identifier, metadata and relative standing
-   * @return the handle of the accepted job: its ID and status {@code queued}
+   * @return the handle of the job: its ID and status, which is {@code queued} for a new document
+   * @throws SmriteaConflictError when the document is a duplicate that has no job
    * @throws SmriteaBadRequestError when {@code messages} is null, empty or contains null, before
    *     any request is sent
    * @throws IllegalArgumentException when a message has an actor type that is not {@code "user"},

@@ -16,7 +16,8 @@ export type {
 } from './_internal/autogen/models/index.js';
 // The server answers POST /memories and POST /documents with 202 and an IngestionJobHandle
 // (jobId, status): the content is queued, not yet stored. add() and addConversation() return it.
-// Each call makes its own job; jobId (`job_...`) is a job id, never a document id.
+// A new document makes its own job. A duplicate create makes none: it returns the latest job of that document.
+// With no job, the server answers 409 DUPLICATE_DOCUMENT. jobId (`job_...`) is a job id, never a document id.
 
 /** One message of a conversation passed to `addConversation`. */
 export interface Message {

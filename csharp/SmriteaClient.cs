@@ -169,7 +169,10 @@ public class SmriteaClient : IDisposable
     /// <param name="opts">Optional document identifier, metadata and relative standing.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A <see cref="Task{TResult}"/> resolving to an <see cref="IngestionJobHandle"/>, the handle
-    /// of the ingestion job (its job ID and status) that the server accepted with HTTP 202.</returns>
+    /// of an ingestion job (its job ID and status), answered with HTTP 202. A duplicate document makes no new
+    /// job: the handle is that of the latest job of the document.</returns>
+    /// <exception cref="SmriteaConflictException">Thrown with HTTP status 409 and code <c>DUPLICATE_DOCUMENT</c>
+    /// when the document is a duplicate and has no job.</exception>
     public async Task<IngestionJobHandle> AddAsync(string content, AddOptions? opts = null, CancellationToken ct = default)
     {
         // Must use the named-argument constructor form: the autogen constructor rejects a null content.
@@ -224,7 +227,10 @@ public class SmriteaClient : IDisposable
     /// <param name="opts">Optional document identifier, metadata and relative standing.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A <see cref="Task{TResult}"/> resolving to an <see cref="IngestionJobHandle"/>, the handle
-    /// of the ingestion job (its job ID and status) that the server accepted with HTTP 202.</returns>
+    /// of an ingestion job (its job ID and status), answered with HTTP 202. A duplicate document makes no new
+    /// job: the handle is that of the latest job of the document.</returns>
+    /// <exception cref="SmriteaConflictException">Thrown with HTTP status 409 and code <c>DUPLICATE_DOCUMENT</c>
+    /// when the document is a duplicate and has no job.</exception>
     /// <exception cref="SmriteaBadRequestException">Thrown, before any request is sent, with HTTP status 400 and code
     /// <c>INVALID_MESSAGES</c> when <paramref name="messages"/> is null, empty, or holds a null element.</exception>
     /// <exception cref="ArgumentException">Thrown, before any request is sent, when a message has an actor type that

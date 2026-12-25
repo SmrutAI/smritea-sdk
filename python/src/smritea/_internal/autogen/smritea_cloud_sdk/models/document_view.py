@@ -31,7 +31,7 @@ class DocumentView(BaseModel):
     document_id: Optional[StrictStr] = Field(default=None, description="DocumentID is the document's id (doc_<nanoid>).")
     document_identifier: Optional[StrictStr] = Field(default=None, description="DocumentIdentifier is the document's normalized identifier (the caller's, or the generated id).")
     kind: Optional[StrictStr] = Field(default=None, description="Kind is the source kind of the document: \"document\" for this endpoint.")
-    state: Optional[StrictStr] = Field(default=None, description="State is the stored lifecycle status of the document: pending, active, completed, archived or emptied.")
+    state: Optional[StrictStr] = Field(default=None, description="State is the stored lifecycle status of the document: pending, ingested, completed, archived or emptied.")
     storage_url: Optional[StrictStr] = Field(default=None, description="StorageURL locates the original bytes in object storage, when stored there.")
     __properties: ClassVar[List[str]] = ["content_omitted", "document_id", "document_identifier", "kind", "state", "storage_url"]
 

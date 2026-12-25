@@ -40,7 +40,7 @@ namespace Smritea.Internal.Autogen.Model
         /// <param name="documentId">DocumentID is the document&#39;s id (doc_&lt;nanoid&gt;)..</param>
         /// <param name="documentIdentifier">DocumentIdentifier is the document&#39;s normalized identifier (the caller&#39;s, or the generated id)..</param>
         /// <param name="kind">Kind is the source kind of the document: \&quot;document\&quot; for this endpoint..</param>
-        /// <param name="state">State is the stored lifecycle status of the document: pending, active, completed, archived or emptied..</param>
+        /// <param name="state">State is the stored lifecycle status of the document: pending, ingested, completed, archived or emptied..</param>
         /// <param name="storageUrl">StorageURL locates the original bytes in object storage, when stored there..</param>
         public DocumentView(bool contentOmitted = default, string documentId = default, string documentIdentifier = default, string kind = default, string state = default, string storageUrl = default)
         {
@@ -81,9 +81,9 @@ namespace Smritea.Internal.Autogen.Model
         public string Kind { get; set; }
 
         /// <summary>
-        /// State is the stored lifecycle status of the document: pending, active, completed, archived or emptied.
+        /// State is the stored lifecycle status of the document: pending, ingested, completed, archived or emptied.
         /// </summary>
-        /// <value>State is the stored lifecycle status of the document: pending, active, completed, archived or emptied.</value>
+        /// <value>State is the stored lifecycle status of the document: pending, ingested, completed, archived or emptied.</value>
         [DataMember(Name = "state", EmitDefaultValue = false)]
         public string State { get; set; }
 

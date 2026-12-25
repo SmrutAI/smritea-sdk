@@ -250,8 +250,8 @@ const result = await client.add('User prefers concise replies', {
 console.log(result.jobId, result.status);
 ```
 
-`add` returns an `IngestionJobHandle`: the server answers HTTP 202 and extracts the facts in an ingestion job of
-its own. See [`IngestionJobHandle`](#ingestionjobhandle). To read the memories, poll the job with
+`add` returns an `IngestionJobHandle`: the server answers HTTP 202 and extracts the facts in an ingestion job.
+A duplicate create returns the latest job of that document. See [`IngestionJobHandle`](#ingestionjobhandle). To read the memories, poll the job with
 [`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
 
 **Full signature**
@@ -552,7 +552,7 @@ All language SDKs now use the unified 9-category errkit hierarchy:
 | `SmriteaPaymentRequiredError` | `SmriteaPaymentRequiredException`  | 402   | Organisation quota exceeded                           |
 | `SmriteaForbiddenError`       | `SmriteaForbiddenException`        | 403   | Authenticated but not permitted to perform this action |
 | `SmriteaNotFoundError`        | `SmriteaNotFoundException`         | 404   | Memory ID does not exist                              |
-| `SmriteaConflictError`        | `SmriteaConflictException`         | 409   | Request conflicts with the current state of the resource |
+| `SmriteaConflictError`        | `SmriteaConflictException`         | 409   | Request conflicts with the current state of the resource. Also a duplicate `add` of a document that has no job (code `DUPLICATE_DOCUMENT`) |
 | `SmriteaUnprocessableError`   | `SmriteaUnprocessableException`    | 422   | Well-formed request that is semantically invalid      |
 | `SmriteaTooManyRequestsError` | `SmriteaTooManyRequestsException`  | 429   | Rate limit hit — check `.retry_after` / `.retryAfter` / `.RetryAfter` |
 | `SmriteaError`                | `SmriteaException`                 | other | Unexpected server error (5xx / unknown)               |
@@ -604,8 +604,10 @@ In Go, Java and C# you create it with `NewDecay(function)` / `new Decay(function
 
 ## `IngestionJobHandle`
 
-`add` and `add_conversation` return an `IngestionJobHandle`. Each call makes its own ingestion job with its own
-ID. The handle holds no memories: the extraction runs in that job after the server accepts the request.
+`add` and `add_conversation` return an `IngestionJobHandle`. A new document makes its own ingestion job with its own
+ID. A duplicate create makes no job. It returns the handle of the latest job of that document, with the status of that job.
+If that document has no job, the call fails with HTTP 409 and code `DUPLICATE_DOCUMENT`.
+The handle holds no memories: the extraction runs in that job after the server accepts the request.
 
 | Field (Python) | Field (TypeScript) | Field (Go) | Field (Java)  | Field (C#) | Type   | Description                                                                                   |
 |----------------|--------------------|------------|---------------|------------|--------|-----------------------------------------------------------------------------------------------|

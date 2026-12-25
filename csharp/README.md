@@ -189,8 +189,10 @@ Console.WriteLine($"{result.JobId} {result.Status}"); // job_... IngestionJobSta
 ```
 
 `AddAsync` returns an `IngestionJobHandle` (see the [`IngestionJobHandle` reference](#ingestionjobhandle-reference)).
-The server answers HTTP 202 and extracts the facts in an ingestion job of its own. The handle holds that job's
-`JobId` and `Status`. `JobId` identifies the job of this call. It is not the ID of the document.
+The server answers HTTP 202 and extracts the facts in an ingestion job. The handle holds that job's
+`JobId` and `Status`. `JobId` identifies a job. It is not the ID of the document.
+A call that is not a duplicate makes a new job. A duplicate makes no job: see
+[Duplicate documents](#duplicate-documents).
 
 | `AddOptions` method | Type | Default | Description |
 |---|---|---|---|
@@ -252,7 +254,7 @@ Console.WriteLine($"{result.JobId} {result.Status}"); // job_... IngestionJobSta
 ```
 
 `AddConversationAsync` returns an `IngestionJobHandle`, the same type as `AddAsync`; see the
-[`IngestionJobHandle` reference](#ingestionjobhandle-reference). Each call makes its own job and its own `JobId`.
+[`IngestionJobHandle` reference](#ingestionjobhandle-reference). A call that is not a duplicate makes a new job with its own `JobId`.
 The handle holds no memories: the extraction runs in the job after the server accepts the request. It takes the same `AddOptions` as `AddAsync`. `AddConversationAsync` rejects a null list, an empty list, or a list
 with a null element with a `SmriteaBadRequestException` (HTTP status 400, code `INVALID_MESSAGES`), before any request is sent.
 A message whose `actorType` is not `"user"`, `"agent"` or `"system"` throws `ArgumentException`, also before any request is sent.
@@ -424,7 +426,7 @@ catch (SmriteaException ex)
 | `SmriteaPaymentRequiredException` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenException` | 403 | Authenticated but not permitted to perform this action |
 | `SmriteaNotFoundException` | 404 | Memory ID does not exist |
-| `SmriteaConflictException` | 409 | Request conflicts with the current state of the resource |
+| `SmriteaConflictException` | 409 | Request conflicts with the current state of the resource, for example a [duplicate document](#duplicate-documents) that has no job (code `DUPLICATE_DOCUMENT`) |
 | `SmriteaUnprocessableException` | 422 | Well-formed request that is semantically invalid |
 | `SmriteaTooManyRequestsException` | 429 | Rate limit hit — check `.RetryAfter` |
 | `SmriteaDeserializationException` | — | Server returned an unexpected response body |
@@ -441,6 +443,16 @@ Every exception carries these properties:
 | `RequestId` | `string?` | See [Request IDs](#request-ids) |
 
 `SmriteaTooManyRequestsException` adds `RetryAfter` (`int?`, seconds), read from the `Retry-After` response header.
+
+### Duplicate documents
+
+A duplicate create has the same document identifier or the same content hash as a document that is already
+ingested. It makes no new job.
+
+- The document has a job: the call returns the handle of its latest job. The HTTP status is 202. `Status` is the
+  status of that job.
+- The document has no job: the call throws `SmriteaConflictException` (HTTP 409, code `DUPLICATE_DOCUMENT`,
+  message "This document is already ingested. No new ingestion job was created.").
 
 ### Retry on HTTP 429
 
@@ -560,13 +572,13 @@ or `UpdatedAt`.
 
 ## `IngestionJobHandle` reference
 
-The result of `AddAsync` and `AddConversationAsync`: the handle of the ingestion job that the server accepted
-with HTTP 202. Each call makes its own job.
+The result of `AddAsync` and `AddConversationAsync`: the handle of an ingestion job, answered with HTTP 202.
+A call that is not a duplicate makes a new job. A duplicate returns the handle of the latest job of that document.
 
 | Property | Type | Description |
 |---|---|---|
-| `JobId` | `string` | ID of the job of this call, with the prefix `job_`. It is not a document ID |
-| `Status` | `IngestionJobStatus` | Status of the job when the server accepted it. The enum members are `IngestionJobStatusQueued`, `IngestionJobStatusProcessing`, `IngestionJobStatusCompleted` and `IngestionJobStatusFailed` |
+| `JobId` | `string` | ID of the job, with the prefix `job_`. It is not a document ID |
+| `Status` | `IngestionJobStatus` | Status of that job when the server answered. The enum members are `IngestionJobStatusQueued`, `IngestionJobStatusProcessing`, `IngestionJobStatusCompleted` and `IngestionJobStatusFailed` |
 
 The generated models carry no nullability annotations, so these property types are shown without `?`.
 
@@ -582,6 +594,6 @@ The result of `GetIngestionJobAsync`: the state of one ingestion job, for both c
 | `Error` | `string` | The error text of a failed job; `null` otherwise |
 | `Retryable` | `bool` | Whether a failed job may be tried again; `false` otherwise |
 | `Result` | `CreateMemoryResponse` | The result of a completed job; `null` when the server sends none. It holds `Memories` (a list of `MemoryResponse` with full content), `ExplicitSkip`, `FactsExtracted`, `SkippedCount` and `UpdatedCount` |
-| `Document` | `DocumentView` | The document of the job: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted` and `StorageUrl`. `null` when the server sends none |
+| `Document` | `DocumentView` | The document of the job: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted` and `StorageUrl`. `State` is `pending`, `ingested`, `completed`, `archived` or `emptied`. `null` when the server sends none |
 
 The generated models carry no nullability annotations, so these property types are shown without `?`.

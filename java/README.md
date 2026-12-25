@@ -89,7 +89,7 @@ public class Quickstart {
         // Store a document: the server answers 202 with a job handle and extracts in the background
         IngestionJobHandle document = client.add("Alice is a vegetarian and loves hiking", null);
 
-        // Store a conversation: the same handle type, with its own job ID
+        // Store a conversation: the same handle type, with a job ID
         IngestionJobHandle conversation = client.addConversation(
             List.of(Message.builder("alice", "user", "I am a vegetarian").build()), null);
 
@@ -186,8 +186,10 @@ class AddExample {
 ```
 
 `add` returns an `IngestionJobHandle` after the server accepts the request with HTTP 202. The call does not wait
-for extraction. Each call makes its own ingestion job: `getJobId()` is that job's ID (`job_...`), not a document
-ID, and `getStatus()` is `queued` at first. The extraction result is stored on the job. To read it, pass
+for extraction. A new document makes its own ingestion job: `getJobId()` is that job's ID (`job_...`), not a
+document ID, and `getStatus()` is `queued` at first. A duplicate create (same identifier or same content, already
+ingested or completed) makes no job. It returns the handle of the latest job of that document, with the status of
+that job. The extraction result is stored on the job. To read it, pass
 `getJobId()` to [`getIngestionJob`](#getingestionjob--read-the-state-of-an-ingestion-job). Fetch a stored memory by
 its ID with [`get`](#get--retrieve-a-memory-by-id).
 
@@ -225,7 +227,7 @@ class AddConversationExample {
 ```
 
 `addConversation` returns an `IngestionJobHandle` after the server accepts the request with HTTP 202, with the
-same contract as `add`: its own job ID, status `queued`, and extraction in the background. Read the outcome with
+same contract as `add`: a job ID, a status, and extraction in the background. Read the outcome with
 [`getIngestionJob`](#getingestionjob--read-the-state-of-an-ingestion-job). It throws
 `SmriteaBadRequestError` (code `INVALID_MESSAGES`) when the list is null, empty or contains a null element, before
 any request is sent. It uses the same `AddOptions` as `add`.
@@ -234,8 +236,8 @@ any request is sent. It uses the same `AddOptions` as `add`.
 
 | Getter | Type | Description |
 |---|---|---|
-| `getJobId()` | `String` | ID of the ingestion job this call created (`job_...`) |
-| `getStatus()` | `IngestionJobStatus` | `queued`, `processing`, `completed` or `failed`; `queued` on return |
+| `getJobId()` | `String` | ID of the ingestion job (`job_...`): the job this call created, or the latest job of a duplicate document |
+| `getStatus()` | `IngestionJobStatus` | `queued`, `processing`, `completed` or `failed`; `queued` for a new document |
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -302,7 +304,7 @@ caller calls it again until `getStatus()` is `completed` or `failed`. It serves 
 | `getError()` | `String` | Error text; set when the status is `failed` |
 | `getRetryable()` | `Boolean` | `true` when a failed job can be retried; set when the status is `failed` |
 | `getResult()` | `CreateMemoryResponse` | Set when the status is `completed`: `getMemories()` (full content), `getExplicitSkip()`, `getFactsExtracted()`, `getSkippedCount()`, `getUpdatedCount()` |
-| `getDocument()` | `DocumentView` | The document: `getDocumentId()`, `getDocumentIdentifier()`, `getKind()`, `getState()`, `getContentOmitted()`, `getStorageUrl()` |
+| `getDocument()` | `DocumentView` | The document: `getDocumentId()`, `getDocumentIdentifier()`, `getKind()`, `getState()` (`pending`, `ingested`, `completed`, `archived` or `emptied`), `getContentOmitted()`, `getStorageUrl()` |
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -463,7 +465,7 @@ class ErrorHandlingExample {
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Caller is authenticated but not permitted to perform the action |
 | `SmriteaNotFoundError` | 404 | Memory ID does not exist |
-| `SmriteaConflictError` | 409 | Request conflicts with existing state |
+| `SmriteaConflictError` | 409 | Request conflicts with existing state. Code `DUPLICATE_DOCUMENT` marks a duplicate create of a document that has no job: no new job was created. |
 | `SmriteaUnprocessableError` | 422 | Request body is well-formed but semantically invalid |
 | `SmriteaTooManyRequestsError` | 429 | Rate limit hit — check `.getRetryAfter()` |
 | `SmriteaDeserializationError` | — | Server returned an unexpected response body |

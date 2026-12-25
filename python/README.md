@@ -145,8 +145,12 @@ print(result.status)  # queued
 ```
 
 The service answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`, `status`). The
-memories are created asynchronously, so the response holds none. Every call makes its own ingestion
-job with its own `job_id`, which is not a document id. A new job has the status `queued`.
+memories are created asynchronously, so the response holds none. A new document makes its own
+ingestion job with its own `job_id`, which is not a document id. A new job has the status `queued`.
+
+A duplicate create makes no job. The document is already ingested, so the call returns the handle of
+its latest job, with the status of that job. When the document has no job, the call raises
+`SmriteaConflictError`. See [Error handling](#error-handling).
 
 To read the outcome, pass `job_id` to [`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
 
@@ -182,9 +186,10 @@ print(result.job_id)  # job_...
 print(result.status)  # queued
 ```
 
-Like `add`, it answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`, `status`) of its
-own ingestion job. The response holds no memories. Read the outcome with
-[`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
+Like `add`, it answers with HTTP 202 and returns an `IngestionJobHandle` (`job_id`, `status`). A new
+document makes its own ingestion job. A duplicate create returns the latest job of the document, or
+raises `SmriteaConflictError` when the document has no job. The response holds no memories. Read the
+outcome with [`get_ingestion_job`](#get_ingestion_job--read-an-ingestion-job).
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -407,7 +412,7 @@ except SmriteaError as e:
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Caller is not permitted to perform this action |
 | `SmriteaNotFoundError` | 404 | Memory ID or ingestion job ID does not exist |
-| `SmriteaConflictError` | 409 | Request conflicts with the current state of the resource |
+| `SmriteaConflictError` | 409 | Request conflicts with the current state of the resource. Also a duplicate create of a document that has no job (`code` `DUPLICATE_DOCUMENT`) |
 | `SmriteaUnprocessableError` | 422 | Request was well-formed but semantically invalid |
 | `SmriteaTooManyRequestsError` | 429 | Rate limit hit — check `.retry_after` |
 | `SmriteaDeserializationError` | none | The response body could not be deserialized, usually because of an unexpected response format or a malformed body from the server |

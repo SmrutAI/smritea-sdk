@@ -68,8 +68,10 @@ Naming conventions across all five SDK implementations.
 > before any request with a bad-request error (code `INVALID_MESSAGES` in Go, Java and C#).
 >
 > **`IngestionJobHandle`**: the server answers both create calls with HTTP 202. The handle holds `job_id`
-> (`jobId` in TypeScript, `JobId` in Go and C#, `getJobId()` in Java) and `status`. Each call makes its own
+> (`jobId` in TypeScript, `JobId` in Go and C#, `getJobId()` in Java) and `status`. A new document makes its own
 > ingestion job with its own prefixed ID, such as `job_...`. The job ID is not a document ID.
+> A duplicate create makes no job. It returns the handle of the latest job of that document, with the status of that job.
+> If that document has no job, the call fails with HTTP 409 and code `DUPLICATE_DOCUMENT`.
 >
 > **`get_ingestion_job()`**: takes the job ID and returns a `PublicIngestionJobView` for both create calls.
 > It does not wait. The caller polls until `status` is `completed` or `failed`. `result` holds the
@@ -98,7 +100,7 @@ Naming conventions across all five SDK implementations.
 | 402 Payment Required | `SmriteaPaymentRequiredError` | `SmriteaPaymentRequiredError` | `SmriteaPaymentRequiredError` | `SmriteaPaymentRequiredError` | `SmriteaPaymentRequiredException` |
 | 403 Forbidden   | `SmriteaForbiddenError`       | `SmriteaForbiddenError`       | `SmriteaForbiddenError`       | `SmriteaForbiddenError`       | `SmriteaForbiddenException`       |
 | 404 Not Found   | `SmriteaNotFoundError`        | `SmriteaNotFoundError`        | `SmriteaNotFoundError`        | `SmriteaNotFoundError`        | `SmriteaNotFoundException`        |
-| 409 Conflict    | `SmriteaConflictError`        | `SmriteaConflictError`        | `SmriteaConflictError`        | `SmriteaConflictError`        | `SmriteaConflictException`        |
+| 409 Conflict (also a duplicate create of a document with no job: `DUPLICATE_DOCUMENT`) | `SmriteaConflictError`        | `SmriteaConflictError`        | `SmriteaConflictError`        | `SmriteaConflictError`        | `SmriteaConflictException`        |
 | 422 Unprocessable | `SmriteaUnprocessableError` | `SmriteaUnprocessableError`   | `SmriteaUnprocessableError`   | `SmriteaUnprocessableError`   | `SmriteaUnprocessableException`   |
 | 429 Too Many Requests | `SmriteaTooManyRequestsError` | `SmriteaTooManyRequestsError` | `SmriteaTooManyRequestsError` | `SmriteaTooManyRequestsError` | `SmriteaTooManyRequestsException` |
 | deserialization | `SmriteaDeserializationError` | `SmriteaDeserializationError` | `SmriteaDeserializationError` | `SmriteaDeserializationError` | `SmriteaDeserializationException` |

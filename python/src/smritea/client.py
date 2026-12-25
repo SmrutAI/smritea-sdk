@@ -167,7 +167,7 @@ class SmriteaClient:
         """Add a document.
 
         The service accepts the document and creates its memories from it asynchronously.
-        Every call makes its own ingestion job.
+        A new document makes its own ingestion job. A duplicate create makes no job.
 
         Args:
             content: The full document text to store.
@@ -178,11 +178,14 @@ class SmriteaClient:
             relative_standing: Optional importance and temporal decay configuration.
 
         Returns:
-            IngestionJobHandle with ``job_id`` (the id of this call's own ingestion job,
-            not a document id) and ``status`` (a fresh job is queued). It holds no memories.
+            IngestionJobHandle with ``job_id`` (a job id, not a document id) and ``status``.
+            A new document gets its own job, which is queued. A duplicate create returns
+            the latest job of the document, with the status of that job. It holds no memories.
 
         Raises:
             SmriteaBadRequestError: If metadata is not a dict.
+            SmriteaConflictError: If the document is a duplicate and has no job
+                (code ``DUPLICATE_DOCUMENT``).
         """
         _validate_metadata(metadata)
         scope = (
@@ -222,12 +225,15 @@ class SmriteaClient:
                 the Decay parameter that belongs to the function.
 
         Returns:
-            IngestionJobHandle with ``job_id`` (the id of this call's own ingestion job,
-            not a document id) and ``status`` (a fresh job is queued). It holds no memories.
+            IngestionJobHandle with ``job_id`` (a job id, not a document id) and ``status``.
+            A new document gets its own job, which is queued. A duplicate create returns
+            the latest job of the document, with the status of that job. It holds no memories.
 
         Raises:
             SmriteaBadRequestError: If messages is empty or metadata is not a dict. Raised
                 before any request is sent.
+            SmriteaConflictError: If the document is a duplicate and has no job
+                (code ``DUPLICATE_DOCUMENT``).
         """
         if not messages:
             raise SmriteaBadRequestError("messages must contain at least one message", 400)

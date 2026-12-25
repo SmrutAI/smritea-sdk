@@ -68,7 +68,7 @@ Method names follow language idiom: `add_conversation` (Python), `addConversatio
 | `SearchScope`            | `document_id`, `source_type` (`conversation` \| `document` \| `api`). Both optional.                                    |
 | `RelativeStanding`       | `importance`, `decay`                                                                                                   |
 | `Decay`                  | `function` (`none` \| `exponential` \| `linear` \| `gaussian`) plus its one parameter: `rate_per_day`, `zero_after_days` or `scale_days`. Each is above 0. |
-| `IngestionJobHandle`     | `job_id`, `status`. The server answers both create calls with HTTP 202. Each call makes its own job, with its own `job_...` ID that is not a document ID |
+| `IngestionJobHandle`     | `job_id`, `status`. The server answers both create calls with HTTP 202. A new document makes its own job, with its own `job_...` ID that is not a document ID. A duplicate create makes no job: it returns the handle of the latest job of that document, with the status of that job |
 | `PublicIngestionJobView` | `job_id`, `document_id`, `status` (`queued` \| `processing` \| `completed` \| `failed`), `error` and `retryable` (failed only), `result` (the full create response: `memories`, `explicit_skip`, `facts_extracted`, `skipped_count`, `updated_count`; never an explain trace), `document` (`document_id`, `document_identifier`, `kind`, `state`, `content_omitted`, `storage_url`) |
 
 **`app_id` on constructor**: Set once, then sent as the `X-App-ID` request header on every call —
@@ -131,7 +131,7 @@ server's nine HTTP error categories:
 | 402         | `SmriteaPaymentRequiredError` |
 | 403         | `SmriteaForbiddenError`     |
 | 404         | `SmriteaNotFoundError`      |
-| 409         | `SmriteaConflictError`      |
+| 409         | `SmriteaConflictError` (also a duplicate create of a document that has no job: code `DUPLICATE_DOCUMENT`) |
 | 422         | `SmriteaUnprocessableError` |
 | 429         | `SmriteaTooManyRequestsError` |
 | 5xx / other | `SmriteaError` (base)       |

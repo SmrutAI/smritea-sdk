@@ -10,7 +10,8 @@ import (
 type Memory = autogen.MemoryResponse
 
 // IngestionJobHandle is the 202 response of Add() and AddConversation(): the id and status of
-// the ingestion job that call created (GetJobId(), GetStatus()). The job id is not a document id.
+// an ingestion job (GetJobId(), GetStatus()). A new document gets the job that call made. A
+// duplicate document gets the latest job of that document. The job id is not a document id.
 type IngestionJobHandle = autogen.IngestionJobHandle
 
 // PublicIngestionJobView is the state of one ingestion job, returned by GetIngestionJob: GetJobId(),

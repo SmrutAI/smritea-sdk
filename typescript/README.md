@@ -71,7 +71,7 @@ const saved = await client.add('Alice is a vegetarian and loves hiking', {
 });
 console.log(saved.jobId, saved.status); // job_..., queued
 
-// Save a conversation: queued the same way, with its own job
+// Save a conversation: queued the same way, as a new document with its own job
 const created = await client.addConversation([
   { actorId: 'alice', actorType: 'user', content: 'I am a vegetarian and I love hiking' },
   { actorId: 'bot-1', actorType: 'agent', content: 'Noted, I will suggest vegetarian trail snacks' },
@@ -385,7 +385,7 @@ try {
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
 | `SmriteaNotFoundError` | 404 | Memory ID does not exist |
-| `SmriteaConflictError` | 409 | Resource conflict |
+| `SmriteaConflictError` | 409 | Resource conflict. Also a duplicate create of a document that has no job: code `DUPLICATE_DOCUMENT`. |
 | `SmriteaUnprocessableError` | 422 | Unprocessable entity |
 | `SmriteaTooManyRequestsError` | 429 | Rate limit hit and the retries ran out. Check `.retryAfter`. See [Retries](#retries). |
 | `SmriteaDeserializationError` | none | Exported for a response that cannot be deserialized. The SDK does not throw it today. |
@@ -476,9 +476,11 @@ Returned by `search`, as a list.
 
 Returned by `add` and `addConversation`. The server answers with HTTP 202: the content is queued, not yet stored. The response holds no memories.
 
+A new document makes its own job. A duplicate create makes no job. It returns the handle of the latest job of that document, with the status of that job. When the document has no job, the call throws `SmriteaConflictError` with code `DUPLICATE_DOCUMENT`.
+
 | Field | Type | Description |
 |---|---|---|
-| `jobId` | `string` | Id of the ingestion job (`job_...`). Every call makes its own job. It is not a document id. |
-| `status` | `string` | Job status. `queued` when the call returns. |
+| `jobId` | `string` | Id of the ingestion job (`job_...`). A new document gets its own job. It is not a document id. |
+| `status` | `string` | Job status. `queued` for a new document. For a duplicate, the status of its latest job. |
 
 The outcome of the extraction is stored on the job. Read it with [`getIngestionJob`](#getingestionjob--read-one-ingestion-job). When the job has completed, its view holds a `result` with `memories`, `factsExtracted`, `skippedCount`, `updatedCount` and `explicitSkip`, and a `document` when the job saved one. `result` is absent until the job has completed.

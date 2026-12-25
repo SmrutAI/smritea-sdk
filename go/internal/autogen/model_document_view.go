@@ -28,7 +28,7 @@ type DocumentView struct {
 	DocumentIdentifier *string `json:"document_identifier,omitempty"`
 	// Kind is the source kind of the document: \"document\" for this endpoint.
 	Kind *string `json:"kind,omitempty"`
-	// State is the stored lifecycle status of the document: pending, active, completed, archived or emptied.
+	// State is the stored lifecycle status of the document: pending, ingested, completed, archived or emptied.
 	State *string `json:"state,omitempty"`
 	// StorageURL locates the original bytes in object storage, when stored there.
 	StorageUrl *string `json:"storage_url,omitempty"`

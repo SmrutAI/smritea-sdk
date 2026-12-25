@@ -101,6 +101,7 @@ class SDKDocumentApi:
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
+            '409': "APIError",
             '429': "APIError",
             '500': "APIError",
         }
@@ -177,6 +178,7 @@ class SDKDocumentApi:
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
+            '409': "APIError",
             '429': "APIError",
             '500': "APIError",
         }
@@ -253,6 +255,7 @@ class SDKDocumentApi:
             '400': "APIError",
             '401': "APIError",
             '402': "APIError",
+            '409': "APIError",
             '429': "APIError",
             '500': "APIError",
         }

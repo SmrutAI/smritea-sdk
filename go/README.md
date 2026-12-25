@@ -428,6 +428,7 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
         case errors.As(err, &notFoundErr):
             fmt.Printf("Not found: %s\n", notFoundErr.Message)
         case errors.As(err, &conflictErr):
+            // Includes DUPLICATE_DOCUMENT: a duplicate create of a document that has no job.
             fmt.Println("Conflicting resource state")
         case errors.As(err, &unprocessableErr):
             fmt.Printf("Cannot process request: %s\n", unprocessableErr.Message)
@@ -455,7 +456,7 @@ func handleSearchError(ctx context.Context, client *smritea.SmriteaClient) {
 | `SmriteaPaymentRequiredError` | 402 | Organisation quota exceeded |
 | `SmriteaForbiddenError` | 403 | Access denied |
 | `SmriteaNotFoundError` | 404 | Memory ID does not exist |
-| `SmriteaConflictError` | 409 | Conflicting resource state |
+| `SmriteaConflictError` | 409 | Conflicting resource state. Includes `DUPLICATE_DOCUMENT`: a duplicate create of a document that has no job; no job is created |
 | `SmriteaUnprocessableError` | 422 | Request understood but cannot be processed |
 | `SmriteaTooManyRequestsError` | 429 | Rate limit hit. The SDK has already retried (see [Retry](#retry)); check `.RetryAfter` |
 | `SmriteaDeserializationError` | none | Defined for completeness. The client does not return it today. |
@@ -676,13 +677,15 @@ getters, for example `GetId()` and `GetCreatedAt()`.
 
 ## `IngestionJobHandle` type reference
 
-`Add` and `AddConversation` return a `*IngestionJobHandle`. The server answers 202. Each call creates its own
-job with its own id, which is not a document id.
+`Add` and `AddConversation` return a `*IngestionJobHandle`. The server answers 202. A new document makes its own
+job with its own id, which is not a document id. A duplicate create makes no job. It returns the handle of the
+latest job of that document, with the status of that job. A duplicate has the same identifier or the same content
+as a document already ingested or completed. A duplicate document that has no job returns a `*SmriteaConflictError`.
 
 | Field | Type | Getter | Description |
 |---|---|---|---|
-| `JobId` | string | `GetJobId()` | Id of the job created by this call, such as `job_...` |
-| `Status` | IngestionJobStatus | `GetStatus()` | `queued` when the call returns |
+| `JobId` | string | `GetJobId()` | Id of the job, such as `job_...`. For a duplicate, the latest job of the document |
+| `Status` | IngestionJobStatus | `GetStatus()` | `queued` for a new document. For a duplicate, the status of the latest job |
 
 The response holds no memories. Read the job with [`GetIngestionJob`](#getingestionjob--read-an-ingestion-job)
 to get the outcome.
@@ -699,4 +702,4 @@ to get the outcome.
 | `Error` | *string | `GetError()` | Customer-safe failure message. Set only when the status is `failed` |
 | `Retryable` | *bool | `GetRetryable()` | Whether sending the same request again can succeed. Set only when the status is `failed` |
 | `Result` | *CreateMemoryResponse | `GetResult()` | Set only when the status is `completed`. `Memories` (full content), `ExplicitSkip`, `FactsExtracted`, `SkippedCount`, `UpdatedCount` |
-| `Document` | *DocumentView | `GetDocument()` | The saved document: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted`, `StorageUrl` |
+| `Document` | *DocumentView | `GetDocument()` | The saved document: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted`, `StorageUrl`. `State` is `pending`, `ingested`, `completed`, `archived` or `emptied` |

@@ -168,8 +168,11 @@ func validateRelativeStanding(rs *RelativeStanding) error {
 }
 
 // Add saves one document with the given content. The optional AddOptions set the document
-// identifier, metadata and relative standing. Returns an IngestionJobHandle, the handle
-// of the queued ingestion job created by this call (its job id is not a document id). A Decay that fails validation returns a
+// identifier, metadata and relative standing. Returns an IngestionJobHandle. A new document
+// makes its own queued ingestion job (its job id is not a document id). A duplicate document
+// makes no job: the handle is the latest job of that document, with that job's status. A
+// duplicate document that has no job returns a *SmriteaConflictError (HTTP 409, Code
+// DUPLICATE_DOCUMENT). A Decay that fails validation returns a
 // *SmriteaBadRequestError (Code ErrCodeInvalidDecay) and sends no request.
 func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOptions) (*IngestionJobHandle, error) {
 	if c.initErr != nil {
@@ -210,8 +213,10 @@ func (c *SmriteaClient) Add(ctx context.Context, content string, opts *AddOption
 // ErrCodeInvalidMessages) and sends no request. The optional
 // AddConversationOptions set the document identifier, metadata and relative
 // standing. A Decay that fails validation returns a *SmriteaBadRequestError (Code
-// ErrCodeInvalidDecay) and sends no request. Returns an IngestionJobHandle, the handle
-// of the queued ingestion job created by this call; it holds no memories.
+// ErrCodeInvalidDecay) and sends no request. Returns an IngestionJobHandle; it holds no
+// memories. A new conversation makes its own queued ingestion job. A duplicate conversation
+// makes no job: the handle is the latest job of that document, with that job's status. A
+// duplicate that has no job returns a *SmriteaConflictError (HTTP 409, Code DUPLICATE_DOCUMENT).
 func (c *SmriteaClient) AddConversation(
 	ctx context.Context,
 	messages []*Message,
