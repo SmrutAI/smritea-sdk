@@ -19,7 +19,7 @@ generated:
 | [Get your API key](#get-your-api-key) | Sign up at smritea.ai — free account, no credit card required |
 | [Quickstart](#quickstart) | Store a document and a conversation, then search |
 | [Constructor](#constructor) | Client options: base URL, retries, Trace ID, HTTP client, timeout |
-| [Methods](#methods) | `add`, `addConversation`, `search`, `get`, `delete`, `getAll` |
+| [Methods](#methods) | `add`, `addConversation`, `getIngestionJob`, `search`, `get`, `delete`, `getAll` |
 | [Retries](#retries) | Automatic retry on HTTP 429 |
 | [Error handling](#error-handling) | Exception types, error codes and timeouts |
 | [`SearchScope`](#searchscope) | The search filter |
@@ -187,8 +187,9 @@ class AddExample {
 
 `add` returns an `IngestionJobHandle` after the server accepts the request with HTTP 202. The call does not wait
 for extraction. Each call makes its own ingestion job: `getJobId()` is that job's ID (`job_...`), not a document
-ID, and `getStatus()` is `queued` at first. The extraction result is stored on the job. Fetch a stored memory by its
-ID with [`get`](#get--retrieve-a-memory-by-id).
+ID, and `getStatus()` is `queued` at first. The extraction result is stored on the job. To read it, pass
+`getJobId()` to [`getIngestionJob`](#getingestionjob--read-the-state-of-an-ingestion-job). Fetch a stored memory by
+its ID with [`get`](#get--retrieve-a-memory-by-id).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -224,7 +225,8 @@ class AddConversationExample {
 ```
 
 `addConversation` returns an `IngestionJobHandle` after the server accepts the request with HTTP 202, with the
-same contract as `add`: its own job ID, status `queued`, and extraction in the background. It throws
+same contract as `add`: its own job ID, status `queued`, and extraction in the background. Read the outcome with
+[`getIngestionJob`](#getingestionjob--read-the-state-of-an-ingestion-job). It throws
 `SmriteaBadRequestError` (code `INVALID_MESSAGES`) when the list is null, empty or contains a null element, before
 any request is sent. It uses the same `AddOptions` as `add`.
 
@@ -257,13 +259,31 @@ any request is sent. It uses the same `AddOptions` as `add`.
 ```java
 import ai.smritea.sdk.SmriteaClient;
 import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
+import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
+import ai.smritea.sdk._internal.autogen.model.MemoryResponse;
 import ai.smritea.sdk._internal.autogen.model.PublicIngestionJobView;
 
 class GetIngestionJobExample {
-    static void run(SmriteaClient client) {
+    static void run(SmriteaClient client) throws InterruptedException {
         IngestionJobHandle handle = client.add("User prefers concise replies", null);
+
+        // getIngestionJob reads the job once and returns at once. You poll.
         PublicIngestionJobView job = client.getIngestionJob(handle.getJobId());
-        System.out.println(job.getStatus()); // queued, processing, completed or failed
+        while (job.getStatus() == IngestionJobStatus.IngestionJobStatusQueued
+                || job.getStatus() == IngestionJobStatus.IngestionJobStatusProcessing) {
+            Thread.sleep(1000);
+            job = client.getIngestionJob(handle.getJobId());
+        }
+
+        if (job.getStatus() == IngestionJobStatus.IngestionJobStatusCompleted
+                && job.getResult() != null
+                && job.getResult().getMemories() != null) {
+            for (MemoryResponse memory : job.getResult().getMemories()) {
+                System.out.println(memory.getId() + " " + memory.getContent());
+            }
+        } else {
+            System.out.println(job.getError() + " " + job.getRetryable());
+        }
     }
 }
 ```

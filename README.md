@@ -352,8 +352,8 @@ while True:
 
 if job.status == "failed":
     print("failed:", job.error, "retryable:", job.retryable)
-elif job.result:
-    for memory in job.result.memories:
+elif job.result is not None:
+    for memory in job.result.memories or []:
         print(memory.id, memory.content)
 ```
 

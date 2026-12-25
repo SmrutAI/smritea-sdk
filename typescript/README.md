@@ -19,7 +19,7 @@ generated:
 | [Get your API key](#get-your-api-key) | Create an account, an app and your credentials. |
 | [Quickstart](#quickstart) | Save a document and a conversation, then search. |
 | [Constructor](#constructor) | Client options: base URL, retries, trace ID and custom `fetch`. Retry and timeout behaviour. |
-| [Methods](#methods) | `add`, `addConversation`, `search`, `get`, `delete` and `getAll`. |
+| [Methods](#methods) | `add`, `addConversation`, `getIngestionJob`, `search`, `get`, `delete` and `getAll`. |
 | [Time values](#time-values) | The Instant form used for every time input and output. |
 | [Error handling](#error-handling) | Error classes, error fields and when each is thrown. |
 | [SearchScope](#searchscope) | The `scope` filter of `search`. |
@@ -198,8 +198,21 @@ Returns an `IngestionJobHandle`, see [Ingestion job handle](#ingestion-job-handl
 
 ```typescript
 const handle = await client.add('User prefers concise replies');
-const job = await client.getIngestionJob(handle.jobId);
-console.log(job.status); // queued | processing | completed | failed
+
+// getIngestionJob reads the job once and returns at once. You poll.
+let job = await client.getIngestionJob(handle.jobId);
+while (job.status !== 'completed' && job.status !== 'failed') {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  job = await client.getIngestionJob(handle.jobId);
+}
+
+if (job.status === 'completed' && job.result) {
+  for (const memory of job.result.memories ?? []) {
+    console.log(memory.id, memory.content);
+  }
+} else {
+  console.log(job.error, job.retryable);
+}
 ```
 
 Reads the state of one ingestion job and returns a `PublicIngestionJobView`. It makes one request and does not wait: poll it until `status` is `completed` or `failed`. It serves the jobs of both `add` and `addConversation`.

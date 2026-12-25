@@ -222,13 +222,40 @@ The server answers 202 and extracts the memories in the background, so the respo
 ### `GetIngestionJob` — Read an ingestion job
 
 ```go
+import (
+    "context"
+    "fmt"
+    "time"
+
+    smritea "github.com/SmrutAI/smritea-sdk/go"
+)
+
 func readJob(ctx context.Context, client *smritea.SmriteaClient, jobID string) error {
-    job, err := client.GetIngestionJob(ctx, jobID)
-    if err != nil {
-        return err
+    // GetIngestionJob reads the job once and returns at once. You poll.
+    for {
+        job, err := client.GetIngestionJob(ctx, jobID)
+        if err != nil {
+            return err
+        }
+        switch job.GetStatus() {
+        case "completed":
+            if job.HasResult() {
+                result := job.GetResult()
+                for _, memory := range result.GetMemories() {
+                    fmt.Println(memory.GetId(), memory.GetContent())
+                }
+            }
+            return nil
+        case "failed":
+            fmt.Println(job.GetError(), job.GetRetryable())
+            return nil
+        }
+        select {
+        case <-ctx.Done():
+            return ctx.Err()
+        case <-time.After(time.Second):
+        }
     }
-    fmt.Println(job.GetStatus())
-    return nil
 }
 ```
 
@@ -671,5 +698,5 @@ to get the outcome.
 | `Status` | IngestionJobStatus | `GetStatus()` | `queued`, `processing`, `completed` or `failed` |
 | `Error` | *string | `GetError()` | Customer-safe failure message. Set only when the status is `failed` |
 | `Retryable` | *bool | `GetRetryable()` | Whether sending the same request again can succeed. Set only when the status is `failed` |
-| `Result` | *CreateMemoryResponse | `GetResult()` | Set only when the status is `completed`. `Memories` (full content), `ExplicitSkip`, `FactsExtracted`, `SkippedCount`, `UpdatedCount`. It holds no explain trace |
+| `Result` | *CreateMemoryResponse | `GetResult()` | Set only when the status is `completed`. `Memories` (full content), `ExplicitSkip`, `FactsExtracted`, `SkippedCount`, `UpdatedCount` |
 | `Document` | *DocumentView | `GetDocument()` | The saved document: `DocumentId`, `DocumentIdentifier`, `Kind`, `State`, `ContentOmitted`, `StorageUrl` |

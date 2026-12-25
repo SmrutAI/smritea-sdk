@@ -213,8 +213,8 @@ while view.status not in ("completed", "failed"):
     time.sleep(1)
     view = client.get_ingestion_job(handle.job_id)
 
-if view.status == "completed":
-    for memory in view.result.memories:
+if view.status == "completed" and view.result is not None:
+    for memory in view.result.memories or []:
         print(memory.id, memory.content)
 else:
     print(view.error, view.retryable)
@@ -231,7 +231,7 @@ the state of the job at that moment, and you decide how often to poll and when t
 | `status` | `IngestionJobStatus` | `queued`, `processing`, `completed` or `failed` |
 | `error` | str \| None | A customer-safe failure message. Set only when `status` is `failed`. |
 | `retryable` | bool \| None | Whether sending the same request again can succeed. Set only when `status` is `failed`. |
-| `result` | object \| None | Set only when `status` is `completed`: `memories` (each with its full content), `explicit_skip`, `facts_extracted`, `skipped_count` and `updated_count`. It never holds an explain trace. |
+| `result` | object \| None | Set only when `status` is `completed`: `memories` (each with its full content), `explicit_skip`, `facts_extracted`, `skipped_count` and `updated_count`. |
 | `document` | object \| None | The saved document: `document_id`, `document_identifier`, `kind`, `state`, `content_omitted` and `storage_url`. |
 
 Raises `SmriteaNotFoundError` if no job with this id exists. The call follows the same app id, API

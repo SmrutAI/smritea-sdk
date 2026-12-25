@@ -287,6 +287,8 @@ It does not wait, and it has no loop, delay or timeout parameter: while the stat
 ```csharp
 using Smritea.Internal.Autogen.Model;
 
+var job = await client.AddAsync("Alice is a vegetarian and loves hiking");
+
 PublicIngestionJobView view;
 do
 {
@@ -295,7 +297,7 @@ do
 }
 while (view.Status is IngestionJobStatus.IngestionJobStatusQueued or IngestionJobStatus.IngestionJobStatusProcessing);
 
-if (view.Status == IngestionJobStatus.IngestionJobStatusCompleted)
+if (view.Status == IngestionJobStatus.IngestionJobStatusCompleted && view.Result?.Memories != null)
 {
     foreach (var memory in view.Result.Memories)
         Console.WriteLine($"{memory.Id} {memory.Content}");
