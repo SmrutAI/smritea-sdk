@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SmriteaClient } from '../src/client.js';
 import { ResponseError } from '../src/_internal/autogen/runtime.js';
 import type { IngestionJobHandle } from '../src/_internal/autogen/models/index.js';
-import { IngestionJobHandleFromJSON } from '../src/_internal/autogen/models/index.js';
+import {
+  IngestionJobHandleFromJSON,
+  PublicIngestionJobViewFromJSON,
+  SearchMemoriesResponseFromJSON,
+} from '../src/_internal/autogen/models/index.js';
 import type { AddConversationOptions, AddOptions, Message, SearchScope } from '../src/types.js';
 
 // ---------------------------------------------------------------------------
@@ -862,6 +866,276 @@ describe('parseRetryAfter header name', () => {
     const result = (client as any).parseRetryAfter(response);
 
     expect(result, `${name}: header ${headerName}=${headerValue}`).toBe(expected);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4c. search() result shape for Deep and Quick search, through the generated transport mock
+// ---------------------------------------------------------------------------
+
+describe('search() result shape', () => {
+  const CHUNK_ONE = 'First stored chunk, whole and unshortened.\nIt has two lines.';
+  const CHUNK_TWO = 'Second stored chunk, also whole.';
+
+  interface ShapeCase {
+    name: string;
+    method: 'deep_search' | 'quick_search';
+    wire: Record<string, unknown>;
+    expected: Array<{ id: string; content: string; score: number; chunkId?: string; sourceType: string }>;
+  }
+
+  const shapeCases: ShapeCase[] = [
+    {
+      // C1: Deep search returns the stored memory text and a mem_ id in the existing fields.
+      name: 'C1 deep search returns the memory text and a mem_ id',
+      method: 'deep_search',
+      wire: {
+        memories: [
+          {
+            memory: {
+              id: 'mem_0000000000000001',
+              content: 'Alice likes green tea',
+              scope: { actor_id: 'alice', actor_type: 'user', document_id: 'doc_1', source_type: 'conversation' },
+            },
+            score: 0.91,
+          },
+        ],
+      },
+      expected: [{ id: 'mem_0000000000000001', content: 'Alice likes green tea', score: 0.91, sourceType: 'conversation' }],
+    },
+    {
+      // C2: Quick search returns two ordinary entries with the whole chunk content in order, chk_ ids
+      // in id and scope.chunkId, and the same score and scope types as a memory entry.
+      name: 'C2 quick search returns whole chunk content in order with chk_ ids',
+      method: 'quick_search',
+      wire: {
+        memories: [
+          {
+            memory: {
+              id: 'chk_0000000000000001',
+              content: CHUNK_ONE,
+              scope: { chunk_id: 'chk_0000000000000001', document_id: 'doc_1', source_type: 'document' },
+            },
+            score: 0.8,
+          },
+          {
+            memory: {
+              id: 'chk_0000000000000002',
+              content: CHUNK_TWO,
+              scope: { chunk_id: 'chk_0000000000000002', document_id: 'doc_1', source_type: 'document' },
+            },
+            score: 0.7,
+          },
+        ],
+      },
+      expected: [
+        { id: 'chk_0000000000000001', content: CHUNK_ONE, score: 0.8, chunkId: 'chk_0000000000000001', sourceType: 'document' },
+        { id: 'chk_0000000000000002', content: CHUNK_TWO, score: 0.7, chunkId: 'chk_0000000000000002', sourceType: 'document' },
+      ],
+    },
+    {
+      // C3: zero matches return an empty array, never undefined.
+      name: 'C3 zero matches return an empty array',
+      method: 'quick_search',
+      wire: { memories: [] },
+      expected: [],
+    },
+  ];
+
+  // Tests: search() maps the wire body through the generated deserializer and returns it unchanged.
+  // Expects: result entries equal the expected id, content, score, scope.chunkId and scope.sourceType, in order.
+  it.each(shapeCases)('$name', async ({ name, method, wire, expected }) => {
+    const { client, mockApi } = createClientWithMock();
+    mockApi.searchMemories.mockResolvedValue(SearchMemoriesResponseFromJSON(wire));
+
+    const result = await client.search('what is stored', { method });
+
+    expect(Array.isArray(result), `${name}: result must be an array`).toBe(true);
+    expect(result.length, `${name}: entry count`).toBe(expected.length);
+    expected.forEach((want, i) => {
+      expect(result[i].memory?.id, `${name}: entry ${i} id`).toBe(want.id);
+      expect(result[i].memory?.content, `${name}: entry ${i} content`).toBe(want.content);
+      expect(result[i].score, `${name}: entry ${i} score`).toBe(want.score);
+      expect(result[i].memory?.scope?.chunkId, `${name}: entry ${i} scope.chunkId`).toBe(want.chunkId);
+      expect(result[i].memory?.scope?.sourceType, `${name}: entry ${i} scope.sourceType`).toBe(want.sourceType);
+    });
+  });
+
+  // C4: scope, filters, limit, method and the temporal fields reach the generated call unchanged.
+  // Expects: the request carries exactly the given values; the query and app id are set.
+  it('C4 forwards scope, filters, limit, method and temporal fields unchanged', async () => {
+    const { client, mockApi } = createClientWithMock();
+    mockApi.searchMemories.mockResolvedValue(SearchMemoriesResponseFromJSON({ memories: [] }));
+    const metadataFilter = { department: 'eng', level: { $gte: 4 } };
+
+    await client.search('find stuff', {
+      scope: { documentId: 'doc_1', sourceType: 'document' },
+      metadataFilter,
+      limit: 5,
+      method: 'quick_search',
+      fromTime: '2024-01-01T00:00:00Z',
+      toTime: '2024-12-31T23:59:59Z',
+      validAt: '2024-06-15T12:00:00Z',
+    });
+
+    expect(mockApi.searchMemories, 'one generated call').toHaveBeenCalledOnce();
+    const arg = mockApi.searchMemories.mock.calls[0][0];
+    expect(arg.xAppID, 'app id header value').toBe('app-123');
+    expect(arg.request.query, 'query').toBe('find stuff');
+    expect(arg.request.scope, 'scope').toEqual({ documentId: 'doc_1', sourceType: 'document' });
+    expect(arg.request.metadataFilter, 'metadataFilter').toEqual(metadataFilter);
+    expect(arg.request.limit, 'limit').toBe(5);
+    expect(arg.request.method, 'method').toBe('quick_search');
+    expect(arg.request.fromTime, 'fromTime').toBe('2024-01-01T00:00:00Z');
+    expect(arg.request.toTime, 'toTime').toBe('2024-12-31T23:59:59Z');
+    expect(arg.request.validAt, 'validAt').toBe('2024-06-15T12:00:00Z');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4d. C5: error mapping, including the retryable 409 codes
+// ---------------------------------------------------------------------------
+
+describe('409 conflict codes and search errors', () => {
+  interface ConflictCase {
+    name: string;
+    code: string;
+    retryable: boolean;
+  }
+
+  const conflictCases: ConflictCase[] = [
+    // C5: a duplicate create with no job is a conflict error with its code, not retryable.
+    { name: 'DUPLICATE_DOCUMENT not retryable', code: 'DUPLICATE_DOCUMENT', retryable: false },
+    // C5: a create while a revision is active is a conflict error with its code, retryable as marked.
+    { name: 'DOCUMENT_REVISION_ACTIVE retryable', code: 'DOCUMENT_REVISION_ACTIVE', retryable: true },
+  ];
+
+  describe.each(WRITE_METHODS)('$name()', (method) => {
+    // Tests: a 409 body with a code and retryable flag becomes SmriteaConflictError.
+    // Expects: class, httpStatus 409, the body code and the retryable flag as the server marked it.
+    it.each(conflictCases)('maps $name to SmriteaConflictError', async ({ name, code, retryable }) => {
+      const apis = createClientWithMock();
+      const mock = method.mock(apis);
+      mock.mockRejectedValue(makeResponseError(409, undefined, 'conflict', { message: 'conflict', code, retryable }));
+
+      const error: unknown = await method.call(apis.client).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+
+      expect(error, `${name}: error class`).toBeInstanceOf(SmriteaConflictError);
+      const conflict = error as SmriteaConflictError;
+      expect(conflict.httpStatus, `${name}: httpStatus`).toBe(409);
+      expect(conflict.code, `${name}: code`).toBe(code);
+      expect(conflict.retryable, `${name}: retryable`).toBe(retryable);
+      expect(mock, `${name}: a 409 is never retried by the SDK`).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // C5: search keeps the existing mapping of 404 and 422 bodies to their typed errors.
+  // Expects: the error class, status and body code of each row.
+  it.each([
+    { name: 'search 404', status: 404, code: 'MEMORY_NOT_FOUND', ErrorClass: SmriteaNotFoundError },
+    { name: 'search 422', status: 422, code: 'CONTAINS_NOT_SUPPORTED', ErrorClass: SmriteaUnprocessableError },
+  ])('$name keeps its typed error', async ({ name, status, code, ErrorClass }) => {
+    const { client, mockApi } = createClientWithMock({ maxRetries: 0 });
+    mockApi.searchMemories.mockRejectedValue(makeResponseError(status, undefined, 'failed', { message: 'failed', code }));
+
+    const error: unknown = await client.search('q').then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+
+    expect(error, `${name}: error class`).toBeInstanceOf(ErrorClass);
+    expect((error as SmriteaError).httpStatus, `${name}: httpStatus`).toBe(status);
+    expect((error as SmriteaError).code, `${name}: code`).toBe(code);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4e. C6: create handle and get-job view shapes
+// ---------------------------------------------------------------------------
+
+describe('create handle and job view shapes', () => {
+  // C6: both create calls return the handle with jobId and status only.
+  // Expects: the handle equals { jobId, status } for add() and addConversation().
+  it.each(WRITE_METHODS)('C6 $name() returns the { jobId, status } handle', async (method) => {
+    const apis = createClientWithMock();
+    method.mock(apis).mockResolvedValue(method.success());
+
+    const result = await method.call(apis.client);
+
+    expect(Object.keys(result as object).sort(), `${method.name}: handle keys`).toEqual(['jobId', 'status']);
+    expect((result as IngestionJobHandle).status, `${method.name}: status`).toBe('queued');
+  });
+
+  interface JobCase {
+    name: string;
+    wire: Record<string, unknown>;
+    expected: { status: string; hasDocument: boolean; hasResult: boolean; error?: string; retryable?: boolean };
+  }
+
+  const DOCUMENT_WIRE = {
+    document_id: 'doc_1',
+    document_identifier: 'handbook-v2',
+    kind: 'document',
+    state: 'ready',
+    content_omitted: false,
+    storage_url: 'https://storage.test.local/doc_1',
+  };
+
+  const jobCases: JobCase[] = [
+    {
+      // C6: a completed job carries the document and the full create result, and no error.
+      name: 'completed job carries document and result',
+      wire: {
+        job_id: 'job_000000000000001',
+        document_id: 'doc_1',
+        status: 'completed',
+        document: DOCUMENT_WIRE,
+        result: { memories: [{ id: 'mem_0000000000000001', content: 'Alice likes tea' }], facts_extracted: 1, skipped_count: 0, updated_count: 0, explicit_skip: false },
+      },
+      expected: { status: 'completed', hasDocument: true, hasResult: true },
+    },
+    {
+      // C6: a failed job carries the error text and the retryable flag, and no result.
+      name: 'failed job carries error and retryable',
+      wire: { job_id: 'job_000000000000002', document_id: 'doc_1', status: 'failed', error: 'extraction failed', retryable: true },
+      expected: { status: 'failed', hasDocument: false, hasResult: false, error: 'extraction failed', retryable: true },
+    },
+    {
+      // C6: a queued job has only the ids and status.
+      name: 'queued job has ids and status only',
+      wire: { job_id: 'job_000000000000003', document_id: 'doc_1', status: 'queued' },
+      expected: { status: 'queued', hasDocument: false, hasResult: false },
+    },
+  ];
+
+  // Tests: getIngestionJob() returns the generated view for each job state.
+  // Expects: ids and status, and document, result, error, retryable present only where the state sets them.
+  it.each(jobCases)('$name', async ({ name, wire, expected }) => {
+    const { client } = createClientWithMock();
+    const getIngestionJob = vi.fn().mockResolvedValue(PublicIngestionJobViewFromJSON(wire));
+    (client as any).ingestionJobApi = { getIngestionJob };
+
+    const view = await client.getIngestionJob(String(wire.job_id));
+
+    expect(getIngestionJob, `${name}: generated call`).toHaveBeenCalledWith({ xAppID: 'app-123', id: wire.job_id });
+    expect(view.jobId, `${name}: jobId`).toBe(wire.job_id);
+    expect(view.documentId, `${name}: documentId`).toBe('doc_1');
+    expect(view.status, `${name}: status`).toBe(expected.status);
+    expect(view.document !== undefined, `${name}: document presence`).toBe(expected.hasDocument);
+    expect(view.result !== undefined, `${name}: result presence`).toBe(expected.hasResult);
+    expect(view.error, `${name}: error`).toBe(expected.error);
+    expect(view.retryable, `${name}: retryable`).toBe(expected.retryable);
+    if (expected.hasDocument) {
+      expect(view.document?.documentIdentifier, `${name}: document identifier`).toBe('handbook-v2');
+      expect(view.document?.contentOmitted, `${name}: contentOmitted`).toBe(false);
+    }
+    if (expected.hasResult) {
+      expect(view.result?.memories?.[0]?.id, `${name}: result memory id`).toBe('mem_0000000000000001');
+      expect(view.result?.factsExtracted, `${name}: factsExtracted`).toBe(1);
+    }
   });
 });
 

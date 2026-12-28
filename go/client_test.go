@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -795,6 +796,433 @@ func TestSearch_Scope_PassedThrough(t *testing.T) {
 				if got[k] != v {
 					t.Errorf("scope[%q] = %v, want %v", k, got[k], v)
 				}
+			}
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Search result shape, forwarded filters, conflict errors, create/job shapes
+// ---------------------------------------------------------------------------
+
+const (
+	deepSearchBody = `{"memories":[{"memory":{"id":"mem_deep01","content":"Alice is vegetarian",` +
+		`"scope":{"actor_id":"u1","actor_type":"user","document_id":"doc_1","source_type":"conversation"}},` +
+		`"score":0.91}]}`
+	quickSearchBody = `{"memories":[` +
+		`{"memory":{"id":"chk_01","content":"First whole chunk.\nIt spans two lines.",` +
+		`"scope":{"document_id":"doc_1","chunk_id":"chk_01","source_type":"document"}},"score":0.8},` +
+		`{"memory":{"id":"chk_02","content":"Second whole chunk.",` +
+		`"scope":{"document_id":"doc_1","chunk_id":"chk_02","source_type":"document"}},"score":0.5}]}`
+	emptySearchBody = `{"memories":[]}`
+)
+
+// checkDeepSearchResult asserts one memory with its text, mem_ id, score and scope.
+func checkDeepSearchResult(t *testing.T, results []*SearchResult) {
+	t.Helper()
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1", len(results))
+	}
+	mem := results[0].GetMemory()
+	if mem.GetId() != "mem_deep01" || !strings.HasPrefix(mem.GetId(), "mem_") {
+		t.Errorf("id = %q, want mem_deep01 with a mem_ prefix", mem.GetId())
+	}
+	if mem.GetContent() != "Alice is vegetarian" {
+		t.Errorf("content = %q, want the stored memory text", mem.GetContent())
+	}
+	if results[0].GetScore() != 0.91 {
+		t.Errorf("score = %v, want 0.91", results[0].GetScore())
+	}
+	scope := mem.GetScope()
+	if scope.GetActorId() != "u1" || scope.GetDocumentId() != "doc_1" || scope.GetSourceType() != "conversation" {
+		t.Errorf("scope = %+v, want actor u1, document doc_1, source conversation", scope)
+	}
+	if mem.Scope.ChunkId != nil {
+		t.Errorf("scope.chunk_id = %q, want absent for a memory without a chunk", *mem.Scope.ChunkId)
+	}
+}
+
+// checkQuickSearchResult asserts two chunk entries in order with whole content, chk_ ids and chunk ids.
+func checkQuickSearchResult(t *testing.T, results []*SearchResult) {
+	t.Helper()
+	wantContent := []string{"First whole chunk.\nIt spans two lines.", "Second whole chunk."}
+	wantID := []string{"chk_01", "chk_02"}
+	wantScore := []float32{0.8, 0.5}
+	if len(results) != len(wantID) {
+		t.Fatalf("got %d results, want %d", len(results), len(wantID))
+	}
+	for i := range results {
+		mem := results[i].GetMemory()
+		scope := mem.GetScope()
+		if mem.GetId() != wantID[i] || !strings.HasPrefix(mem.GetId(), "chk_") {
+			t.Errorf("result %d: id = %q, want %q with a chk_ prefix", i, mem.GetId(), wantID[i])
+		}
+		if mem.GetContent() != wantContent[i] {
+			t.Errorf("result %d: content = %q, want the whole chunk %q", i, mem.GetContent(), wantContent[i])
+		}
+		if scope.GetChunkId() != wantID[i] {
+			t.Errorf("result %d: scope.chunk_id = %q, want %q", i, scope.GetChunkId(), wantID[i])
+		}
+		if scope.GetDocumentId() != "doc_1" || scope.GetSourceType() != "document" {
+			t.Errorf("result %d: scope = %+v, want document doc_1 and source document", i, scope)
+		}
+		if results[i].GetScore() != wantScore[i] {
+			t.Errorf("result %d: score = %v, want %v", i, results[i].GetScore(), wantScore[i])
+		}
+	}
+}
+
+// checkNoSearchResult asserts a non-nil empty slice.
+func checkNoSearchResult(t *testing.T, results []*SearchResult) {
+	t.Helper()
+	if results == nil {
+		t.Error("results = nil, want a non-nil empty slice")
+	}
+	if len(results) != 0 {
+		t.Errorf("got %d results, want 0", len(results))
+	}
+}
+
+// TestSearch_ResultShapes verifies the wrapper returns deep-search memories, quick-search chunk
+// entries and an empty match set through the same SearchResult fields.
+func TestSearch_ResultShapes(t *testing.T) {
+	tests := []struct {
+		name  string
+		body  string
+		check func(t *testing.T, results []*SearchResult)
+	}{
+		{
+			// C1: a deep search returns the stored memory text and a mem_ id.
+			name:  "deep search returns memory text and mem id",
+			body:  deepSearchBody,
+			check: checkDeepSearchResult,
+		},
+		{
+			// C2: a quick search returns whole chunks in order with chk_ ids in ID and Scope.ChunkID.
+			name:  "quick search returns whole chunks in order with chunk ids",
+			body:  quickSearchBody,
+			check: checkQuickSearchResult,
+		},
+		{
+			// C3: zero matches return an empty slice, not nil.
+			name:  "zero matches return an empty slice",
+			body:  emptySearchBody,
+			check: checkNoSearchResult,
+		},
+	}
+
+	for i := range tests {
+		tc := &tests[i]
+		t.Run(tc.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusOK, []byte(tc.body))
+			}), 0)
+
+			results, err := client.Search(context.Background(), "q", nil)
+			if err != nil {
+				t.Fatalf("Search: unexpected error: %v", err)
+			}
+			tc.check(t, results)
+		})
+	}
+}
+
+// TestSearch_RequestFieldsForwarded verifies scope, filters, limit, method and the three times
+// reach the request body unchanged.
+func TestSearch_RequestFieldsForwarded(t *testing.T) {
+	tests := []struct {
+		name     string
+		opts     *SearchOptions
+		wantBody map[string]any
+	}{
+		{
+			// C4: every filter set at once, with the deep search method.
+			name: "all filters with deep search",
+			opts: NewSearchOptions().
+				WithScope(NewSearchScope().WithDocumentID("doc_1").WithSourceType("document")).
+				WithMetadataFilter(map[string]any{"team": "alpha"}).
+				WithLimit(5).
+				WithMethod("deep_search").
+				WithFromTime("2024-01-01T00:00:00Z").
+				WithToTime("2024-12-31T23:59:59Z").
+				WithValidAt("2024-06-15T12:00:00Z"),
+			wantBody: map[string]any{
+				"query":           "q",
+				"scope":           map[string]any{"document_id": "doc_1", "source_type": "document"},
+				"metadata_filter": map[string]any{"team": "alpha"},
+				"limit":           float64(5),
+				"method":          "deep_search",
+				"from_time":       "2024-01-01T00:00:00Z",
+				"to_time":         "2024-12-31T23:59:59Z",
+				"valid_at":        "2024-06-15T12:00:00Z",
+			},
+		},
+		{
+			// C4: the quick search method is forwarded as given.
+			name: "quick search method",
+			opts: NewSearchOptions().WithMethod("quick_search").WithLimit(2),
+			wantBody: map[string]any{
+				"query":  "q",
+				"limit":  float64(2),
+				"method": "quick_search",
+			},
+		},
+		{
+			// C4: no options send only the query.
+			name:     "no options send only the query",
+			opts:     nil,
+			wantBody: map[string]any{"query": "q"},
+		},
+	}
+
+	for i := range tests {
+		tc := &tests[i]
+		t.Run(tc.name, func(t *testing.T) {
+			seen := make(chan map[string]any, 1)
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				seen <- body
+				writeJSON(w, http.StatusOK, []byte(emptySearchBody))
+			}), 0)
+
+			if _, err := client.Search(context.Background(), "q", tc.opts); err != nil {
+				t.Fatalf("Search: unexpected error: %v", err)
+			}
+			select {
+			case got := <-seen:
+				if !reflect.DeepEqual(got, tc.wantBody) {
+					t.Errorf("request body = %v, want %v", got, tc.wantBody)
+				}
+			default:
+				t.Fatal("server received no request")
+			}
+		})
+	}
+}
+
+// callSearchForError runs Search and returns its error.
+func callSearchForError(c *SmriteaClient) error {
+	_, err := c.Search(context.Background(), "q", nil)
+	return err
+}
+
+// callAddForError runs Add and returns its error.
+func callAddForError(c *SmriteaClient) error {
+	_, err := c.Add(context.Background(), "x", nil)
+	return err
+}
+
+// TestSearchAndAdd_ErrorMapping verifies the typed errors, including the conflict codes and the
+// Retryable flag exactly as the server marked it.
+func TestSearchAndAdd_ErrorMapping(t *testing.T) {
+	tests := []struct {
+		name          string
+		call          func(c *SmriteaClient) error
+		status        int
+		body          string
+		wantType      string
+		wantCode      string
+		wantRetryable bool
+	}{
+		{
+			// C5: a duplicate document create is a non-retryable conflict.
+			name: "duplicate document is a conflict that is not retryable", call: callAddForError,
+			status: http.StatusConflict, wantType: "conflict", wantCode: "DUPLICATE_DOCUMENT",
+			body: `{"code":"DUPLICATE_DOCUMENT","message":"duplicate","retryable":false}`,
+		},
+		{
+			// C5: an active revision is a conflict the server marked retryable.
+			name: "document revision active is a retryable conflict", call: callAddForError,
+			status: http.StatusConflict, wantType: "conflict", wantCode: "DOCUMENT_REVISION_ACTIVE",
+			body: `{"code":"DOCUMENT_REVISION_ACTIVE","message":"busy","retryable":true}`, wantRetryable: true,
+		},
+		{
+			// C5: a conflict without a retryable field is not retryable.
+			name: "conflict without retryable field is not retryable", call: callAddForError,
+			status: http.StatusConflict, wantType: "conflict", wantCode: "DUPLICATE_DOCUMENT",
+			body: `{"code":"DUPLICATE_DOCUMENT","message":"duplicate"}`,
+		},
+		{
+			// C5: search keeps the not-found mapping.
+			name: "search 404 is not found", call: callSearchForError,
+			status: http.StatusNotFound, wantType: "notfound", wantCode: "APP_NOT_FOUND",
+			body: `{"code":"APP_NOT_FOUND","message":"no app"}`,
+		},
+		{
+			// C5: search keeps the unauthorized mapping.
+			name: "search 401 is unauthorized", call: callSearchForError,
+			status: http.StatusUnauthorized, wantType: "unauthorized", wantCode: "UNAUTHORIZED",
+			body: `{"code":"UNAUTHORIZED","message":"bad key"}`,
+		},
+	}
+
+	for i := range tests {
+		tc := &tests[i]
+		t.Run(tc.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, tc.status, []byte(tc.body))
+			}), 0)
+
+			err := tc.call(client)
+			var base *SmriteaError
+			switch tc.wantType {
+			case "conflict":
+				var target *SmriteaConflictError
+				if !errors.As(err, &target) {
+					t.Fatalf("want *SmriteaConflictError, got %T: %v", err, err)
+				}
+				base = &target.SmriteaError
+			case "notfound":
+				var target *SmriteaNotFoundError
+				if !errors.As(err, &target) {
+					t.Fatalf("want *SmriteaNotFoundError, got %T: %v", err, err)
+				}
+				base = &target.SmriteaError
+			case "unauthorized":
+				var target *SmriteaUnauthorizedError
+				if !errors.As(err, &target) {
+					t.Fatalf("want *SmriteaUnauthorizedError, got %T: %v", err, err)
+				}
+				base = &target.SmriteaError
+			default:
+				t.Fatalf("unknown wantType %q", tc.wantType)
+			}
+			if base.Code != tc.wantCode {
+				t.Errorf("Code = %q, want %q", base.Code, tc.wantCode)
+			}
+			if base.Retryable != tc.wantRetryable {
+				t.Errorf("Retryable = %v, want %v", base.Retryable, tc.wantRetryable)
+			}
+			if base.HTTPStatus != tc.status {
+				t.Errorf("HTTPStatus = %d, want %d", base.HTTPStatus, tc.status)
+			}
+		})
+	}
+}
+
+// TestCreateHandle_Shape verifies the 202 create handle carries JobID and Status for both create calls.
+func TestCreateHandle_Shape(t *testing.T) {
+	tests := []struct {
+		name       string
+		create     func(c *SmriteaClient) (*IngestionJobHandle, error)
+		body       string
+		wantJobID  string
+		wantStatus autogen.IngestionJobStatus
+	}{
+		{
+			// C6: a new document create returns a queued handle.
+			name: "add returns a queued handle",
+			create: func(c *SmriteaClient) (*IngestionJobHandle, error) {
+				return c.Add(context.Background(), "x", nil)
+			},
+			body: `{"job_id":"job_a1","status":"queued"}`, wantJobID: "job_a1",
+			wantStatus: autogen.IngestionJobStatusQueued,
+		},
+		{
+			// C6: a duplicate create returns the latest job with the status of that job.
+			name: "add duplicate returns the latest job status",
+			create: func(c *SmriteaClient) (*IngestionJobHandle, error) {
+				return c.Add(context.Background(), "x", nil)
+			},
+			body: `{"job_id":"job_a2","status":"completed"}`, wantJobID: "job_a2",
+			wantStatus: autogen.IngestionJobStatusCompleted,
+		},
+		{
+			// C6: a conversation create returns the same handle shape.
+			name: "add conversation returns a handle",
+			create: func(c *SmriteaClient) (*IngestionJobHandle, error) {
+				return c.AddConversation(context.Background(), []*Message{NewMessage("u1", "user", "hi")}, nil)
+			},
+			body: `{"job_id":"job_c1","status":"processing"}`, wantJobID: "job_c1",
+			wantStatus: autogen.IngestionJobStatusProcessing,
+		},
+	}
+
+	for i := range tests {
+		tc := &tests[i]
+		t.Run(tc.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusAccepted, []byte(tc.body))
+			}), 0)
+
+			got, err := tc.create(client)
+			if err != nil {
+				t.Fatalf("create: unexpected error: %v", err)
+			}
+			if got.GetJobId() != tc.wantJobID {
+				t.Errorf("JobID = %q, want %q", got.GetJobId(), tc.wantJobID)
+			}
+			if got.GetStatus() != tc.wantStatus {
+				t.Errorf("Status = %q, want %q", got.GetStatus(), tc.wantStatus)
+			}
+		})
+	}
+}
+
+// TestGetIngestionJob_WireShape verifies the get-job view decodes Document, Result, Error and
+// Retryable from the wire JSON.
+func TestGetIngestionJob_WireShape(t *testing.T) {
+	tests := []struct {
+		name          string
+		body          string
+		wantStatus    autogen.IngestionJobStatus
+		wantDocKind   string
+		wantMemory    string
+		wantError     string
+		wantRetryable bool
+	}{
+		{
+			// C6: a completed job carries the document and the result.
+			name: "completed job has document and result",
+			body: `{"job_id":"job_1","document_id":"doc_1","status":"completed",` +
+				`"document":{"document_id":"doc_1","kind":"document"},` +
+				`"result":{"memories":[{"id":"mem_1","content":"kept"}],"facts_extracted":1}}`,
+			wantStatus: autogen.IngestionJobStatusCompleted, wantDocKind: "document", wantMemory: "kept",
+		},
+		{
+			// C6: a failed job carries the error text and the retryable flag, and no result.
+			name: "failed job has error and retryable",
+			body: `{"job_id":"job_2","document_id":"doc_2","status":"failed",` +
+				`"error":"extraction failed","retryable":true}`,
+			wantStatus: autogen.IngestionJobStatusFailed, wantError: "extraction failed", wantRetryable: true,
+		},
+	}
+
+	for i := range tests {
+		tc := &tests[i]
+		t.Run(tc.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusOK, []byte(tc.body))
+			}), 0)
+
+			got, err := client.GetIngestionJob(context.Background(), "job_x")
+			if err != nil {
+				t.Fatalf("GetIngestionJob: unexpected error: %v", err)
+			}
+			if got.GetStatus() != tc.wantStatus {
+				t.Errorf("Status = %q, want %q", got.GetStatus(), tc.wantStatus)
+			}
+			doc := got.GetDocument()
+			if doc.GetKind() != tc.wantDocKind {
+				t.Errorf("Document.Kind = %q, want %q", doc.GetKind(), tc.wantDocKind)
+			}
+			if tc.wantMemory != "" {
+				res := got.GetResult()
+				if len(res.Memories) != 1 || res.Memories[0].GetContent() != tc.wantMemory {
+					t.Errorf("Result.Memories = %+v, want one memory %q", res.Memories, tc.wantMemory)
+				}
+			} else if got.HasResult() {
+				t.Errorf("Result = %+v, want none", got.GetResult())
+			}
+			if got.GetError() != tc.wantError {
+				t.Errorf("Error = %q, want %q", got.GetError(), tc.wantError)
+			}
+			if got.GetRetryable() != tc.wantRetryable {
+				t.Errorf("Retryable = %v, want %v", got.GetRetryable(), tc.wantRetryable)
 			}
 		})
 	}

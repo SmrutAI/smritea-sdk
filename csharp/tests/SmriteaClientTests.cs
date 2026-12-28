@@ -58,6 +58,15 @@ public class SmriteaClientTests : IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown add kind"),
         };
 
+    // Runs one add method by kind and returns the handle of the job.
+    private static Task<IngestionJobHandle> InvokeAddHandle(SmriteaClient client, AddKind kind) =>
+        kind switch
+        {
+            AddKind.Document => client.AddAsync("hello world"),
+            AddKind.Conversation => client.AddConversationAsync(new[] { new Message("alice", "user", "hello world") }),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown add kind"),
+        };
+
     internal static string AddPath(AddKind kind) =>
         kind == AddKind.Document ? DocumentsPath : MemoriesPath;
 
@@ -479,6 +488,128 @@ public class SmriteaClientTests : IDisposable
         Assert.Equal("app-test", headers["X-App-ID"].First());
     }
 
+    // Each row is (name, the 200 body of the search, the checks the returned list must pass).
+    // The bodies are raw wire JSON, so every row also proves the generated model reads the wire names.
+    // Rows C1 to C3: a deep search entry is a stored memory; a quick search entry is a whole chunk in the same fields.
+    public static TheoryData<string, string, Action<IReadOnlyList<SearchMemoryResponse>>> SearchResponseRows => new()
+    {
+        {
+            "C1 deep search: the stored memory text and a mem_ id",
+            "{\"memories\":[{\"memory\":{\"id\":\"mem_deep1\",\"content\":\"Alice moved to Berlin in 2024\",\"app_id\":\"app-test\","
+            + "\"scope\":{\"document_id\":\"doc_abc123\",\"source_type\":\"document\"}},\"score\":0.9}]}",
+            results =>
+            {
+                var result = Assert.Single(results);
+                Assert.True(result.Memory!.Id == "mem_deep1", "deep search: the memory id");
+                Assert.True(result.Memory.Id.StartsWith("mem_", StringComparison.Ordinal), "deep search: a mem_ id");
+                Assert.True(result.Memory.Content == "Alice moved to Berlin in 2024", "deep search: the stored memory text");
+                Assert.True(result.Memory.Scope.DocumentId == "doc_abc123", "deep search: the scope document id");
+                Assert.True(result.Memory.Scope.SourceType == "document", "deep search: the scope source type");
+                Assert.True(result.Memory.Scope.ChunkId is null, "deep search: a memory without a chunk has no chunk id");
+                Assert.Equal(0.9m, result.Score!, 3);
+            }
+        },
+        {
+            "C2 quick search: two entries with the whole chunk content in order, chk_ ids in Id and Scope.ChunkId",
+            "{\"memories\":["
+            + "{\"memory\":{\"id\":\"chk_first\",\"content\":\"Alice moved to Berlin in 2024. She works at Acme.\",\"app_id\":\"app-test\","
+            + "\"scope\":{\"document_id\":\"doc_abc123\",\"chunk_id\":\"chk_first\",\"source_type\":\"document\"}},\"score\":0.8},"
+            + "{\"memory\":{\"id\":\"chk_second\",\"content\":\"Bob joined the team in 2025.\\nHe lives in Pune.\",\"app_id\":\"app-test\","
+            + "\"scope\":{\"document_id\":\"doc_abc123\",\"chunk_id\":\"chk_second\",\"source_type\":\"document\"}},\"score\":0.6}]}",
+            results =>
+            {
+                Assert.True(results.Count == 2, $"quick search: want 2 entries, got {results.Count}");
+                Assert.True(results[0].Memory!.Id == "chk_first", "quick search: first entry id");
+                Assert.True(results[0].Memory.Scope.ChunkId == "chk_first", "quick search: first entry chunk id");
+                Assert.True(
+                    results[0].Memory.Content == "Alice moved to Berlin in 2024. She works at Acme.",
+                    "quick search: first entry carries the whole chunk content");
+                Assert.Equal(0.8m, results[0].Score!, 3);
+                Assert.True(results[1].Memory!.Id == "chk_second", "quick search: second entry id");
+                Assert.True(results[1].Memory.Scope.ChunkId == "chk_second", "quick search: second entry chunk id");
+                Assert.True(
+                    results[1].Memory.Content == "Bob joined the team in 2025.\nHe lives in Pune.",
+                    "quick search: second entry carries the whole chunk content");
+                Assert.Equal(0.6m, results[1].Score!, 3);
+                Assert.True(
+                    results.All(r => r.Memory!.Id.StartsWith("chk_", StringComparison.Ordinal) && r.Memory.Scope.SourceType == "document"
+                        && r.Memory.Scope.DocumentId == "doc_abc123"),
+                    "quick search: every entry has a chk_ id and the same scope types");
+            }
+        },
+        {
+            "C3 zero matches: an empty list",
+            "{\"memories\":[]}",
+            results => Assert.True(results is not null && results.Count == 0, "zero matches: an empty list, not null")
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(SearchResponseRows))]
+    public async Task SearchAsync_ReturnsTheEntriesOfTheResponse(string name, string body, Action<IReadOnlyList<SearchMemoryResponse>> check)
+    {
+        StubOk(SearchPath, body);
+
+        using var client = CreateClient();
+        var results = await client.SearchAsync("find stuff");
+
+        Assert.NotNull(results);
+        check(results);
+        Assert.True(_server.LogEntries.Count() == 1, $"{name}: one request");
+    }
+
+    // Each row is (name, the options, the whole request body as sorted "name=value" pairs; a nested object gets a "parent." prefix).
+    // Row C4: scope, filters, limit, method and times are forwarded unchanged.
+    public static TheoryData<string, SearchOptions, string> SearchForwardRows => new()
+    {
+        { "C4 query only", new SearchOptions(), "query=find stuff" },
+        {
+            "C4 document id and source type",
+            new SearchOptions().WithScope(new SearchScope().WithDocumentId("doc_abc123").WithSourceType("conversation")),
+            "query=find stuff|scope.document_id=doc_abc123|scope.source_type=conversation"
+        },
+        {
+            "C4 metadata filter",
+            new SearchOptions().WithMetadataFilter(new Dictionary<string, object> { ["team"] = "ops" }),
+            "metadata_filter.team=ops|query=find stuff"
+        },
+        { "C4 limit", new SearchOptions().WithLimit(7), "limit=7|query=find stuff" },
+        { "C4 deep method", new SearchOptions().WithMethod("deep_search"), "method=deep_search|query=find stuff" },
+        { "C4 quick method", new SearchOptions().WithMethod("quick_search"), "method=quick_search|query=find stuff" },
+        {
+            "C4 from, to and valid-at",
+            new SearchOptions().WithFromTime("2026-01-01T00:00:00Z").WithToTime("2026-06-30T23:59:59Z").WithValidAt("2026-03-15T12:00:00Z"),
+            "from_time=2026-01-01T00:00:00Z|query=find stuff|to_time=2026-06-30T23:59:59Z|valid_at=2026-03-15T12:00:00Z"
+        },
+        {
+            "C4 everything together",
+            new SearchOptions()
+                .WithScope(new SearchScope().WithDocumentId("doc_abc123").WithSourceType("document"))
+                .WithMetadataFilter(new Dictionary<string, object> { ["team"] = "ops" })
+                .WithLimit(3)
+                .WithMethod("quick_search")
+                .WithFromTime("2026-01-01T00:00:00Z")
+                .WithToTime("2026-06-30T23:59:59Z")
+                .WithValidAt("2026-03-15T12:00:00Z"),
+            "from_time=2026-01-01T00:00:00Z|limit=3|metadata_filter.team=ops|method=quick_search|query=find stuff"
+            + "|scope.document_id=doc_abc123|scope.source_type=document|to_time=2026-06-30T23:59:59Z|valid_at=2026-03-15T12:00:00Z"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(SearchForwardRows))]
+    public async Task SearchAsync_ForwardsTheOptionsUnchanged(string name, SearchOptions opts, string expected)
+    {
+        StubOk(SearchPath, "{\"memories\":[]}");
+
+        using var client = CreateClient();
+        await client.SearchAsync("find stuff", opts);
+
+        using var document = SentBody();
+        var sentBody = FlattenObject(document.RootElement);
+        Assert.True(expected == sentBody, $"{name}: want '{expected}', got '{sentBody}'");
+    }
+
     // -----------------------------------------------------------------------
     // Get
     // -----------------------------------------------------------------------
@@ -592,6 +723,154 @@ public class SmriteaClientTests : IDisposable
         Assert.Equal(400, ex.HTTPStatus);
         Assert.True(ex.Retryable);
         Assert.NotNull(ex.Body);
+    }
+
+    // Each row is (add method, server code, the retryable flag the server marked). Row C5: the 409 conflicts of a
+    // duplicate document and of an active revision come back as the conflict exception with the server's flag.
+    public static TheoryData<AddKind, string, bool> ConflictRows => new()
+    {
+        { AddKind.Document, "DUPLICATE_DOCUMENT", false },
+        { AddKind.Document, "DOCUMENT_REVISION_ACTIVE", true },
+        { AddKind.Conversation, "DUPLICATE_DOCUMENT", false },
+        { AddKind.Conversation, "DOCUMENT_REVISION_ACTIVE", true },
+    };
+
+    [Theory]
+    [MemberData(nameof(ConflictRows))]
+    public async Task Add_409Conflict_KeepsTheCodeAndTheServerRetryableFlag(AddKind kind, string code, bool retryable)
+    {
+        _server.Given(Request.Create().WithPath(AddPath(kind)).UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(409)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody("{\"code\":\"" + code + "\",\"message\":\"conflict\",\"retryable\":" + (retryable ? "true" : "false") + "}"));
+
+        using var client = CreateClient();
+        var ex = await Assert.ThrowsAsync<SmriteaConflictException>(() => InvokeAdd(client, kind));
+
+        Assert.True(ex.Code == code, $"{kind} {code}: code is {ex.Code}");
+        Assert.True(ex.Retryable == retryable, $"{kind} {code}: retryable is {ex.Retryable}");
+        Assert.True(ex.HTTPStatus == 409, $"{kind} {code}: status is {ex.HTTPStatus}");
+        Assert.True(ex.Message == "conflict", $"{kind} {code}: message is {ex.Message}");
+        Assert.True(_server.LogEntries.Count() == 1, $"{kind} {code}: a conflict is not retried");
+    }
+
+    // Each row is (HTTP status, server code, the exception type it must map to, the retryable flag the server marked).
+    // Row C5: a search keeps the existing error mapping.
+    public static TheoryData<int, string, Type, bool> SearchErrorRows => new()
+    {
+        { 400, "INVALID_INSTANT", typeof(SmriteaBadRequestException), false },
+        { 401, "UNAUTHORIZED", typeof(SmriteaUnauthorizedException), false },
+        { 403, "FORBIDDEN", typeof(SmriteaForbiddenException), false },
+        { 404, "APP_NOT_FOUND", typeof(SmriteaNotFoundException), false },
+        { 409, "DOCUMENT_REVISION_ACTIVE", typeof(SmriteaConflictException), true },
+        { 422, "UNPROCESSABLE", typeof(SmriteaUnprocessableException), false },
+        { 500, "INTERNAL_ERROR", typeof(SmriteaException), true },
+    };
+
+    [Theory]
+    [MemberData(nameof(SearchErrorRows))]
+    public async Task SearchAsync_ErrorStatus_MapsToTheTypedExceptionWithCodeAndRetryable(int status, string code, Type expected, bool retryable)
+    {
+        StubOk(SearchPath, "{\"code\":\"" + code + "\",\"message\":\"boom\",\"retryable\":" + (retryable ? "true" : "false") + "}", status);
+
+        using var client = CreateClient();
+        var ex = await Assert.ThrowsAnyAsync<SmriteaException>(() => client.SearchAsync("find stuff"));
+
+        Assert.True(ex.GetType() == expected, $"{status}: type is {ex.GetType()}");
+        Assert.True(ex.HTTPStatus == status, $"{status}: status is {ex.HTTPStatus}");
+        Assert.True(ex.Code == code, $"{status}: code is {ex.Code}");
+        Assert.True(ex.Retryable == retryable, $"{status}: retryable is {ex.Retryable}");
+    }
+
+    // -----------------------------------------------------------------------
+    // Ingestion job shapes -- row C6: the create handle and the get-job view
+    // -----------------------------------------------------------------------
+
+    // Each row is (add method, the status of the handle). A duplicate create returns the handle of the latest job of
+    // that document with the status of that job, so every status can come back.
+    public static TheoryData<AddKind, IngestionJobStatus> HandleStatusRows
+    {
+        get
+        {
+            var data = new TheoryData<AddKind, IngestionJobStatus>();
+            foreach (var kind in Enum.GetValues<AddKind>())
+            {
+                foreach (var status in Enum.GetValues<IngestionJobStatus>())
+                {
+                    data.Add(kind, status);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(HandleStatusRows))]
+    public async Task Add_Accepted_ReturnsTheHandleWithTheStatusOfTheJob(AddKind kind, IngestionJobStatus status)
+    {
+        StubOk(AddPath(kind), new IngestionJobHandle(jobId: "job_0123456789abcdef", status: status).ToJson(), 202);
+
+        using var client = CreateClient();
+        var handle = await InvokeAddHandle(client, kind);
+
+        Assert.True(handle.JobId == "job_0123456789abcdef", $"{kind} {status}: job id is {handle.JobId}");
+        Assert.True(handle.Status == status, $"{kind} {status}: status is {handle.Status}");
+    }
+
+    // Each row is (name, the 200 body of the job read, the checks the returned view must pass).
+    public static TheoryData<string, string, Action<PublicIngestionJobView>> JobViewRows => new()
+    {
+        {
+            "completed: document and result",
+            "{\"job_id\":\"job_0123456789abcdef\",\"document_id\":\"doc_abc123\",\"status\":\"completed\","
+            + "\"result\":{\"explicit_skip\":false,\"facts_extracted\":1,\"skipped_count\":0,\"updated_count\":0,"
+            + "\"memories\":[{\"id\":\"mem_1\",\"content\":\"Alice moved to Berlin\",\"app_id\":\"app-test\","
+            + "\"scope\":{\"document_id\":\"doc_abc123\",\"chunk_id\":\"chk_1\",\"source_type\":\"document\"}}]},"
+            + "\"document\":{\"document_id\":\"doc_abc123\",\"document_identifier\":\"handbook-2026\",\"kind\":\"document\",\"state\":\"completed\"}}",
+            view =>
+            {
+                Assert.True(view.Status == IngestionJobStatus.IngestionJobStatusCompleted, "completed: status");
+                Assert.True(view.Error is null && !view.Retryable, "completed: no error, not retryable");
+                Assert.True(view.Document!.DocumentIdentifier == "handbook-2026", "completed: document identifier");
+                Assert.True(view.Document.State == "completed", "completed: document state");
+                var memory = Assert.Single(view.Result!.Memories);
+                Assert.True(memory.Id == "mem_1" && memory.Scope.ChunkId == "chk_1", "completed: memory id and chunk id");
+                Assert.True(view.Result.FactsExtracted == 1, "completed: facts extracted");
+            }
+        },
+        {
+            "failed and retryable: error text and flag, no result",
+            "{\"job_id\":\"job_0123456789abcdef\",\"document_id\":\"doc_abc123\",\"status\":\"failed\","
+            + "\"error\":\"extraction failed, try again\",\"retryable\":true}",
+            view =>
+            {
+                Assert.True(view.Status == IngestionJobStatus.IngestionJobStatusFailed, "failed: status");
+                Assert.True(view.Error == "extraction failed, try again", "failed: error text");
+                Assert.True(view.Retryable, "failed: the server marked it retryable");
+                Assert.True(view.Result is null && view.Document is null, "failed: no result and no document");
+            }
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(JobViewRows))]
+    public async Task GetIngestionJobAsync_ReturnsTheDocumentResultErrorAndRetryable(
+        string name,
+        string body,
+        Action<PublicIngestionJobView> check)
+    {
+        _server.Given(Request.Create().WithPath("/api/v1/sdk/ingestion-jobs/job_0123456789abcdef").UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(body));
+
+        using var client = CreateClient();
+        var view = await client.GetIngestionJobAsync("job_0123456789abcdef");
+
+        Assert.NotNull(view);
+        check(view);
+        Assert.True(_server.LogEntries.Count() == 1, $"{name}: one request");
     }
 
     // -----------------------------------------------------------------------

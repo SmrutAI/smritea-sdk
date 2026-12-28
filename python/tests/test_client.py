@@ -29,6 +29,7 @@ from smritea._internal.autogen.smritea_cloud_sdk.exceptions import ApiException
 from smritea._internal.autogen.smritea_cloud_sdk.models import (
     IngestionJobHandle,
     IngestionJobStatus,
+    SearchMemoriesResponse,
 )
 
 
@@ -1235,6 +1236,374 @@ class TestSearchResponseHandling:
         assert len(result) == 2
         assert result[0] is mock_result1
         assert result[1] is mock_result2
+
+
+_DEEP_HIT_WIRE = {
+    'score': 0.91,
+    'memory': {
+        'id': 'mem_deep0001',
+        'content': 'Alice is a vegetarian',
+        'scope': {'document_id': 'doc_1', 'source_type': 'document'},
+    },
+}
+_CHUNK_HIT_ONE_WIRE = {
+    'score': 0.8,
+    'memory': {
+        'id': 'chk_0001',
+        'content': 'First stored chunk, whole text. It runs over several sentences.',
+        'scope': {'document_id': 'doc_2', 'chunk_id': 'chk_0001', 'source_type': 'document'},
+    },
+}
+_CHUNK_HIT_TWO_WIRE = {
+    'score': 0.8,
+    'memory': {
+        'id': 'chk_0002',
+        'content': 'Second stored chunk, whole text.\nIt keeps its line break.',
+        'scope': {'document_id': 'doc_2', 'chunk_id': 'chk_0002', 'source_type': 'document'},
+    },
+}
+
+
+class TestSearchResultShape:
+    """Test the shape of what client.search() returns for each search method."""
+
+    @pytest.mark.parametrize(
+        ('name', 'method', 'hits_wire', 'want'),
+        [
+            (
+                # C1: a deep search returns the stored memory text and a mem_ id.
+                'deep search returns the memory text and a mem_ id',
+                'deep_search',
+                [_DEEP_HIT_WIRE],
+                [
+                    {
+                        'id': 'mem_deep0001',
+                        'content': 'Alice is a vegetarian',
+                        'chunk_id': None,
+                        'document_id': 'doc_1',
+                        'source_type': 'document',
+                        'score': 0.91,
+                    }
+                ],
+            ),
+            (
+                # C2: a quick search returns ordinary memories entries holding the whole chunk.
+                'quick search returns whole chunks in order with chk_ ids',
+                'quick_search',
+                [_CHUNK_HIT_ONE_WIRE, _CHUNK_HIT_TWO_WIRE],
+                [
+                    {
+                        'id': 'chk_0001',
+                        'content': 'First stored chunk, whole text. It runs over several sentences.',
+                        'chunk_id': 'chk_0001',
+                        'document_id': 'doc_2',
+                        'source_type': 'document',
+                        'score': 0.8,
+                    },
+                    {
+                        'id': 'chk_0002',
+                        'content': 'Second stored chunk, whole text.\nIt keeps its line break.',
+                        'chunk_id': 'chk_0002',
+                        'document_id': 'doc_2',
+                        'source_type': 'document',
+                        'score': 0.8,
+                    },
+                ],
+            ),
+            (
+                # C3: zero matches return an empty list, not None.
+                'zero matches return an empty list',
+                'quick_search',
+                [],
+                [],
+            ),
+        ],
+    )
+    def test_search_returns_stored_entries(
+        self, client, mock_api, name, method, hits_wire, want
+    ):
+        """search() returns each hit unchanged: id, whole content, scope ids, score and order."""
+        mock_api.search_memories.return_value = SearchMemoriesResponse.from_dict(
+            {'memories': hits_wire}
+        )
+
+        result = client.search('what is stored', method=method)
+
+        got = [
+            {
+                'id': hit.memory.id,
+                'content': hit.memory.content,
+                'chunk_id': hit.memory.scope.chunk_id,
+                'document_id': hit.memory.scope.document_id,
+                'source_type': hit.memory.scope.source_type,
+                'score': hit.score,
+            }
+            for hit in result
+        ]
+        assert got == want, name
+        mock_api.search_memories.assert_called_once()
+        request = mock_api.search_memories.call_args.kwargs['request']
+        assert request.method == method, f'{name}: the method is forwarded'
+
+    @pytest.mark.parametrize(
+        ('name', 'kwargs', 'want_request'),
+        [
+            (
+                # C4: scope document_id and source_type are forwarded unchanged.
+                'scope document and source type',
+                {'scope': SearchScope(document_id='doc_9', source_type='document')},
+                {'query': 'q', 'scope': {'document_id': 'doc_9', 'source_type': 'document'}},
+            ),
+            (
+                # C4: metadata_filter and limit are forwarded unchanged.
+                'metadata filter and limit',
+                {
+                    'metadata_filter': {'$and': [{'department': 'eng'}, {'level': {'$gte': 4}}]},
+                    'limit': 7,
+                },
+                {
+                    'query': 'q',
+                    'limit': 7,
+                    'metadata_filter': {'$and': [{'department': 'eng'}, {'level': {'$gte': 4}}]},
+                },
+            ),
+            (
+                # C4: the method is forwarded unchanged.
+                'method deep search',
+                {'method': 'deep_search'},
+                {'query': 'q', 'method': 'deep_search'},
+            ),
+            (
+                # C4: from_time and to_time are forwarded unchanged.
+                'time range',
+                {'from_time': '2026-01-01T00:00:00Z', 'to_time': '2026-02-01T00:00:00Z'},
+                {
+                    'query': 'q',
+                    'from_time': '2026-01-01T00:00:00Z',
+                    'to_time': '2026-02-01T00:00:00Z',
+                },
+            ),
+            (
+                # C4: valid_at is forwarded unchanged.
+                'valid at',
+                {'valid_at': '2026-06-01T00:00:00Z'},
+                {'query': 'q', 'valid_at': '2026-06-01T00:00:00Z'},
+            ),
+            (
+                # C4: every filter together reaches the request unchanged.
+                'every filter together',
+                {
+                    'scope': SearchScope(document_id='doc_9', source_type='api'),
+                    'metadata_filter': {'department': 'eng'},
+                    'limit': 3,
+                    'method': 'quick_search',
+                    'from_time': '2026-01-01T00:00:00Z',
+                    'to_time': '2026-02-01T00:00:00Z',
+                },
+                {
+                    'query': 'q',
+                    'scope': {'document_id': 'doc_9', 'source_type': 'api'},
+                    'metadata_filter': {'department': 'eng'},
+                    'limit': 3,
+                    'method': 'quick_search',
+                    'from_time': '2026-01-01T00:00:00Z',
+                    'to_time': '2026-02-01T00:00:00Z',
+                },
+            ),
+        ],
+    )
+    def test_search_forwards_filters_unchanged(
+        self, client, mock_api, name, kwargs, want_request
+    ):
+        """search() sends the scope, filters, limit, method and times as given, and sets nothing else."""
+        mock_api.search_memories.return_value = SearchMemoriesResponse.from_dict({'memories': []})
+
+        client.search('q', **kwargs)
+
+        mock_api.search_memories.assert_called_once()
+        call = mock_api.search_memories.call_args.kwargs
+        assert call['x_app_id'] == 'app-123', name
+        assert call['request'].to_dict() == want_request, name
+
+
+class TestConflictErrorMapping:
+    """Test the retryable 409 errors of both create methods."""
+
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    @pytest.mark.parametrize(
+        ('name', 'body', 'want_code', 'want_message', 'want_retryable'),
+        [
+            (
+                # C5: a duplicate create of a document without a job is a non-retryable conflict.
+                'duplicate document is not retryable',
+                '{"code": "DUPLICATE_DOCUMENT", "message": "document exists", "retryable": false}',
+                'DUPLICATE_DOCUMENT',
+                'document exists',
+                False,
+            ),
+            (
+                # C5: a revision still active is a conflict the server marks retryable.
+                'revision active is retryable',
+                '{"code": "DOCUMENT_REVISION_ACTIVE", "message": "revision active", '
+                '"retryable": true}',
+                'DOCUMENT_REVISION_ACTIVE',
+                'revision active',
+                True,
+            ),
+            (
+                # C5: a conflict body without the retryable field reads as not retryable.
+                'retryable absent reads as false',
+                '{"code": "DUPLICATE_DOCUMENT", "message": "document exists"}',
+                'DUPLICATE_DOCUMENT',
+                'document exists',
+                False,
+            ),
+        ],
+    )
+    def test_409_maps_to_conflict_error(
+        self,
+        client,
+        create_api_methods,
+        op,
+        name,
+        body,
+        want_code,
+        want_message,
+        want_retryable,
+    ):
+        """A 409 raises SmriteaConflictError with the server's code, message and retryable flag."""
+        exc = ApiException(status=409)
+        exc.body = body
+        exc.headers = {}
+        create_api_methods[op].side_effect = exc
+        client._max_retries = 2
+
+        with pytest.raises(SmriteaConflictError) as exc_info:
+            _CREATE_CALLS[op](client)
+
+        assert type(exc_info.value) is SmriteaConflictError, f'{op} {name}'
+        assert exc_info.value.http_status == 409, f'{op} {name}'
+        assert exc_info.value.code == want_code, f'{op} {name}'
+        assert exc_info.value.message == want_message, f'{op} {name}'
+        assert exc_info.value.retryable is want_retryable, f'{op} {name}'
+        assert create_api_methods[op].call_count == 1, f'{op} {name}: a 409 is not retried'
+
+
+class TestJobShapes:
+    """Test the create handle and the get-job view shapes."""
+
+    @pytest.mark.parametrize('op', _CREATE_OPERATIONS)
+    @pytest.mark.parametrize(
+        ('name', 'job_id', 'status'),
+        [
+            # C6: a new create returns a queued handle.
+            ('queued handle', 'job_0123456789abcdef', IngestionJobStatus.IngestionJobStatusQueued),
+            # C6: a duplicate create returns the handle of the latest job with that job's status.
+            (
+                'completed handle of a duplicate',
+                'job_fedcba9876543210',
+                IngestionJobStatus.IngestionJobStatusCompleted,
+            ),
+        ],
+    )
+    def test_create_returns_handle_with_job_id_and_status(
+        self, client, create_api_methods, op, name, job_id, status
+    ):
+        """Both create calls return the generated handle as is: only job_id and status."""
+        handle = IngestionJobHandle.from_dict({'job_id': job_id, 'status': status.value})
+        create_api_methods[op].return_value = handle
+
+        result = _CREATE_CALLS[op](client)
+
+        assert result is handle, f'{op} {name}'
+        assert result.to_dict() == {'job_id': job_id, 'status': status.value}, f'{op} {name}'
+
+    @pytest.mark.parametrize(
+        ('name', 'wire', 'want'),
+        [
+            (
+                # C6: a completed job holds the document view and the full create result.
+                'completed job with document and result',
+                {
+                    'job_id': 'job_done0123456789',
+                    'document_id': 'doc_1',
+                    'status': 'completed',
+                    'document': {
+                        'document_id': 'doc_1',
+                        'document_identifier': 'notes-1',
+                        'kind': 'document',
+                        'state': 'completed',
+                        'content_omitted': False,
+                        'storage_url': 'https://storage.example/doc_1',
+                    },
+                    'result': {
+                        'memories': [_MEMORY_WIRE],
+                        'facts_extracted': 2,
+                        'skipped_count': 0,
+                        'updated_count': 1,
+                        'explicit_skip': False,
+                    },
+                },
+                {
+                    'document': {
+                        'document_id': 'doc_1',
+                        'document_identifier': 'notes-1',
+                        'kind': 'document',
+                        'state': 'completed',
+                        'content_omitted': False,
+                        'storage_url': 'https://storage.example/doc_1',
+                    },
+                    'memory_ids': ['mem_1'],
+                    'counts': (2, 0, 1, False),
+                    'error': None,
+                    'retryable': None,
+                },
+            ),
+            (
+                # C6: a failed job holds the error and the retryable flag, and no result.
+                'failed job with error and retryable',
+                {
+                    'job_id': 'job_fail0123456789',
+                    'document_id': 'doc_2',
+                    'status': 'failed',
+                    'error': 'extraction failed',
+                    'retryable': True,
+                },
+                {
+                    'document': None,
+                    'memory_ids': None,
+                    'counts': None,
+                    'error': 'extraction failed',
+                    'retryable': True,
+                },
+            ),
+        ],
+    )
+    def test_get_ingestion_job_view_shape(
+        self, client, mock_ingestion_job_api, name, wire, want
+    ):
+        """get_ingestion_job() returns the view with document, result, error and retryable as sent."""
+        mock_ingestion_job_api.get_ingestion_job.return_value = PublicIngestionJobView.from_dict(
+            wire
+        )
+
+        result = client.get_ingestion_job(wire['job_id'])
+
+        document = result.document.to_dict() if result.document is not None else None
+        assert document == want['document'], name
+        assert result.error == want['error'], name
+        assert result.retryable == want['retryable'], name
+        if want['memory_ids'] is None:
+            assert result.result is None, f'{name}: a failed job holds no result'
+            return
+        assert [m.id for m in result.result.memories] == want['memory_ids'], name
+        counts = (
+            result.result.facts_extracted,
+            result.result.skipped_count,
+            result.result.updated_count,
+            result.result.explicit_skip,
+        )
+        assert counts == want['counts'], name
 
 
 class TestClientInitialization:

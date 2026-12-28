@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ai.smritea.sdk._internal.autogen.model.IngestionJobHandle;
 import ai.smritea.sdk._internal.autogen.model.IngestionJobStatus;
+import ai.smritea.sdk._internal.autogen.model.PublicIngestionJobView;
 import ai.smritea.sdk.errors.SmriteaBadRequestError;
 import ai.smritea.sdk.errors.SmriteaConflictError;
 import ai.smritea.sdk.errors.SmriteaDeserializationError;
@@ -395,6 +396,98 @@ class SmriteaClientTest {
   }
 
   // -----------------------------------------------------------------------
+  // Get ingestion job
+  // -----------------------------------------------------------------------
+
+  private static final String JOB_PATH = "/api/v1/sdk/ingestion-jobs/job_1";
+
+  private static Stream<Arguments> jobViewCases() {
+    return Stream.of(
+        // Queued job: handle fields only; document, result and error are absent.
+        Arguments.of(
+            "queued",
+            "{\"job_id\":\"job_1\",\"document_id\":\"doc_1\",\"status\":\"queued\"}",
+            IngestionJobStatus.IngestionJobStatusQueued,
+            false,
+            false,
+            null,
+            null),
+        // Completed job: document and result are present, with the result counts.
+        Arguments.of(
+            "completed",
+            "{\"job_id\":\"job_1\",\"document_id\":\"doc_1\",\"status\":\"completed\","
+                + "\"document\":{\"document_id\":\"doc_1\",\"document_identifier\":\"handbook\","
+                + "\"kind\":\"document\",\"state\":\"active\",\"content_omitted\":false,"
+                + "\"storage_url\":\"https://files.example.test/doc_1\"},"
+                + "\"result\":{\"memories\":[],\"explicit_skip\":false,\"facts_extracted\":3,"
+                + "\"skipped_count\":1,\"updated_count\":2}}",
+            IngestionJobStatus.IngestionJobStatusCompleted,
+            true,
+            true,
+            null,
+            null),
+        // Failed job: error and the retryable flag as the server marked it.
+        Arguments.of(
+            "failed retryable",
+            "{\"job_id\":\"job_1\",\"document_id\":\"doc_1\",\"status\":\"failed\","
+                + "\"error\":\"extraction failed\",\"retryable\":true}",
+            IngestionJobStatus.IngestionJobStatusFailed,
+            false,
+            false,
+            "extraction failed",
+            true),
+        // Failed job that is not retryable.
+        Arguments.of(
+            "failed not retryable",
+            "{\"job_id\":\"job_1\",\"document_id\":\"doc_1\",\"status\":\"failed\","
+                + "\"error\":\"bad input\",\"retryable\":false}",
+            IngestionJobStatus.IngestionJobStatusFailed,
+            false,
+            false,
+            "bad input",
+            false));
+  }
+
+  // Tests getIngestionJob(): the job view exposes job id, document id, status, document, result,
+  // error and retryable exactly as the server body carries them.
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("jobViewCases")
+  void testGetIngestionJob_MapsView(
+      String name,
+      String body,
+      IngestionJobStatus wantStatus,
+      boolean wantDocument,
+      boolean wantResult,
+      String wantError,
+      Boolean wantRetryable,
+      WireMockRuntimeInfo wm) {
+    stubFor(get(JOB_PATH).willReturn(okJson(body)));
+
+    PublicIngestionJobView view = clientFor(wm).getIngestionJob("job_1");
+
+    assertEquals("job_1", view.getJobId(), name + ": job id");
+    assertEquals("doc_1", view.getDocumentId(), name + ": document id");
+    assertEquals(wantStatus, view.getStatus(), name + ": status");
+    assertEquals(wantError, view.getError(), name + ": error");
+    assertEquals(wantRetryable, view.getRetryable(), name + ": retryable");
+    assertEquals(wantDocument, view.getDocument() != null, name + ": document presence");
+    assertEquals(wantResult, view.getResult() != null, name + ": result presence");
+    if (wantDocument) {
+      assertEquals("handbook", view.getDocument().getDocumentIdentifier(), name + ": identifier");
+      assertEquals("document", view.getDocument().getKind(), name + ": kind");
+      assertEquals("active", view.getDocument().getState(), name + ": state");
+      assertEquals(false, view.getDocument().getContentOmitted(), name + ": content omitted");
+    }
+    if (wantResult) {
+      assertEquals(3, view.getResult().getFactsExtracted(), name + ": facts extracted");
+      assertEquals(1, view.getResult().getSkippedCount(), name + ": skipped count");
+      assertEquals(2, view.getResult().getUpdatedCount(), name + ": updated count");
+      assertEquals(false, view.getResult().getExplicitSkip(), name + ": explicit skip");
+    }
+    verify(1, getRequestedFor(urlEqualTo(JOB_PATH)));
+  }
+
+  // -----------------------------------------------------------------------
   // Search
   // -----------------------------------------------------------------------
 
@@ -569,6 +662,165 @@ class SmriteaClientTest {
     assertNull(clientFor(wm).search("found", null).get(0).getScope());
   }
 
+  // Search results of the stored-memory and stored-chunk shapes: id, content, chunk id, score.
+  private static final String CHUNK_ONE =
+      "Line one of the stored chunk.\nLine two, with \"quotes\" and unicode: café.\n\n"
+          + "Line four after a blank line.";
+  private static final String CHUNK_TWO = "A second stored chunk, returned whole and unshortened.";
+
+  private static String resultJson(String id, String content, String chunkId, double score)
+      throws Exception {
+    java.util.Map<String, Object> scope = new java.util.LinkedHashMap<>();
+    scope.put("document_id", "doc_123");
+    scope.put("source_type", "document");
+    if (chunkId != null) {
+      scope.put("chunk_id", chunkId);
+    }
+    java.util.Map<String, Object> memory = new java.util.LinkedHashMap<>();
+    memory.put("id", id);
+    memory.put("content", content);
+    memory.put("scope", scope);
+    java.util.Map<String, Object> entry = new java.util.LinkedHashMap<>();
+    entry.put("memory", memory);
+    entry.put("score", score);
+    return MAPPER.writeValueAsString(entry);
+  }
+
+  private static String memoriesJson(String... entries) {
+    return "{\"memories\":[" + String.join(",", entries) + "]}";
+  }
+
+  private static Stream<Arguments> searchResponseCases() throws Exception {
+    return Stream.of(
+        // Deep search: the stored memory text and a mem_ id come back in the existing fields.
+        Arguments.of(
+            "deep search memory",
+            memoriesJson(resultJson("mem_abc123", "Alice is vegetarian", null, 0.91)),
+            List.of("mem_abc123"),
+            List.of("Alice is vegetarian"),
+            Arrays.asList((String) null),
+            List.of(0.91)),
+        // Quick search: two ordinary entries holding the WHOLE stored chunk, in order, chk_ ids in
+        // the id getter and in the scope chunk id, with the same score and scope types.
+        Arguments.of(
+            "quick search chunks",
+            memoriesJson(
+                resultJson("chk_0001", CHUNK_ONE, "chk_0001", 0.82),
+                resultJson("chk_0002", CHUNK_TWO, "chk_0002", 0.82)),
+            List.of("chk_0001", "chk_0002"),
+            List.of(CHUNK_ONE, CHUNK_TWO),
+            List.of("chk_0001", "chk_0002"),
+            List.of(0.82, 0.82)),
+        // Zero matches: an empty list, never null.
+        Arguments.of(
+            "zero matches",
+            memoriesJson(),
+            List.<String>of(),
+            List.<String>of(),
+            List.<String>of(),
+            List.<Double>of()));
+  }
+
+  // Tests search(): each response shape maps to results with the id, whole content, scope chunk id
+  // and score of the server entry, in the server order; zero matches gives an empty list.
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("searchResponseCases")
+  void testSearch_MapsResponseShapes(
+      String name,
+      String responseBody,
+      List<String> wantIds,
+      List<String> wantContents,
+      List<String> wantChunkIds,
+      List<Double> wantScores,
+      WireMockRuntimeInfo wm) {
+    stubFor(post(SEARCH_PATH).willReturn(okJson(responseBody)));
+
+    List<SearchResult> results = clientFor(wm).search("find", null);
+
+    assertNotNull(results, name + ": search must return a list, never null");
+    assertEquals(wantIds.size(), results.size(), name + ": number of results");
+    for (int i = 0; i < wantIds.size(); i++) {
+      SearchResult result = results.get(i);
+      assertEquals(wantIds.get(i), result.getId(), name + ": id of result " + i);
+      assertEquals(wantContents.get(i), result.getContent(), name + ": content of result " + i);
+      assertEquals(wantScores.get(i), result.getScore(), 0.0001, name + ": score of result " + i);
+      assertEquals(
+          wantChunkIds.get(i),
+          result.getScope().getChunkId(),
+          name + ": scope chunk id of result " + i);
+      assertEquals(
+          "document", result.getScope().getSourceType(), name + ": scope type of result " + i);
+    }
+  }
+
+  private static Stream<Arguments> searchForwardedOptionCases() {
+    return Stream.of(
+        // Document id, source type and limit are forwarded unchanged.
+        Arguments.of(
+            "scope and limit",
+            new SearchOptions()
+                .withScope(
+                    SearchScope.builder().documentId("doc_123").sourceType("document").build())
+                .withLimit(5),
+            "{\"query\":\"q\",\"limit\":5,\"scope\":{\"document_id\":\"doc_123\","
+                + "\"source_type\":\"document\"}}"),
+        // The metadata filter DSL is forwarded unchanged.
+        Arguments.of(
+            "metadata filter",
+            new SearchOptions()
+                .withMetadataFilter(Map.of("team", "core", "level", Map.of("$gte", 4))),
+            "{\"query\":\"q\",\"metadata_filter\":{\"team\":\"core\",\"level\":{\"$gte\":4}}}"),
+        // The quick search method is forwarded as its wire value.
+        Arguments.of(
+            "quick method",
+            new SearchOptions().withMethod("quick_search"),
+            "{\"query\":\"q\",\"method\":\"quick_search\"}"),
+        // The deep search method is forwarded as its wire value.
+        Arguments.of(
+            "deep method",
+            new SearchOptions().withMethod("deep_search"),
+            "{\"query\":\"q\",\"method\":\"deep_search\"}"),
+        // The from and to time range is forwarded unchanged.
+        Arguments.of(
+            "from and to",
+            new SearchOptions()
+                .withFromTime("2024-01-01T00:00:00Z")
+                .withToTime("2024-12-31T23:59:59Z"),
+            "{\"query\":\"q\",\"from_time\":\"2024-01-01T00:00:00Z\","
+                + "\"to_time\":\"2024-12-31T23:59:59Z\"}"),
+        // The valid-at instant is forwarded unchanged.
+        Arguments.of(
+            "valid at",
+            new SearchOptions().withValidAt("2024-06-15T12:00:00Z"),
+            "{\"query\":\"q\",\"valid_at\":\"2024-06-15T12:00:00Z\"}"),
+        // Every option together is forwarded in one request.
+        Arguments.of(
+            "everything",
+            new SearchOptions()
+                .withScope(SearchScope.builder().documentId("doc_9").sourceType("api").build())
+                .withMetadataFilter(Map.of("team", "core"))
+                .withLimit(20)
+                .withMethod("deep_search")
+                .withFromTime("2024-01-01T00:00:00Z")
+                .withToTime("2024-12-31T23:59:59Z"),
+            "{\"query\":\"q\",\"limit\":20,\"method\":\"deep_search\","
+                + "\"scope\":{\"document_id\":\"doc_9\",\"source_type\":\"api\"},"
+                + "\"metadata_filter\":{\"team\":\"core\"},\"from_time\":\"2024-01-01T00:00:00Z\","
+                + "\"to_time\":\"2024-12-31T23:59:59Z\"}"));
+  }
+
+  // Tests search(): scope, filters, limit, method and time options reach the request body as given.
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("searchForwardedOptionCases")
+  void testSearch_ForwardsOptionsUnchanged(
+      String name, SearchOptions opts, String wantBody, WireMockRuntimeInfo wm) throws Exception {
+    stubFor(post(SEARCH_PATH).willReturn(okJson(memoriesJson())));
+
+    clientFor(wm).search("q", opts);
+
+    assertEquals(MAPPER.readTree(wantBody), sentBody(SEARCH_PATH), name);
+  }
+
   // -----------------------------------------------------------------------
   // Get
   // -----------------------------------------------------------------------
@@ -673,6 +925,47 @@ class SmriteaClientTest {
 
     SmriteaClient client = clientFor(wm);
     assertThrows(SmriteaNotFoundError.class, () -> client.search("x", null));
+  }
+
+  private static Stream<Arguments> conflictCodeCases() {
+    List<Arguments> cases = new ArrayList<>();
+    for (AddOperation op : addOperations()) {
+      // A 409 the server marked retryable keeps the code and the retryable flag.
+      cases.add(Arguments.of(op, "DOCUMENT_REVISION_ACTIVE", true));
+      // A 409 the server did not mark retryable keeps the code and a false flag.
+      cases.add(Arguments.of(op, "DUPLICATE_DOCUMENT", false));
+      // A retryable flag set on a duplicate is passed through as the server set it.
+      cases.add(Arguments.of(op, "DUPLICATE_DOCUMENT", true));
+    }
+    return cases.stream();
+  }
+
+  // Tests both add calls: a 409 maps to the conflict error class with the wire code and the
+  // retryable flag exactly as the server sent them, and is not retried.
+  @ParameterizedTest(name = "{0} / {1} retryable={2}")
+  @MethodSource("conflictCodeCases")
+  void testAddOperations_409_KeepsCodeAndRetryableFlag(
+      AddOperation op, String code, boolean retryable, WireMockRuntimeInfo wm) {
+    stubFor(
+        post(op.path)
+            .willReturn(
+                aResponse()
+                    .withStatus(409)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody(
+                        "{\"message\":\"conflict\",\"code\":\""
+                            + code
+                            + "\",\"retryable\":"
+                            + retryable
+                            + "}")));
+
+    SmriteaConflictError err =
+        assertThrows(SmriteaConflictError.class, () -> op.call.accept(clientFor(wm)));
+
+    assertEquals(409, err.getHttpStatus(), "http status of the conflict");
+    assertEquals(code, err.getCode(), "wire code of the conflict");
+    assertEquals(retryable, err.isRetryable(), "retryable flag as the server marked it");
+    verify(1, postRequestedFor(urlEqualTo(op.path)));
   }
 
   // -----------------------------------------------------------------------
