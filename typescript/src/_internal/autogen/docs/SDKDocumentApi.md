@@ -82,7 +82,7 @@ example().catch(console.error);
 | **401** | Unauthorized - invalid or missing API key |  -  |
 | **402** | Quota exhausted - payment required |  -  |
 | **409** | Duplicate document - already ingested with no ingestion job |  -  |
-| **429** | Rate limit exceeded - please retry later |  -  |
+| **429** | Rate limit exceeded or ingestion busy (INGEST_ADMISSION_BUSY) - please retry later |  -  |
 | **500** | Internal server error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
